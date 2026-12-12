@@ -1,4 +1,5 @@
-import { useAtomValue } from "@effect/atom-react";
+import type { ArtifactDataTarget } from "@t3tools/client-runtime/state/artifacts";
+import { RegistryContext, useAtomValue } from "@effect/atom-react";
 import {
   MODEL_PICKER_JUMP_KEYBINDING_COMMANDS,
   THREAD_JUMP_KEYBINDING_COMMANDS,
@@ -25,6 +26,7 @@ import {
 import {
   lazy,
   Suspense,
+  useContext,
   useEffect,
   useEffectEvent,
   useLayoutEffect,
@@ -41,7 +43,8 @@ import type { ExpandedImagePreview } from "~/components/chat/ExpandedImagePrevie
 import { useHtmlRenderTheme } from "~/hooks/useHtmlRenderTheme";
 import { shortcutConflictKey } from "~/keybindings";
 import { readLocalApi } from "~/localApi";
-import { cn } from "~/lib/utils";
+import { connectArtifactData } from "~/state/artifacts";
+import { cn, randomUUID } from "~/lib/utils";
 import { primaryServerKeybindingsAtom, serverEnvironment } from "~/state/server";
 
 /**
@@ -175,6 +178,7 @@ function FileDocument(props: { readonly src: string; readonly title: string }) {
 
 /** Keep the initial URL while mounted; re-signing must not reload the page. */
 export function HtmlRenderDocument(props: {
+  readonly dataTarget?: ArtifactDataTarget | undefined;
   readonly src: string;
   readonly title: string;
   readonly className?: string;
@@ -185,7 +189,13 @@ export function HtmlRenderDocument(props: {
 }) {
   const theme = useHtmlRenderTheme();
   const frameRef = useRef<HTMLIFrameElement>(null);
-  const [src] = useState(() => `${props.src.split("#", 1)[0]}${htmlRenderThemeFragment(theme)}`);
+  const registry = useContext(RegistryContext);
+  const [token] = useState(() => (props.dataTarget ? randomUUID() : null));
+  const [src] = useState(
+    () =>
+      `${props.src.split("#", 1)[0]}${htmlRenderThemeFragment(theme)}${token ? `&boops-data=${token}` : ""}`,
+  );
+  const dataChannel = useRef<(() => void) | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [expandedImage, setExpandedImage] = useState<ExpandedImagePreview | null>(null);
   const postTheme = () => {
@@ -265,6 +275,26 @@ export function HtmlRenderDocument(props: {
   // focus by script, so this blocks opens on load, though not a page that waits for the
   // reader's next input.
   const onFrameMessage = useEffectEvent((frame: HTMLIFrameElement, event: MessageEvent) => {
+    // A transferred port stays with the original document if this frame navigates away.
+    const port = event.ports[0];
+    if (
+      props.dataTarget &&
+      token &&
+      event.data?.type === "boops-data" &&
+      event.data.token === token &&
+      port
+    ) {
+      dataChannel.current?.();
+      const connection = connectArtifactData(registry, props.dataTarget, (data) =>
+        port.postMessage(data),
+      );
+      port.onmessage = (request) => void connection.write(request.data);
+      dataChannel.current = () => {
+        connection.stop();
+        port.close();
+      };
+      return;
+    }
     const height = readHtmlRenderContentHeight(event.data);
     if (height !== undefined) {
       props.onContentHeight?.(height);
@@ -300,7 +330,10 @@ export function HtmlRenderDocument(props: {
       if (event.source === frame.contentWindow) onFrameMessage(frame, event);
     };
     window.addEventListener("message", onMessage);
-    return () => window.removeEventListener("message", onMessage);
+    return () => {
+      window.removeEventListener("message", onMessage);
+      dataChannel.current?.();
+    };
   }, []);
   return (
     <>

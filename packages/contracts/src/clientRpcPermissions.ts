@@ -43,6 +43,7 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   [WS_METHODS.botsCallStart]: AuthOrchestrationOperateScope,
   [WS_METHODS.botsCallEnd]: AuthOrchestrationOperateScope,
   [WS_METHODS.artifactsSaveRender]: AuthOrchestrationOperateScope,
+  [WS_METHODS.artifactsWriteData]: AuthOrchestrationOperateScope,
   [WS_METHODS.artifactsDelete]: AuthOrchestrationOperateScope,
   // Inviting someone hands them access to this environment, like a pairing link.
   [WS_METHODS.sourceControlCloneRepository]: AuthSourceControlWriteScope,

@@ -394,24 +394,40 @@ it.effect("returns an HTML render reference that Codex and Claude tool rows both
 it.effect("an artifact call reaches only the calling bot's artifacts and shows its card", () =>
   Effect.gen(function* () {
     const server = yield* McpServer.McpServer;
-    const open = (artifactId: string) =>
+    const callArtifact = (artifactId: string, action = "open") =>
       server
-        .callTool({ name: "artifact", arguments: { action: "open", artifact_id: artifactId } })
+        .callTool({
+          name: "artifact",
+          arguments: {
+            action,
+            artifact_id: artifactId,
+            ...(action === "write_data" ? { revision: 1, json: "[2]" } : {}),
+          },
+        })
         .pipe(
           Effect.provideService(McpInvocationContext.McpInvocationContext, scope),
           Effect.provideService(McpSchema.McpServerClient, client),
         );
-    const own = yield* open("own");
+    const own = yield* callArtifact("own");
     expect(
       artifactFromToolItem({ toolName: "mcp__boops__artifact", output: own.structuredContent }),
     ).toEqual({ artifactId: "own", title: "Plan", version: 2 });
-    expect(declaredFailure(yield* open("theirs"))).toMatchObject({ code: "invalid_request" });
+    expect((yield* callArtifact("own", "read_data")).structuredContent).toMatchObject({
+      revision: 1,
+      json: "[1]",
+    });
+    for (const action of ["open", "read_data", "write_data"]) {
+      expect(declaredFailure(yield* callArtifact("theirs", action))).toMatchObject({
+        code: "invalid_request",
+      });
+    }
   }).pipe(
     Effect.provide(
       McpHttpServer.layerArtifactToolkit.pipe(
         Layer.provideMerge(McpHttpServer.layerInProcessMcpServer),
         Layer.provide(
           Layer.mock(Artifacts.Artifacts)({
+            readData: () => Effect.succeed({ revision: 1, json: "[1]" }),
             get: (artifactId) =>
               Effect.succeed({
                 id: artifactId,

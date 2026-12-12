@@ -21,6 +21,7 @@ import { environmentPresentations } from "./presentation";
 import { formatEnvironmentQueryError, useEnvironmentQuery } from "./query";
 
 const artifactsEnvironment = createArtifactsEnvironmentAtoms(connectionAtomRuntime);
+export const connectArtifactData = artifactsEnvironment.connectData;
 
 const NO_ARTIFACTS: ReadonlyArray<Artifact> = [];
 export function useArtifactsAllowed(environmentId: EnvironmentId | null): boolean {

@@ -98,11 +98,31 @@ export const layer = McpToolAccess.toLayer(ArtifactToolkit, {
               : `The published file changed or is gone; this is a copy of the latest version. Copy it to a working file, edit that, and publish it with artifact_id "${artifactId}".`,
           };
         }
+        case "read_data":
+        case "write_data": {
+          const artifactId = yield* requireArtifactId(input.artifact_id, input.action);
+          yield* owned(artifactId);
+          if (input.action === "read_data") {
+            const data = yield* artifacts.readData(artifactId);
+            return { ...data, message: "Use this revision to save changes." };
+          }
+          if (input.revision === undefined || input.json === undefined) {
+            return yield* invalid("write_data needs revision and json. Use read_data first.");
+          }
+          const revision = yield* artifacts.writeData({
+            artifactId,
+            revision: input.revision,
+            json: input.json,
+          });
+          return { revision, message: "Saved. Open viewers receive the change." };
+        }
         case "delete": {
           const artifactId = yield* requireArtifactId(input.artifact_id, "delete");
           const artifact = yield* owned(artifactId);
           yield* artifacts.remove(artifactId);
-          return { message: `Deleted "${artifact.title}" and all its versions.` };
+          return {
+            message: `Deleted "${artifact.title}" and all its versions, data and refresh routines.`,
+          };
         }
         case "open": {
           const artifactId = yield* requireArtifactId(input.artifact_id, "open");

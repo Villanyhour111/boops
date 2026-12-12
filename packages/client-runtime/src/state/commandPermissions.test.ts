@@ -193,6 +193,7 @@ describe("command permissions", () => {
 
   it.effect.each([
     WS_METHODS.scheduledTasksDelete,
+    WS_METHODS.artifactsWriteData,
     ORCHESTRATION_V2_WS_METHODS.stopWorkflow,
     WS_METHODS.botsCreate,
     WS_METHODS.botsArchive,

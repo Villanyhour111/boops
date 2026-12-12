@@ -1,3 +1,4 @@
+import type { ArtifactDataTarget } from "@t3tools/client-runtime/state/artifacts";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import { MinusIcon, PlusIcon, XIcon } from "lucide-react";
 import { useRef, useState } from "react";
@@ -7,6 +8,7 @@ import { Button } from "../ui/button";
 import { Dialog, DialogPopup, DialogTitle } from "../ui/dialog";
 
 export function HtmlRenderDialog(props: {
+  readonly dataTarget?: ArtifactDataTarget | undefined;
   readonly src: string;
   readonly title: string;
   readonly threadRef?: ScopedThreadRef | undefined;
@@ -39,6 +41,7 @@ export function HtmlRenderDialog(props: {
             <div className="h-[100cqh] w-[100cqw]" style={{ zoom }}>
               <HtmlRenderDocument
                 src={props.src}
+                dataTarget={props.dataTarget}
                 title={props.title}
                 threadRef={props.threadRef}
                 className="block size-full"

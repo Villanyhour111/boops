@@ -226,9 +226,12 @@ export function ArtifactViewerPanel(props: {
     artifact.versions.find((entry) => entry.version === pickedVersion) ?? latest ?? null;
   const deleteArtifact = async () => {
     const confirmed = await ensureLocalApi()
-      .dialogs.confirm(`Delete "${artifact.title}" and all its versions?`, {
-        variant: "destructive",
-      })
+      .dialogs.confirm(
+        `Delete "${artifact.title}" and all its versions, saved data and refresh routines?`,
+        {
+          variant: "destructive",
+        },
+      )
       .catch(() => false);
     if (!confirmed) return;
     setDeleting(true);
@@ -280,6 +283,7 @@ export function ArtifactViewerPanel(props: {
   return (
     <ArtifactPage
       key={version?.attachmentId ?? "none"}
+      artifactId={artifact.id}
       environmentId={environmentId}
       attachmentId={version?.attachmentId ?? null}
       title={artifact.title}
@@ -292,6 +296,7 @@ export function ArtifactViewerPanel(props: {
 }
 
 function ArtifactPage(props: {
+  readonly artifactId: ArtifactId;
   readonly environmentId: EnvironmentId;
   readonly attachmentId: string | null;
   readonly title: string;
@@ -319,6 +324,14 @@ function ArtifactPage(props: {
   const refresh = useAssetUrlRefresh(props.environmentId, resource);
   const [expandedSrc, setExpandedSrc] = useState<string | null>(null);
 
+  const dataTarget =
+    props.attachmentId === null
+      ? undefined
+      : {
+          environmentId: props.environmentId,
+          artifactId: props.artifactId,
+          attachmentId: props.attachmentId,
+        };
   const openFullScreen = async () => {
     if (loaded === null) return;
     const url =
@@ -367,6 +380,7 @@ function ArtifactPage(props: {
         <HtmlRenderDocument
           src={loaded.src}
           title={props.title}
+          dataTarget={dataTarget}
           threadRef={props.threadRef}
           className="block min-h-0 w-full flex-1"
         />
@@ -379,6 +393,7 @@ function ArtifactPage(props: {
         <HtmlRenderDialog
           src={expandedSrc}
           title={props.title}
+          dataTarget={dataTarget}
           threadRef={props.threadRef}
           onClose={() => setExpandedSrc(null)}
         />

@@ -436,6 +436,9 @@ import { VcsError } from "./vcs.ts";
 import { SidebarLayout, SidebarLayoutError, SidebarLayoutSetInput } from "./sidebarLayout.ts";
 import {
   Artifact,
+  ArtifactData,
+  ArtifactId,
+  ArtifactsWriteDataInput,
   ArtifactsDeleteInput,
   ArtifactsError,
   ArtifactsSaveRenderInput,
@@ -594,6 +597,8 @@ export const WS_METHODS = {
   secretVaultsRemoveEntry: "secretVaults.removeEntry",
   sidebarLayoutSubscribe: "sidebarLayout.subscribe",
   sidebarLayoutSet: "sidebarLayout.set",
+  artifactsSubscribeData: "artifacts.subscribeData",
+  artifactsWriteData: "artifacts.writeData",
   artifactsSubscribe: "artifacts.subscribe",
   artifactsSaveRender: "artifacts.saveRender",
   artifactsDelete: "artifacts.delete",
@@ -951,6 +956,17 @@ const WsArtifactsSubscribeRpc = Rpc.make(WS_METHODS.artifactsSubscribe, {
   payload: Schema.Struct({}),
   success: Schema.Array(Artifact),
   stream: true,
+  error: ArtifactsRpcError,
+});
+const WsArtifactsSubscribeDataRpc = Rpc.make(WS_METHODS.artifactsSubscribeData, {
+  payload: Schema.Struct({ artifactId: ArtifactId }),
+  success: ArtifactData,
+  stream: true,
+  error: ArtifactsRpcError,
+});
+const WsArtifactsWriteDataRpc = Rpc.make(WS_METHODS.artifactsWriteData, {
+  payload: ArtifactsWriteDataInput,
+  success: NonNegativeInt,
   error: ArtifactsRpcError,
 });
 const WsArtifactsSaveRenderRpc = Rpc.make(WS_METHODS.artifactsSaveRender, {
@@ -2430,6 +2446,8 @@ export const WsRpcGroup = RpcGroup.make(
   WsSidebarLayoutSubscribeRpc,
   WsSidebarLayoutSetRpc,
   WsArtifactsSubscribeRpc,
+  WsArtifactsSubscribeDataRpc,
+  WsArtifactsWriteDataRpc,
   WsArtifactsSaveRenderRpc,
   WsArtifactsDeleteRpc,
   WsNotificationsRegisterDeviceKeyRpc,

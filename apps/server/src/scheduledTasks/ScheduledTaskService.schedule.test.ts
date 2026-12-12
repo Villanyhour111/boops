@@ -14,6 +14,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
+import * as SqlClient from "effect/sql/SqlClient";
 import * as TestClock from "effect/testing/TestClock";
 
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
@@ -249,9 +250,13 @@ it.effect("keeps one queued occurrence of a recurring task while its bound threa
     );
     yield* Effect.gen(function* () {
       const service = yield* ScheduledTaskService.ScheduledTaskService;
+      const sql = yield* SqlClient.SqlClient;
+      yield* sql`INSERT INTO artifacts (artifact_id, project_id, title, created_at, updated_at)
+        VALUES ('checklist', 'project-busy-thread', 'Checklist', 'now', 'now')`;
       const { task } = yield* service.upsert(
         yield* decodeUpsertInput({
           id: "scheduled-task:busy-thread",
+          artifactId: "checklist",
           title: "Check progress",
           prompt: "Check progress",
           enabled: true,
@@ -282,6 +287,8 @@ it.effect("keeps one queued occurrence of a recurring task while its bound threa
         );
       const queuedOccurrences = queuedOccurrencesOf(task.id);
       expect(yield* queuedOccurrences).toBe(1);
+      expect((yield* Ref.get(thread)).messages[0]?.text).toContain("checklist");
+      expect((yield* service.list()).tasks[0]?.artifactId).toBe("checklist");
       // Skipped intervals still move the schedule forward.
       const [listed] = (yield* service.list()).tasks;
       expect(Date.parse(listed?.nextRunAt ?? "")).toBeGreaterThan(
@@ -323,6 +330,11 @@ it.effect("keeps one queued occurrence of a recurring task while its bound threa
       yield* TestClock.adjust("61 seconds");
       yield* Effect.flatten(Ref.get(runDueWork));
       expect(yield* queuedOccurrencesOf(once.id)).toBe(2);
+      yield* service
+        .upsert(yield* decodeUpsertInput({ ...task, projectId: "another-bot" }))
+        .pipe(Effect.flip);
+      yield* sql`DELETE FROM artifacts WHERE artifact_id = 'checklist'`;
+      expect((yield* service.list()).tasks.map((entry) => entry.id)).toEqual([once.id]);
     }).pipe(Effect.provide(ScheduledTaskService.layer.pipe(Layer.provide(layerDependencies))));
   }).pipe(Effect.provide(SqlitePersistence.layerMemory)),
 );

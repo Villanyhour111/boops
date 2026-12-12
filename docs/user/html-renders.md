@@ -14,6 +14,10 @@ An artifact is a page a bot keeps: a report, plan, dashboard, or small tool you 
 
 Find a bot's artifacts in the Artifacts tab of the side panel on web and desktop, or from the bot's profile on mobile. Switch to All bots to see every bot's artifacts on that machine. On web and desktop, Artifacts at the bottom of the sidebar opens every bot's artifacts from all your machines at once, with a preview of each. Ask the agent to change an artifact and it saves a new version. Earlier versions stay, and you can switch between them while viewing it.
 
+Ask for an editable page, for example “Make a grocery checklist I can tick off on my phone.” An artifact can save changes on its machine and sync them to other open views. The latest version can edit the data. Earlier versions show that same data, so switching versions won’t undo edits.
+
+For automatic updates, try “Every weekday at 8, add new assignments to this checklist and keep my checkmarks.” Each refresh runs an agent turn on the bot’s machine, even with the page closed. Ask the bot to change, pause or stop the routine, or manage it in Settings. Deleting the artifact also deletes its data and refresh routines.
+
 Artifacts belong to the bot, not the thread, so deleting a thread keeps them. Deleting a bot deletes its artifacts. People you invited to a bot can't see its artifacts.
 
 ## MCP apps

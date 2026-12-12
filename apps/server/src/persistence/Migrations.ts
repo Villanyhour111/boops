@@ -115,6 +115,7 @@ import Migration0104 from "./Migrations/104_TurnItemInlineWorkOutput.ts";
 import Migration0105 from "./Migrations/105_DropCollaboration.ts";
 import Migration0106 from "./Migrations/106_Artifacts.ts";
 import Migration0107 from "./Migrations/107_ArtifactThumbnails.ts";
+import Migration0108 from "./Migrations/108_ArtifactData.ts";
 
 const migrationEntries = [
   [1, "OrchestrationEvents", Migration0001],
@@ -225,6 +226,7 @@ const migrationEntries = [
   [105, "DropCollaboration", Migration0105],
   [106, "Artifacts", Migration0106],
   [107, "ArtifactThumbnails", Migration0107],
+  [108, "ArtifactData", Migration0108],
 ] as const;
 
 export const migrationManifest = migrationEntries.map(([id, name]) => [id, name] as const);

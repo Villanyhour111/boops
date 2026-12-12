@@ -10,6 +10,7 @@ import { useEnvironmentQuery } from "./query";
 import { useAtomCommand } from "./use-atom-command";
 
 const artifactsEnvironment = createArtifactsEnvironmentAtoms(connectionAtomRuntime);
+export const connectArtifactData = artifactsEnvironment.connectData;
 
 const NO_ARTIFACTS: ReadonlyArray<Artifact> = [];
 

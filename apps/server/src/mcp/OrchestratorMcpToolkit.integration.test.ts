@@ -191,6 +191,7 @@ const layerUnusedScheduledTaskStub = Layer.succeed(
     deleteForThread: () => Effect.die("unused in this test"),
     pauseForProject: () => Effect.die("unused in this test"),
     resumeForProject: () => Effect.die("unused in this test"),
+    onArtifactDeleted: Effect.void,
     deleteForProject: () => Effect.die("unused in this test"),
     moveThreadTasks: () => Effect.die("unused in this test"),
     runNow: () => Effect.die("ScheduledTaskService.runNow is unused in this test"),

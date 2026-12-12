@@ -1,3 +1,4 @@
+import { ArtifactId, EnvironmentId } from "@t3tools/contracts";
 import { injectHtmlRenderBootstrap } from "@t3tools/shared/htmlRender";
 import { describe, expect, it, vi } from "vite-plus/test";
 
@@ -6,6 +7,27 @@ import { render } from "../../../test/render";
 
 import { HtmlRenderDocument } from "./BrowserDocumentFrame";
 
+vi.mock(import("~/state/artifacts"), () => ({
+  connectArtifactData: (_registry, target, send) => {
+    send({ revision: 3, json: JSON.stringify([target.artifactId]) });
+    return {
+      write: async (request) => {
+        if (
+          typeof request !== "object" ||
+          request === null ||
+          !("id" in request) ||
+          typeof request.id !== "number"
+        )
+          return;
+        // A second device saves a newer value before the first write's acknowledgment arrives.
+        send({ revision: 5, json: '["other"]' });
+        send({ id: request.id, revision: 4 });
+      },
+      stop: () => {},
+    };
+  },
+}));
+
 const sizeChanged = (height: number) => ({
   jsonrpc: "2.0",
   method: "ui/notifications/size-changed",
@@ -13,6 +35,45 @@ const sizeChanged = (height: number) => ({
 });
 
 describe("HtmlRenderDocument", () => {
+  it("reads and edits a sandboxed artifact without rolling back a newer push", async () => {
+    const html = injectHtmlRenderBootstrap(`<script>
+      (async () => {
+        const first = await boopsData.read();
+        const updates = [];
+        boopsData.subscribe(({value}) => updates.push(value[0]));
+        const saved = await boopsData.write(["local"], first.revision);
+        const latest = await boopsData.read();
+        parent.postMessage({ artifactResult: { updates, saved, latest } }, "*");
+      })();
+    </script>`);
+    const src = URL.createObjectURL(new Blob([html], { type: "text/html" }));
+    using _url = { [Symbol.dispose]: () => URL.revokeObjectURL(src) };
+    const result = vi.fn();
+    const onMessage = (event: MessageEvent) => {
+      if (event.data?.artifactResult) result(event.data.artifactResult);
+    };
+    window.addEventListener("message", onMessage);
+    using _listener = { [Symbol.dispose]: () => window.removeEventListener("message", onMessage) };
+    await using _screen = await render(
+      <HtmlRenderDocument
+        src={src}
+        title="List"
+        dataTarget={{
+          artifactId: ArtifactId.make("list"),
+          environmentId: EnvironmentId.make("server"),
+          attachmentId: "page",
+        }}
+      />,
+    );
+    await vi.waitFor(() =>
+      expect(result).toHaveBeenCalledWith({
+        updates: ["list", "other"],
+        saved: 4,
+        latest: { value: ["other"], revision: 5 },
+      }),
+    );
+  });
+
   it("reports the page's first height and ignores messages from other windows", async () => {
     using pageUrl = (() => {
       const page = `<script>parent.postMessage(${JSON.stringify(sizeChanged(321))}, "*");</script>`;

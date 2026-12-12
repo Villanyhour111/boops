@@ -2,6 +2,7 @@ import * as Schema from "effect/Schema";
 
 import {
   IsoDateTime,
+  NonNegativeInt,
   PositiveInt,
   ProjectId,
   ThreadId,
@@ -45,6 +46,20 @@ export const Artifact = Schema.Struct({
   versions: Schema.Array(ArtifactVersion),
 });
 export type Artifact = typeof Artifact.Type;
+
+export const ARTIFACT_DATA_MAX_LENGTH = 65_536;
+export const ArtifactData = Schema.Struct({
+  revision: NonNegativeInt,
+  json: Schema.String.check(Schema.isMaxLength(ARTIFACT_DATA_MAX_LENGTH)),
+});
+export type ArtifactData = typeof ArtifactData.Type;
+
+export const ArtifactsWriteDataInput = Schema.Struct({
+  artifactId: ArtifactId,
+  attachmentId: TrimmedNonEmptyString.check(Schema.isMaxLength(256)),
+  ...ArtifactData.fields,
+});
+export type ArtifactsWriteDataInput = typeof ArtifactsWriteDataInput.Type;
 
 export const ArtifactsDeleteInput = Schema.Struct({ artifactId: ArtifactId });
 export type ArtifactsDeleteInput = typeof ArtifactsDeleteInput.Type;

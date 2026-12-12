@@ -1,6 +1,7 @@
 import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
 import { useNavigation } from "@react-navigation/native";
-import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import type { ArtifactDataTarget } from "@t3tools/client-runtime/state/artifacts";
+import type { ArtifactId, EnvironmentId, ThreadId } from "@t3tools/contracts";
 import {
   htmlRenderFileName,
   htmlRenderFrameHeight,
@@ -17,6 +18,9 @@ import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
 import { mobileHtmlRenderTheme } from "../../lib/htmlRenderTheme";
 import { tryOpenExternalUrl } from "../../lib/openExternalUrl";
+import { uuidv4 } from "../../lib/uuid";
+import { connectArtifactData } from "../../state/artifacts";
+import { appAtomRegistry } from "../../state/atom-registry";
 import { useAssetUrlState, useRefreshAssetUrl } from "../../state/assets";
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
 
@@ -75,6 +79,7 @@ const withoutFragment = (url: string) => url.split("#", 1)[0];
 
 export function HtmlRenderWebView(props: {
   readonly uri: string;
+  readonly dataTarget?: ArtifactDataTarget | undefined;
   readonly title: string;
   readonly nested: boolean;
   readonly onLoadError?: () => void;
@@ -87,7 +92,46 @@ export function HtmlRenderWebView(props: {
   const webView = useRef<WebView<object>>(null);
   const crashes = useRef(0);
   const shownTheme = useRef<HtmlRenderTheme | null>(null);
-  const source = { uri: props.uri + htmlRenderThemeFragment(initialTheme) };
+  const [token] = useState(() => (props.dataTarget ? uuidv4() : null));
+  const connection = useRef<ReturnType<typeof connectArtifactData> | null>(null);
+  const source = {
+    uri: props.uri + htmlRenderThemeFragment(initialTheme) + (token ? `&boops-data=${token}` : ""),
+  };
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- close the data stream when the WebView leaves the screen
+  useEffect(() => () => connection.current?.stop(), []);
+  const onDataMessage = (event: WebViewMessageEvent) => {
+    if (
+      !props.dataTarget ||
+      !token ||
+      withoutFragment(event.nativeEvent.url) !== withoutFragment(props.uri)
+    )
+      return;
+    let envelope: unknown;
+    try {
+      envelope = JSON.parse(event.nativeEvent.data);
+    } catch {
+      return;
+    }
+    if (
+      typeof envelope !== "object" ||
+      envelope === null ||
+      !("token" in envelope) ||
+      envelope.token !== token ||
+      !("message" in envelope)
+    )
+      return;
+    if (envelope.message === null) {
+      connection.current?.stop();
+      const view = webView.current;
+      connection.current = connectArtifactData(appAtomRegistry, props.dataTarget, (data) => {
+        view?.injectJavaScript(
+          `if(location.href.split("#")[0] === ${JSON.stringify(withoutFragment(props.uri))}) window.__boopsReceive?.(${JSON.stringify(data)}); true;`,
+        );
+      });
+    } else {
+      void connection.current?.write(envelope.message);
+    }
+  };
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- posts theme changes into the already loaded WebView
   useEffect(() => {
     if (shownTheme.current === null || shownTheme.current === theme) return;
@@ -158,7 +202,9 @@ export function HtmlRenderWebView(props: {
                 if (next !== null) setOverflow(next);
               },
             }
-          : {})}
+          : props.dataTarget
+            ? { onMessage: onDataMessage }
+            : {})}
       />
       {loaded ? null : (
         <View pointerEvents="none" className="absolute inset-0 items-center justify-center">
@@ -222,6 +268,7 @@ export function ThreadHtmlRender(props: {
 
 /** A `-html` attachment page, minting and refreshing its signed URL. */
 export function HtmlRenderPage(props: {
+  readonly artifactId?: ArtifactId;
   readonly environmentId: EnvironmentId;
   readonly attachmentId: string;
   readonly title: string;
@@ -263,6 +310,15 @@ export function HtmlRenderPage(props: {
         <HtmlRenderWebView
           key={`${uri}:${attempt}`}
           uri={uri}
+          dataTarget={
+            props.artifactId
+              ? {
+                  environmentId: props.environmentId,
+                  artifactId: props.artifactId,
+                  attachmentId: props.attachmentId,
+                }
+              : undefined
+          }
           title={props.title}
           nested={props.nested}
           onLoadError={handleLoadError}

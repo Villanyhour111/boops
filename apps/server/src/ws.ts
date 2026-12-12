@@ -2775,6 +2775,9 @@ export const layerWsRpc = (
         [WS_METHODS.connectorsSetBotConnection]: (input) => connectors.setBotConnection(input),
         [WS_METHODS.sidebarLayoutSubscribe]: () => sidebarLayouts.subscribe,
         [WS_METHODS.sidebarLayoutSet]: ({ layout }) => sidebarLayouts.set(layout),
+        [WS_METHODS.artifactsSubscribeData]: ({ artifactId }) =>
+          artifacts.subscribeData(artifactId),
+        [WS_METHODS.artifactsWriteData]: (input) => artifacts.writeData(input),
         [WS_METHODS.artifactsSubscribe]: () => artifacts.subscribe,
         [WS_METHODS.artifactsSaveRender]: (input) => artifacts.saveRender(input),
         [WS_METHODS.artifactsDelete]: ({ artifactId }) => artifacts.remove(artifactId),

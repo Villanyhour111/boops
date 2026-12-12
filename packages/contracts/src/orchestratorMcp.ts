@@ -2,6 +2,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as SchemaTransformation from "effect/SchemaTransformation";
 
+import { ArtifactId } from "./artifacts.ts";
 import { AuthMcpClientAccess } from "./auth.ts";
 import {
   ContextTransferId,
@@ -678,6 +679,12 @@ const OrchestratorMcpRoutineThread = ThreadId.annotate({
 });
 
 export const OrchestratorMcpScheduleTaskInput = Schema.Struct({
+  artifactId: Schema.optional(
+    ArtifactId.annotate({
+      description:
+        "For a timed artifact refresh, pass its id here and describe what data to update in prompt. Deleting the artifact removes this routine.",
+    }),
+  ),
   environmentId: OrchestratorMcpEnvironmentTarget,
   threadId: Schema.optional(OrchestratorMcpRoutineThread),
   prompt: OrchestratorMcpPrompt,
@@ -699,6 +706,7 @@ export type OrchestratorMcpSaveScheduledTaskInput =
   typeof OrchestratorMcpSaveScheduledTaskInput.Type;
 
 export const OrchestratorMcpScheduledTask = Schema.Struct({
+  artifactId: Schema.optional(ArtifactId),
   scheduledTaskId: ScheduledTaskId,
   title: Schema.String,
   prompt: Schema.String,
@@ -741,6 +749,7 @@ export type OrchestratorMcpListScheduledTasksResult =
   typeof OrchestratorMcpListScheduledTasksResult.Type;
 
 export const OrchestratorMcpUpdateScheduledTaskInput = Schema.Struct({
+  artifactId: Schema.optional(ArtifactId),
   environmentId: OrchestratorMcpEnvironmentTarget,
   scheduledTaskId: ScheduledTaskId,
   prompt: Schema.optional(OrchestratorMcpPrompt),

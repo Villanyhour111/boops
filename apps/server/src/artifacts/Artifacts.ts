@@ -6,6 +6,8 @@
 import {
   type Artifact,
   type ArtifactId,
+  type ArtifactData,
+  ARTIFACT_DATA_MAX_LENGTH,
   ArtifactsError,
   type ArtifactVersion,
   ARTIFACT_DESCRIPTION_MAX_LENGTH,
@@ -23,6 +25,7 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as PubSub from "effect/PubSub";
 import * as Queue from "effect/Queue";
+import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as Stream from "effect/Stream";
@@ -39,6 +42,7 @@ import * as HtmlRender from "../htmlRender/HtmlRender.ts";
 import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
 import * as OrchestrationEventStore from "../persistence/OrchestrationEventStore.ts";
 import * as ProjectService from "../project/ProjectService.ts";
+import * as ScheduledTaskService from "../scheduledTasks/ScheduledTaskService.ts";
 import { forkParked } from "../serverActivation.ts";
 
 export interface StoredArtifact extends Artifact {
@@ -56,6 +60,14 @@ export class Artifacts extends Context.Service<
   {
     /** Every bot's artifacts now, then again after any change. */
     readonly subscribe: Stream.Stream<ReadonlyArray<Artifact>, ArtifactsError>;
+    readonly readData: (artifactId: ArtifactId) => Effect.Effect<ArtifactData, ArtifactsError>;
+    readonly subscribeData: (artifactId: ArtifactId) => Stream.Stream<ArtifactData, ArtifactsError>;
+    readonly writeData: (
+      input: ArtifactData & {
+        readonly artifactId: ArtifactId;
+        readonly attachmentId?: string;
+      },
+    ) => Effect.Effect<number, ArtifactsError>;
     readonly list: (
       projectId: ProjectId,
     ) => Effect.Effect<ReadonlyArray<StoredArtifact>, ArtifactsError>;
@@ -95,6 +107,7 @@ export class Artifacts extends Context.Service<
   }
 >()("boops/artifacts/Artifacts") {}
 
+const parseData = Schema.decodeUnknownEffect(Schema.fromJsonString(Schema.Unknown));
 const MAX_SOURCE_BYTES = 512_000;
 
 const failure = (message: string) => (cause: unknown) => new ArtifactsError({ message, cause });
@@ -144,6 +157,7 @@ const make = Effect.gen(function* () {
   const fileSystem = yield* FileSystem.FileSystem;
   const config = yield* ServerConfig.ServerConfig;
   const htmlRender = yield* HtmlRender.HtmlRender;
+  const routines = yield* ScheduledTaskService.ScheduledTaskService;
   const projects = yield* ProjectService.ProjectService;
   const applicationEvents = yield* OrchestrationEventStore.OrchestrationEventStore;
   const orchestrator = yield* Orchestrator.OrchestratorV2;
@@ -242,6 +256,62 @@ const make = Effect.gen(function* () {
       ? []
       : [version.thumbnails.light, version.thumbnails.dark]),
   ];
+
+  const dataChanges = yield* PubSub.unbounded<ArtifactId>();
+  const readData: Artifacts["Service"]["readData"] = Effect.fn("Artifacts.readData")(
+    function* (artifactId) {
+      const [row] = yield* sql<ArtifactData>`
+        SELECT data_revision AS revision, data_json AS json
+        FROM artifacts WHERE artifact_id = ${artifactId}
+      `.pipe(NodeSqliteClient.readOnly, Effect.mapError(failure("Could not read artifact data.")));
+      if (!row) return yield* notFound(artifactId);
+      return row;
+    },
+  );
+
+  const subscribeData: Artifacts["Service"]["subscribeData"] = (artifactId) =>
+    Stream.unwrap(
+      Effect.gen(function* () {
+        const signals = yield* PubSub.subscribe(dataChanges);
+        return Stream.concat(
+          Stream.fromEffect(readData(artifactId)),
+          Stream.fromSubscription(signals).pipe(
+            Stream.filter((id) => id === artifactId),
+            Stream.mapEffect(readData),
+          ),
+        ).pipe(Stream.changesWith((previous, next) => previous.revision === next.revision));
+      }),
+    );
+
+  const writeData: Artifacts["Service"]["writeData"] = Effect.fn("Artifacts.writeData")(function* ({
+    artifactId,
+    attachmentId,
+    revision,
+    json,
+  }) {
+    if (json.length > ARTIFACT_DATA_MAX_LENGTH) {
+      return yield* new ArtifactsError({ message: "Artifact data exceeds 65,536 characters." });
+    }
+    yield* parseData(json).pipe(
+      Effect.mapError(() => new ArtifactsError({ message: "Artifact data must be valid JSON." })),
+    );
+    const [updated] = yield* sql<{ readonly revision: number }>`
+      UPDATE artifacts SET data_json = ${json}, data_revision = data_revision + 1
+      WHERE artifact_id = ${artifactId} AND data_revision = ${revision}
+        AND (${attachmentId ?? null} IS NULL OR ${attachmentId ?? null} = (
+          SELECT attachment_id FROM artifact_versions WHERE artifact_id = ${artifactId}
+          ORDER BY version DESC LIMIT 1
+        ))
+      RETURNING data_revision AS revision
+    `.pipe(Effect.mapError(failure("Could not save artifact data.")));
+    if (!updated) {
+      return yield* new ArtifactsError({
+        message: "The artifact or its data changed. Read the latest version before saving again.",
+      });
+    }
+    yield* PubSub.publish(dataChanges, artifactId);
+    return updated.revision;
+  }, Effect.uninterruptible);
 
   const removeFiles = (attachmentIds: ReadonlyArray<string>) =>
     Effect.forEach(
@@ -439,6 +509,7 @@ const make = Effect.gen(function* () {
         }),
       )
       .pipe(Effect.mapError(failure("Could not delete the artifact.")));
+    yield* routines.onArtifactDeleted;
     yield* removeFiles(artifacts.flatMap((artifact) => artifact.versions.flatMap(versionFiles)));
     yield* PubSub.publish(changes, undefined);
     return true;
@@ -563,7 +634,19 @@ const make = Effect.gen(function* () {
     ),
   );
 
-  return Artifacts.of({ subscribe, list, get, publish, publishFile, saveRender, source, remove });
+  return Artifacts.of({
+    subscribe,
+    subscribeData,
+    readData,
+    writeData,
+    list,
+    get,
+    publish,
+    publishFile,
+    saveRender,
+    source,
+    remove,
+  });
 });
 
 export const layer = Layer.effect(Artifacts, make);

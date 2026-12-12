@@ -1,6 +1,12 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
-import { type Artifact, ProjectId, ThreadId } from "@t3tools/contracts";
+import {
+  ARTIFACT_DATA_MAX_LENGTH,
+  type Artifact,
+  type ArtifactData,
+  ProjectId,
+  ThreadId,
+} from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
@@ -16,6 +22,7 @@ import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
 import * as OrchestrationEventStore from "../persistence/OrchestrationEventStore.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as ProjectService from "../project/ProjectService.ts";
+import * as ScheduledTaskService from "../scheduledTasks/ScheduledTaskService.ts";
 import * as Artifacts from "./Artifacts.ts";
 
 const bot = ProjectId.make("bot-1");
@@ -33,6 +40,7 @@ const harness = Effect.gen(function* () {
     Layer.provide(
       Layer.mergeAll(
         SqlitePersistence.layerMemory,
+        Layer.mock(ScheduledTaskService.ScheduledTaskService)({ onArtifactDeleted: Effect.void }),
         Layer.mock(HtmlRender.HtmlRender)({
           prepare: (html) => Effect.succeed(`<!--prepared-->${html}`),
           thumbnails: (html) =>
@@ -106,9 +114,36 @@ it.effect("republishing a file adds versions, and read hands back the file to ed
       yield* fs.writeFileString(report, "<title>Q3 report</title>v1");
       const first = yield* publish(report);
       assert.strictEqual(first.title, "Q3 report");
+      const changes = yield* Queue.unbounded<ArtifactData>();
+      yield* artifacts.subscribeData(first.id).pipe(
+        Stream.runForEach((data) => Queue.offer(changes, data)),
+        Effect.forkScoped,
+      );
+      assert.deepEqual(yield* Queue.take(changes), { revision: 0, json: "null" });
+      const update = { artifactId: first.id, revision: 0, json: '[{"done":true}]' };
+      const writes = yield* Effect.forEach(
+        [
+          { ...update, attachmentId: first.versions[0]!.attachmentId },
+          { ...update, json: "[]" },
+        ],
+        (input) => artifacts.writeData(input).pipe(Effect.option),
+        { concurrency: "unbounded" },
+      );
+      assert.strictEqual(writes.filter((result) => result._tag === "Some").length, 1);
+      const saved = yield* Queue.take(changes);
+      assert.strictEqual(saved.revision, 1);
+      assert.strictEqual(saved.json, writes[0]!._tag === "Some" ? update.json : "[]");
       yield* fs.writeFileString(report, "<title>Q3 report</title>v2");
       const second = yield* publish(report);
       assert.strictEqual(second.id, first.id);
+      assert.deepEqual(yield* artifacts.readData(first.id), saved);
+      for (const json of ["bad", JSON.stringify("x".repeat(ARTIFACT_DATA_MAX_LENGTH))]) {
+        yield* artifacts.writeData({ ...update, revision: 1, json }).pipe(Effect.flip);
+      }
+      yield* artifacts
+        .writeData({ ...update, revision: 1, attachmentId: first.versions[0]!.attachmentId })
+        .pipe(Effect.flip);
+      assert.deepEqual(yield* artifacts.readData(first.id), saved);
       assert.deepEqual(
         second.versions.map((version) => version.version),
         [1, 2],
@@ -205,7 +240,13 @@ it.effect(
 
         const removed = yield* page(bot);
         const pagePath = `${config.attachmentsDir}/${removed.versions[0]!.attachmentId}.html`;
+        yield* artifacts.writeData({ artifactId: removed.id, revision: 0, json: "42" });
+        assert.deepEqual(yield* artifacts.readData(kept.id), { revision: 0, json: "null" });
         yield* artifacts.remove(removed.id);
+        yield* artifacts.readData(removed.id).pipe(Effect.flip);
+        yield* artifacts
+          .writeData({ artifactId: removed.id, revision: 1, json: "0" })
+          .pipe(Effect.flip);
         assert.isFalse(yield* fs.exists(pagePath));
         assert.isFalse(yield* fs.exists(`${pagePath}.source`));
 

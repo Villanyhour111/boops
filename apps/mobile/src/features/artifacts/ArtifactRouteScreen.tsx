@@ -42,7 +42,7 @@ export function ArtifactRouteScreen(props: ArtifactRouteScreenProps) {
     if (artifact === null || remove === null) return;
     Dialog.confirm({
       title: `Delete “${artifact.title}”?`,
-      message: "Every version of this artifact is deleted. This can’t be undone.",
+      message: "This deletes all versions, saved data and refresh routines. This can’t be undone.",
       confirmText: "Delete",
       destructive: true,
       onConfirm: () => {
@@ -113,6 +113,7 @@ export function ArtifactRouteScreen(props: ArtifactRouteScreenProps) {
       ) : (
         <HtmlRenderPage
           key={shown.attachmentId}
+          artifactId={artifact.id}
           environmentId={environmentId}
           attachmentId={shown.attachmentId}
           title={artifact.title}

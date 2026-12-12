@@ -279,6 +279,7 @@ function scheduledTaskSummary(task: ScheduledTask, mayRun: boolean): Orchestrato
     scheduledTaskId: task.id,
     title: task.title,
     prompt: task.prompt,
+    artifactId: task.artifactId,
     enabled: task.enabled,
     projectId: task.projectId,
     threadId: task.threadId,
@@ -2067,6 +2068,7 @@ const make = Effect.gen(function* () {
       const upsertInput: ScheduledTaskUpsertInput = {
         title,
         prompt: input.prompt,
+        artifactId: input.artifactId,
         enabled: input.enabled ?? true,
         schedule: input.schedule,
         projectId: target.projectId,
@@ -2135,6 +2137,7 @@ const make = Effect.gen(function* () {
           id: existing.id,
           title: input.title ?? existing.title,
           prompt: input.prompt ?? existing.prompt,
+          artifactId: input.artifactId,
           enabled: input.enabled ?? existing.enabled,
           schedule: input.schedule ?? existing.schedule,
           projectId: target.projectId,
