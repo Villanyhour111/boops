@@ -88,6 +88,7 @@ describe("V2 preview upgrade", () => {
         [106, "Artifacts"],
         [107, "ArtifactThumbnails"],
         [108, "ArtifactData"],
+        [109, "ArtifactPins"],
       ]);
       assert.deepStrictEqual(yield* runMigrations(), []);
       assert.deepStrictEqual(yield* sql`SELECT * FROM orchestration_v2_legacy_imports`, imports);
@@ -219,6 +220,7 @@ describe("V2 preview upgrade", () => {
         [106, "Artifacts"],
         [107, "ArtifactThumbnails"],
         [108, "ArtifactData"],
+        [109, "ArtifactPins"],
       ]);
     }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
   );

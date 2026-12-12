@@ -134,8 +134,19 @@ it.effect("republishing a file adds versions, and read hands back the file to ed
       assert.strictEqual(saved.revision, 1);
       assert.strictEqual(saved.json, writes[0]!._tag === "Some" ? update.json : "[]");
       yield* fs.writeFileString(report, "<title>Q3 report</title>v2");
+      assert.isNull(first.pinnedAt);
+      yield* artifacts.setPinned({ artifactId: first.id, pinned: true });
+      const pinnedAt = (yield* artifacts.get(first.id)).pinnedAt;
+      assert.isString(pinnedAt);
+      yield* artifacts.setPinned({ artifactId: first.id, pinned: true });
       const second = yield* publish(report);
       assert.strictEqual(second.id, first.id);
+      assert.strictEqual(second.pinnedAt, pinnedAt);
+      yield* artifacts.setPinned({ artifactId: first.id, pinned: false });
+      assert.isNull((yield* artifacts.get(first.id)).pinnedAt);
+      yield* artifacts
+        .setPinned({ artifactId: "missing" as Artifact["id"], pinned: true })
+        .pipe(Effect.flip);
       assert.deepEqual(yield* artifacts.readData(first.id), saved);
       for (const json of ["bad", JSON.stringify("x".repeat(ARTIFACT_DATA_MAX_LENGTH))]) {
         yield* artifacts.writeData({ ...update, revision: 1, json }).pipe(Effect.flip);

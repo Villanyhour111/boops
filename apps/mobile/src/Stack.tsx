@@ -574,7 +574,14 @@ const RootStackConfig = createWorkspaceStackNavigator({
     Artifact: createNativeStackScreen({
       screen: ArtifactRouteScreen,
       linking: "bots/:environmentId/:projectId/artifacts/:artifactId",
-      options: { ...DETAIL_HEADER_OPTIONS, title: "Artifact" },
+      // Slides up over the page that opened it, like a browser view, and closes back down.
+      options: {
+        ...DETAIL_HEADER_OPTIONS,
+        title: "Artifact",
+        presentation: "fullScreenModal",
+        animation: "slide_from_bottom",
+        headerBackVisible: false,
+      },
     }),
     BotArtifacts: createNativeStackScreen({
       screen: BotArtifactsRouteScreen,

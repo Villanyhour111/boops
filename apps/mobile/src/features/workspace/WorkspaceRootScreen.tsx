@@ -3,8 +3,8 @@ import { WORKSPACE_TAB_LABELS, useEnabledNavigationTabs } from "./navigation-tab
 import { WorkspaceExtraTab } from "./WorkspaceExtraTab";
 import { SettingsRouteScreen } from "../settings/SettingsRouteScreen";
 import { WorkspaceSectionToolbar } from "./WorkspaceSectionToolbar";
-import { useNavigation } from "@react-navigation/native";
-import { use } from "react";
+import { useIsFocused, useNavigation } from "@react-navigation/native";
+import { use, useEffect, useEffectEvent, useState } from "react";
 import { Platform, View, useWindowDimensions } from "react-native";
 import { useKeyboardState } from "react-native-keyboard-controller";
 import { SafeAreaInsetsContext, useSafeAreaInsets } from "react-native-safe-area-context";
@@ -13,7 +13,10 @@ import { CompactBrandTitle } from "../../components/CompactBrandTitle";
 import { AppBar } from "../../components/ui/AppBar";
 import { HeaderItemsWidthContext } from "../../native/header-items-width";
 import { NativeStackScreenOptions } from "../../native/StackHeader";
-import { NativePrimaryColumnContext } from "../../native/v5-workspace-context";
+import {
+  NativePrimaryColumnContext,
+  NativeWorkspaceTabActivityContext,
+} from "../../native/v5-workspace-context";
 import { isDuoDevice } from "../../lib/device-type";
 import { NATIVE_LIQUID_GLASS_SUPPORTED } from "../../native/native-glass";
 import {
@@ -41,7 +44,15 @@ import {
   useCompactWorkspaceTabs,
   useSidebarWorkspaceTabs,
   useSystemWorkspaceTabBar,
+  useWorkspaceMenuNavigation,
 } from "./useSystemWorkspaceTabBar";
+import { Toolbar } from "../../components/ui/Toolbar";
+import { WorkspaceMenu } from "./WorkspaceMenu";
+import { botRowDetail } from "../bots/bot-destinations";
+import { useBotRows } from "../bots/useBotRows";
+import { useMainBot } from "../bots/useMainBot";
+import { uuidv4 } from "../../lib/uuid";
+import { useSelectWorkspaceDetail } from "./useSelectWorkspaceDetail";
 import { openSettings } from "../settings/settings-navigation";
 import { useSelectWorkspaceTab } from "./useSelectWorkspaceTab";
 
@@ -80,7 +91,15 @@ function WorkspaceRootContent() {
   const nativeMetrics = useNativeLayoutMetrics();
   const deviceType = useDeviceType();
   const systemTabBar = useSystemWorkspaceTabBar();
-  const compactTabs = useCompactWorkspaceTabs();
+  const menuNavigation = useWorkspaceMenuNavigation();
+  const compactTabs = useCompactWorkspaceTabs() && !menuNavigation;
+  const [menuOpen, setMenuOpen] = useState(false);
+  // Each retained tab slot renders this screen; only the visible one owns the menu.
+  const tabActive = use(NativeWorkspaceTabActivityContext)?.active ?? true;
+  const focused = useIsFocused();
+  const selectDetail = useSelectWorkspaceDetail();
+  const { rows: botRows } = useBotRows(menuNavigation && tabActive);
+  const mainBot = useMainBot(menuNavigation ? botRows : []);
   const enabled = useEnabledNavigationTabs();
   const sidebarTabs = useSidebarWorkspaceTabs();
   const sidebarPicker = sidebarTabs === "picker" || (deviceType === "pad" && layout.usesSplitView);
@@ -103,8 +122,9 @@ function WorkspaceRootContent() {
     />
   );
   const tab = state.tabs[settingsOpen ? "settings" : state.selectedTab];
-  const bottomClearance =
-    layout.variant === "medium" && state.selectedTab !== "threads"
+  const bottomClearance = menuNavigation
+    ? Math.max(insets.bottom, keyboardHeight) + 16
+    : layout.variant === "medium" && state.selectedTab !== "threads"
       ? workspaceDockBottomClearance({ bottomInset: insets.bottom, keyboardHeight })
       : Platform.OS === "ios" && isDuoDevice(deviceType)
         ? // The column's safe area already holds the Duo's search toolbar and keyboard.
@@ -122,6 +142,18 @@ function WorkspaceRootContent() {
               ? keyboardHeight + 64
               : Math.max(insets.bottom, 12) + workspaceToolbarHeight(tab.searchMode) + 16;
   const context = { ...workspace, bottomClearance };
+  // On iPhone the bot list's place is the main bot's conversation, which has no Back.
+  const homeKey =
+    menuNavigation && tabActive && focused && !settingsOpen && state.selectedTab === "threads"
+      ? (mainBot?.key ?? null)
+      : null;
+  const openHome = useEffectEvent(() => {
+    if (mainBot) selectDetail(botRowDetail(mainBot, uuidv4(), { menuRoot: true }));
+  });
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- navigates to the main bot whenever the phone's root would otherwise show the bot list
+  useEffect(() => {
+    if (homeKey !== null) openHome();
+  }, [homeKey]);
 
   return (
     <WorkspaceTabsContext value={context}>
@@ -191,13 +223,35 @@ function WorkspaceRootContent() {
           ) : enabled.length === 0 ? (
             <WorkspaceNoTabs />
           ) : state.selectedTab === "threads" ? (
-            <HomeRouteScreen />
+            menuNavigation && mainBot ? (
+              // The main bot's conversation covers this; the bot list lives in the menu.
+              <View className="flex-1 bg-screen" />
+            ) : (
+              <HomeRouteScreen />
+            )
           ) : (
             <WorkspaceExtraTab tab={state.selectedTab} />
           )}
         </SafeAreaInsetsContext>
         {deviceType !== "pad" && deviceType !== "phone" && sidebarPicker ? (
           <WorkspaceSidebarTabs />
+        ) : null}
+        {menuNavigation && tabActive ? (
+          <>
+            <Toolbar placement="left">
+              <Toolbar.Button
+                identifier="workspace-menu"
+                accessibilityLabel="Menu"
+                icon="line.3.horizontal"
+                onPress={() => setMenuOpen(true)}
+              />
+            </Toolbar>
+            <WorkspaceMenu
+              open={menuOpen}
+              onOpen={() => setMenuOpen(true)}
+              onClose={() => setMenuOpen(false)}
+            />
+          </>
         ) : null}
         {/* Android's Settings list carries its own search in its app bar. */}
         {enabled.length === 0 && !settingsOpen ? null : (

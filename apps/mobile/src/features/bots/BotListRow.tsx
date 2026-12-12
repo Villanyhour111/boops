@@ -74,12 +74,15 @@ export interface BotEntryActions {
   readonly onOpen: (row: BotRow) => void;
   readonly onOpenActivity: (row: BotRow) => void;
   readonly onSetPinned: (row: BotRow, pinned: boolean) => void;
+  /** Offered only where the phone opens into a main bot. */
+  readonly onMakeMain?: (row: BotRow) => void;
 }
 
-/** Long-press on a bot: pin or unpin it, or open its activity. */
-function BotEntryMenu(
+/** Long-press on a bot: pin or unpin it, make it the main bot, or open its activity. */
+export function BotEntryMenu(
   props: BotEntryActions & {
     readonly row: BotRow;
+    readonly isMain?: boolean;
     readonly children: ReactNode;
   },
 ) {
@@ -90,6 +93,9 @@ function BotEntryMenu(
     pinned
       ? { id: "unpin", title: "Unpin", image: "pin.slash" }
       : { id: "pin", title: "Pin", image: "pin" },
+    ...(props.onMakeMain && !props.isMain
+      ? [{ id: "main", title: "Make main bot", image: "house" }]
+      : []),
     ...(row.activityThreadCount > 0
       ? [
           {
@@ -111,6 +117,7 @@ function BotEntryMenu(
           props.onSetPinned(row, !pinned);
         }
         if (nativeEvent.event === "activity") props.onOpenActivity(row);
+        if (nativeEvent.event === "main") props.onMakeMain?.(row);
       }}
     >
       {props.children}

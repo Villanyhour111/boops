@@ -9,6 +9,7 @@ import type {
   Artifact,
   ArtifactId,
   ArtifactsDeleteInput,
+  ArtifactsSetPinnedInput,
   ArtifactsSaveRenderInput,
   EnvironmentId,
 } from "@t3tools/contracts";
@@ -114,6 +115,7 @@ function reportFailure(title: string, result: AtomCommandResult<unknown, unknown
 export function useArtifactCommands() {
   const runSave = useAtomCommand(artifactsEnvironment.saveRender, { reportFailure: false });
   const runRemove = useAtomCommand(artifactsEnvironment.remove, { reportFailure: false });
+  const runSetPinned = useAtomCommand(artifactsEnvironment.setPinned, { reportFailure: false });
   const saveRender = async (environmentId: EnvironmentId, input: ArtifactsSaveRenderInput) => {
     const result = await runSave({ environmentId, input });
     reportFailure("Could not save the artifact", result);
@@ -124,5 +126,9 @@ export function useArtifactCommands() {
     reportFailure("Could not delete the artifact", result);
     return result._tag === "Success";
   };
-  return { saveRender, remove };
+  const setPinned = async (environmentId: EnvironmentId, input: ArtifactsSetPinnedInput) => {
+    const result = await runSetPinned({ environmentId, input });
+    reportFailure("Could not pin the artifact", result);
+  };
+  return { saveRender, remove, setPinned };
 }

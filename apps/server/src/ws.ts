@@ -2781,6 +2781,7 @@ export const layerWsRpc = (
         [WS_METHODS.artifactsSubscribe]: () => artifacts.subscribe,
         [WS_METHODS.artifactsSaveRender]: (input) => artifacts.saveRender(input),
         [WS_METHODS.artifactsDelete]: ({ artifactId }) => artifacts.remove(artifactId),
+        [WS_METHODS.artifactsSetPinned]: (input) => artifacts.setPinned(input),
         [WS_METHODS.notificationsRegisterDeviceKey]: (input) =>
           notificationDeviceKeys.register(input),
         [WS_METHODS.notificationsRemoveDeviceKey]: ({ deviceId }) =>

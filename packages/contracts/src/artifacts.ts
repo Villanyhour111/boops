@@ -43,6 +43,8 @@ export const Artifact = Schema.Struct({
   description: Schema.NullOr(Schema.String),
   createdAt: IsoDateTime,
   updatedAt: IsoDateTime,
+  /** Pinned artifacts sit in the app menu for quick access. Optional so older servers decode. */
+  pinnedAt: Schema.optional(Schema.NullOr(IsoDateTime)),
   versions: Schema.Array(ArtifactVersion),
 });
 export type Artifact = typeof Artifact.Type;
@@ -63,6 +65,12 @@ export type ArtifactsWriteDataInput = typeof ArtifactsWriteDataInput.Type;
 
 export const ArtifactsDeleteInput = Schema.Struct({ artifactId: ArtifactId });
 export type ArtifactsDeleteInput = typeof ArtifactsDeleteInput.Type;
+
+export const ArtifactsSetPinnedInput = Schema.Struct({
+  artifactId: ArtifactId,
+  pinned: Schema.Boolean,
+});
+export type ArtifactsSetPinnedInput = typeof ArtifactsSetPinnedInput.Type;
 
 /** Keeps an inline `html_render` page from a thread as a new artifact of that thread's bot. */
 export const ArtifactsSaveRenderInput = Schema.Struct({

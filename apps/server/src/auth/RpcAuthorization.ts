@@ -224,6 +224,7 @@ export const RPC_REQUIRED_SCOPES = {
   [WS_METHODS.artifactsSaveRender]: AuthOrchestrationOperateScope,
   [WS_METHODS.artifactsWriteData]: AuthOrchestrationOperateScope,
   [WS_METHODS.artifactsDelete]: AuthOrchestrationOperateScope,
+  [WS_METHODS.artifactsSetPinned]: AuthOrchestrationOperateScope,
 } as const satisfies Readonly<Record<WsRpcMethod, AuthEnvironmentScope>>;
 
 export function requiredScopeForRpcMethod(method: string): AuthEnvironmentScope {

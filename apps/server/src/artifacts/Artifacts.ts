@@ -104,6 +104,10 @@ export class Artifacts extends Context.Service<
     }) => Effect.Effect<StoredArtifact, ArtifactsError | HtmlRender.HtmlRenderPrepareError>;
     readonly source: (artifactId: ArtifactId) => Effect.Effect<ArtifactSource, ArtifactsError>;
     readonly remove: (artifactId: ArtifactId) => Effect.Effect<void, ArtifactsError>;
+    readonly setPinned: (input: {
+      readonly artifactId: ArtifactId;
+      readonly pinned: boolean;
+    }) => Effect.Effect<void, ArtifactsError>;
   }
 >()("boops/artifacts/Artifacts") {}
 
@@ -139,6 +143,7 @@ interface ArtifactRow {
   readonly sourcePath: string | null;
   readonly createdAt: string;
   readonly updatedAt: string;
+  readonly pinnedAt: string | null;
 }
 
 interface VersionRow {
@@ -184,6 +189,7 @@ const make = Effect.gen(function* () {
     description: row.description,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
+    pinnedAt: row.pinnedAt,
     sourcePath: row.sourcePath,
     versions: versions.map((version): ArtifactVersion => ({
       version: version.version,
@@ -200,7 +206,8 @@ const make = Effect.gen(function* () {
     function* (where: { readonly projectId?: string; readonly artifactId?: string }) {
       const rows = yield* sql<ArtifactRow>`
         SELECT artifact_id AS "artifactId", project_id AS "projectId", title, description,
-          source_path AS "sourcePath", created_at AS "createdAt", updated_at AS "updatedAt"
+          source_path AS "sourcePath", created_at AS "createdAt", updated_at AS "updatedAt",
+          pinned_at AS "pinnedAt"
         FROM artifacts
         WHERE ${where.projectId === undefined ? sql`1 = 1` : sql`project_id = ${where.projectId}`}
           AND ${where.artifactId === undefined ? sql`1 = 1` : sql`artifact_id = ${where.artifactId}`}
@@ -494,6 +501,22 @@ const make = Effect.gen(function* () {
     },
   );
 
+  const setPinned: Artifacts["Service"]["setPinned"] = Effect.fn("Artifacts.setPinned")(function* ({
+    artifactId,
+    pinned,
+  }) {
+    const now = DateTime.formatIso(yield* DateTime.now);
+    // Re-pinning keeps the original pin time, so pin order stays stable.
+    const updated = yield* sql<{ readonly artifactId: string }>`
+        UPDATE artifacts
+        SET pinned_at = ${pinned ? sql`COALESCE(pinned_at, ${now})` : sql`NULL`}
+        WHERE artifact_id = ${artifactId}
+        RETURNING artifact_id AS "artifactId"
+      `.pipe(Effect.mapError(failure("Could not pin the artifact.")));
+    if (updated.length === 0) return yield* notFound(artifactId);
+    yield* PubSub.publish(changes, undefined);
+  });
+
   const removeWhere = Effect.fn("Artifacts.removeWhere")(function* (where: {
     readonly projectId?: string;
     readonly artifactId?: string;
@@ -646,6 +669,7 @@ const make = Effect.gen(function* () {
     saveRender,
     source,
     remove,
+    setPinned,
   });
 });
 

@@ -116,5 +116,9 @@ export function createArtifactsEnvironmentAtoms<R, E>(
       label: "environment-data:artifacts:delete",
       tag: WS_METHODS.artifactsDelete,
     }),
+    setPinned: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:artifacts:set-pinned",
+      tag: WS_METHODS.artifactsSetPinned,
+    }),
   };
 }

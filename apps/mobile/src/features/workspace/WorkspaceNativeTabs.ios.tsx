@@ -22,6 +22,7 @@ import {
   useCompactWorkspaceTabs,
   useFloatingWorkspaceTabs,
   useSystemWorkspaceTabBar,
+  useWorkspaceMenuNavigation,
 } from "./useSystemWorkspaceTabBar";
 import { useControlTheme } from "../../components/ui/useControlTheme";
 import { useDeviceType } from "../../native/native-layout-metrics";
@@ -81,6 +82,7 @@ export function WorkspaceNativeTabs(props: {
   const selectTab = useSelectWorkspaceTab();
   const [provenance, setProvenance] = useState(0);
   const systemTabBar = useSystemWorkspaceTabBar();
+  const menuNavigation = useWorkspaceMenuNavigation();
   const deviceType = useDeviceType();
   const compactTabs = useCompactWorkspaceTabs();
   const { layout, panes } = useAdaptiveWorkspaceLayout();
@@ -103,7 +105,7 @@ export function WorkspaceNativeTabs(props: {
     <View style={{ flex: 1 }}>
       <Tabs.Host
         navStateRequest={request}
-        tabBarHidden={props.hidden || !systemTabBar}
+        tabBarHidden={props.hidden || !systemTabBar || menuNavigation}
         ios={{
           tabBarControllerMode: "tabBar",
           tabBarMinimizeBehavior: "never",
@@ -158,6 +160,7 @@ export function WorkspaceNativeTabs(props: {
         (layout.variant === "medium" &&
           !workspaceUsesColumns(selectedTab, workspace.settingsOpen))) &&
       !props.hidden &&
+      !menuNavigation &&
       !props.tabsInSidebarColumn &&
       !hiddenWithSidebar ? (
         <View

@@ -7,6 +7,11 @@ import type { ThreadInspectorMode } from "./thread-inspector-navigation";
 import { useThreadHeaderOptions } from "./useThreadHeaderOptions";
 import { useWorkspaceBackNavigation } from "../workspace/useAndroidWorkspaceNavigation";
 import { BotConversationTitle } from "../bots/BotConversationTitle";
+import {
+  MENU_ROOT_HEADER_OPTIONS,
+  MenuRootButton,
+  useIsMenuRoot,
+} from "../workspace/MenuRootHeader";
 
 export function ThreadHeader(
   props: Parameters<typeof useThreadHeaderOptions>[0] & {
@@ -19,6 +24,7 @@ export function ThreadHeader(
   },
 ) {
   const goBack = useWorkspaceBackNavigation("threads");
+  const menuRoot = useIsMenuRoot();
   const { layout, panes, toggleAuxiliaryPane, composerKeyboardActive } =
     useAdaptiveWorkspaceLayout();
   const { onOpenTerminal } = props.controls;
@@ -69,7 +75,7 @@ export function ThreadHeader(
         title={props.title}
         titleContent={props.bot ? <BotConversationTitle bot={props.bot} /> : undefined}
         subtitle={props.subtitle}
-        options={native.options}
+        options={menuRoot ? { ...native.options, ...MENU_ROOT_HEADER_OPTIONS } : native.options}
         optionsVersion={native.optionsVersion}
         trailing={
           props.fileInspectorSupported && props.hasThreadCwd ? (
@@ -85,12 +91,13 @@ export function ThreadHeader(
             />
           ) : null
         }
-        onBack={layout.usesSplitView ? undefined : goBack}
+        onBack={layout.usesSplitView || menuRoot ? undefined : goBack}
         actions={androidHeaderActions}
         hideBottomBorder
         compact={composerKeyboardActive}
       />
       {native.fallback}
+      {menuRoot ? <MenuRootButton /> : null}
     </>
   );
 }

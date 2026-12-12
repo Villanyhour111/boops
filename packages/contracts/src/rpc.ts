@@ -440,6 +440,7 @@ import {
   ArtifactId,
   ArtifactsWriteDataInput,
   ArtifactsDeleteInput,
+  ArtifactsSetPinnedInput,
   ArtifactsError,
   ArtifactsSaveRenderInput,
 } from "./artifacts.ts";
@@ -602,6 +603,7 @@ export const WS_METHODS = {
   artifactsSubscribe: "artifacts.subscribe",
   artifactsSaveRender: "artifacts.saveRender",
   artifactsDelete: "artifacts.delete",
+  artifactsSetPinned: "artifacts.setPinned",
   notificationsRegisterDeviceKey: "notifications.registerDeviceKey",
   notificationsRemoveDeviceKey: "notifications.removeDeviceKey",
   serverUpdateSettings: "server.updateSettings",
@@ -976,6 +978,10 @@ const WsArtifactsSaveRenderRpc = Rpc.make(WS_METHODS.artifactsSaveRender, {
 });
 const WsArtifactsDeleteRpc = Rpc.make(WS_METHODS.artifactsDelete, {
   payload: ArtifactsDeleteInput,
+  error: ArtifactsRpcError,
+});
+const WsArtifactsSetPinnedRpc = Rpc.make(WS_METHODS.artifactsSetPinned, {
+  payload: ArtifactsSetPinnedInput,
   error: ArtifactsRpcError,
 });
 /** Lets this environment seal bot reply previews to the calling phone. */
@@ -2450,6 +2456,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsArtifactsWriteDataRpc,
   WsArtifactsSaveRenderRpc,
   WsArtifactsDeleteRpc,
+  WsArtifactsSetPinnedRpc,
   WsNotificationsRegisterDeviceKeyRpc,
   WsNotificationsRemoveDeviceKeyRpc,
   WsProjectsCreateFromThreadRpc,

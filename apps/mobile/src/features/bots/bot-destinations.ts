@@ -6,7 +6,9 @@ import type { WorkspaceDetail } from "../workspace/workspace-detail-selection";
 export function botRowDetail(
   row: Pick<BotRow, "environmentId" | "projectId" | "name" | "mainThreadId">,
   requestId: string,
+  options: { readonly menuRoot?: boolean } = {},
 ): WorkspaceDetail {
+  const menuRoot = options.menuRoot ? { menuRoot: "1" } : {};
   return row.mainThreadId === null
     ? {
         name: "Thread",
@@ -17,11 +19,16 @@ export function botRowDetail(
             projectId: String(row.projectId),
             title: row.name,
           },
+          ...menuRoot,
         },
       }
     : {
         name: "Thread",
-        params: { environmentId: String(row.environmentId), threadId: String(row.mainThreadId) },
+        params: {
+          environmentId: String(row.environmentId),
+          threadId: String(row.mainThreadId),
+          ...menuRoot,
+        },
       };
 }
 

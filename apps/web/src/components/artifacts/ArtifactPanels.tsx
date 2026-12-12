@@ -1,6 +1,6 @@
 import type { Artifact, ArtifactId, EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
 import { htmlRenderFileName } from "@t3tools/shared/htmlRender";
-import { FileTextIcon, Maximize2Icon, Trash2Icon } from "lucide-react";
+import { FileTextIcon, Maximize2Icon, PinIcon, PinOffIcon, Trash2Icon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 
 import { useAssetUrlRefresh } from "~/assets/assetUrls";
@@ -191,7 +191,7 @@ export function ArtifactViewerPanel(props: {
 }) {
   const { environmentId } = props;
   const { allowed, artifact, loaded, error } = useArtifact(environmentId, props.artifactId);
-  const { remove } = useArtifactCommands();
+  const { remove, setPinned } = useArtifactCommands();
   const [pickedVersion, setPickedVersion] = useState<number | null>(props.version ?? null);
   const [deleting, setDeleting] = useState(false);
 
@@ -224,6 +224,7 @@ export function ArtifactViewerPanel(props: {
   const latest = artifact.versions.at(-1);
   const version =
     artifact.versions.find((entry) => entry.version === pickedVersion) ?? latest ?? null;
+  const pinned = artifact.pinnedAt != null;
   const deleteArtifact = async () => {
     const confirmed = await ensureLocalApi()
       .dialogs.confirm(
@@ -262,6 +263,25 @@ export function ArtifactViewerPanel(props: {
           </SelectPopup>
         </Select>
       ) : null}
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              aria-label={pinned ? "Unpin from mobile menu" : "Pin to mobile menu"}
+              onClick={() =>
+                void setPinned(environmentId, { artifactId: artifact.id, pinned: !pinned })
+              }
+            />
+          }
+        >
+          {pinned ? <PinOffIcon /> : <PinIcon />}
+        </TooltipTrigger>
+        <TooltipPopup side="bottom">
+          {pinned ? "Unpin from mobile menu" : "Pin to mobile menu"}
+        </TooltipPopup>
+      </Tooltip>
       <Tooltip>
         <TooltipTrigger
           render={

@@ -26,6 +26,13 @@ export function useSidebarWorkspaceTabs(): "picker" | "toolbar" | null {
   return (metrics?.verticalBarEdge ?? "none") === "none" ? "toolbar" : null;
 }
 
+/** iPhones navigate from the workspace menu instead of a tab bar. */
+export function useWorkspaceMenuNavigation() {
+  const { layout } = useAdaptiveWorkspaceLayout();
+  const deviceType = useDeviceType();
+  return Platform.OS === "ios" && deviceType === "phone" && !layout.usesSplitView;
+}
+
 export function useCompactWorkspaceTabs() {
   const { layout } = useAdaptiveWorkspaceLayout();
   const deviceType = useDeviceType();

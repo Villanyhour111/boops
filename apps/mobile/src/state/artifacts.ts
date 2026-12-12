@@ -69,6 +69,12 @@ export function useSaveRenderAsArtifact(environmentId: EnvironmentId | null) {
   return environmentId !== null && allowed ? run : null;
 }
 
+export function useSetArtifactPinned(environmentId: EnvironmentId) {
+  const allowed = useAtomValue(artifactsEnvironment.setPinned.permissionAtom(environmentId));
+  const run = useAtomCommand(artifactsEnvironment.setPinned, "Could not pin the artifact");
+  return allowed ? run : null;
+}
+
 export function useDeleteArtifact(environmentId: EnvironmentId) {
   const allowed = useAtomValue(artifactsEnvironment.remove.permissionAtom(environmentId));
   const run = useAtomCommand(artifactsEnvironment.remove, "Could not delete the artifact");

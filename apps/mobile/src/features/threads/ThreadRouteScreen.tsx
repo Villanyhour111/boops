@@ -1,3 +1,9 @@
+import { NativeStackScreenOptions } from "../../native/StackHeader";
+import {
+  MENU_ROOT_HEADER_OPTIONS,
+  MenuRootButton,
+  useIsMenuRoot,
+} from "../workspace/MenuRootHeader";
 import * as Dialog from "../../components/ui/Dialog";
 import { useRememberThreadProject } from "./useRememberThreadProject";
 import { makeTurnCommandMetadata } from "../../lib/commandMetadata";
@@ -100,8 +106,19 @@ function ThreadRouteFallbackLayout(props: { readonly children: ReactNode }) {
   const goBack = useWorkspaceBackNavigation("threads");
   const { layout } = useAdaptiveWorkspaceLayout();
   const { themeVariables } = useAppearancePreferences();
+  const menuRoot = useIsMenuRoot();
   if (Platform.OS !== "android")
-    return <ThreadScreenFallback>{props.children}</ThreadScreenFallback>;
+    return (
+      <>
+        {menuRoot ? (
+          <>
+            <NativeStackScreenOptions options={MENU_ROOT_HEADER_OPTIONS} />
+            <MenuRootButton />
+          </>
+        ) : null}
+        <ThreadScreenFallback>{props.children}</ThreadScreenFallback>
+      </>
+    );
 
   return (
     <>
@@ -134,6 +151,8 @@ type ThreadRouteScreenRouteProps = StaticScreenProps<{
   readonly draft?: NewTaskDraftRouteParams;
   readonly inspector?: ThreadInspectorTarget;
   readonly prompt?: string | string[];
+  /** "1" when the phone's menu opened it, so it shows the menu instead of Back. */
+  readonly menuRoot?: string;
 }>;
 
 interface ThreadRouteScreenProps extends ThreadRouteScreenRouteProps {
