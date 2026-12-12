@@ -372,9 +372,12 @@ export async function pickComposerImages(input: { readonly existingCount: number
   };
 }
 
+export type ComposerMediaSource = "library" | "camera";
+
 export async function pickComposerMedia(input: {
   readonly existingCount: number;
   readonly maxVideoBytes?: number;
+  readonly source?: ComposerMediaSource;
 }): Promise<{
   readonly attachments: ReadonlyArray<DraftComposerAttachment>;
   readonly error: string | null;
@@ -397,23 +400,40 @@ export async function pickComposerMedia(input: {
     };
   }
 
+  if (input.source === "camera") {
+    const permission = await imagePicker.requestCameraPermissionsAsync().catch(() => null);
+    if (!permission?.granted) {
+      return {
+        attachments: [],
+        error: "Allow camera access for Boops in Settings to take a photo.",
+      };
+    }
+  }
+
   // Android pickers report background state; guard against deferred restarts mid-pick.
   const endHandoff = beginForegroundHandoff();
   let result: Awaited<ReturnType<typeof imagePicker.launchImageLibraryAsync>>;
   try {
-    result = await imagePicker.launchImageLibraryAsync({
-      mediaTypes: input.maxVideoBytes === undefined ? ["images"] : ["images", "videos"],
-      allowsMultipleSelection: true,
-      selectionLimit: remainingSlots,
-      // Base64 makes iOS decode all full-size photos and stalls JS with large strings; read bytes only as needed.
-      base64: false,
-      quality: 1,
-      shouldDownloadFromNetwork: true,
-    });
+    result = await (input.source === "camera"
+      ? imagePicker.launchCameraAsync({ mediaTypes: ["images"], base64: false, quality: 1 })
+      : imagePicker.launchImageLibraryAsync({
+          mediaTypes: input.maxVideoBytes === undefined ? ["images"] : ["images", "videos"],
+          allowsMultipleSelection: true,
+          selectionLimit: remainingSlots,
+          // Base64 makes iOS decode all full-size photos and stalls JS with large strings; read bytes only as needed.
+          base64: false,
+          quality: 1,
+          shouldDownloadFromNetwork: true,
+        }));
   } catch (error) {
     return {
       attachments: [],
-      error: error instanceof Error ? error.message : "Could not open the photo library.",
+      error:
+        error instanceof Error
+          ? error.message
+          : input.source === "camera"
+            ? "Could not open the camera."
+            : "Could not open the photo library.",
     };
   } finally {
     endHandoff();

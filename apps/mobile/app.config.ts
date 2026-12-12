@@ -393,7 +393,8 @@ const config: ExpoConfig = {
     [
       "expo-camera",
       {
-        cameraPermission: "Allow Boops to access your camera so you can scan pairing QR codes.",
+        cameraPermission:
+          "Allow Boops to use your camera to scan pairing QR codes and take photos to send.",
         microphonePermission: false,
         barcodeScannerEnabled: true,
         recordAudioAndroid: false,
