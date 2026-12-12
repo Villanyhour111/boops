@@ -78,4 +78,33 @@ describe("workspace connection status", () => {
       showsProgress: true,
     });
   });
+
+  it.each([
+    [null, null],
+    ["Could not reach laptop", { label: "Could not reach laptop", showsProgress: false }],
+  ] as const)(
+    "only surfaces a reconnect once it fails (error: %s)",
+    (connectionError, expected) => {
+      const state = workspaceState({
+        hasReadyEnvironment: false,
+        hasConnectingEnvironment: true,
+        connectionState: "reconnecting",
+        connectionError,
+        connectingEnvironments: [
+          {
+            environmentId: "environment-1" as never,
+            environmentLabel: "Laptop",
+            displayUrl: "",
+            isRelayManaged: false,
+            isEnabled: true,
+            connectionState: "reconnecting",
+            connectionError,
+            connectionErrorTraceId: null,
+          },
+        ],
+      });
+
+      expect(workspaceConnectionStatusPresentation(state)).toEqual(expected);
+    },
+  );
 });

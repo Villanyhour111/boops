@@ -64,13 +64,12 @@ export function connectionFloatingStatus(input: {
   switch (input.connectionState) {
     case "connecting":
     case "reconnecting":
+      // Quiet retries are routine; surface the pill only once an attempt has failed.
+      if (input.connectionError === null) return null;
       return {
         kind: "connection",
         tone: "reconnecting",
-        label:
-          input.connectionError === null
-            ? `Reconnecting to ${environmentLabel}...`
-            : `Failed to connect. Retrying ${environmentLabel}...`,
+        label: `Failed to connect. Retrying ${environmentLabel}...`,
         onPress: input.onReconnect,
       };
     case "offline":
