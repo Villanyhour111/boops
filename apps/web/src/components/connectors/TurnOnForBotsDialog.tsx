@@ -15,7 +15,6 @@ import {
 import { Switch } from "../ui/switch";
 import { useSetBotConnection } from "./useSetBotConnection";
 
-/** Right after a connection is made: which bots get it. Each switch saves at once. */
 export function TurnOnForBotsDialog(props: {
   readonly environmentId: EnvironmentId;
   readonly connection: ConnectorConnection;
@@ -33,16 +32,14 @@ export function TurnOnForBotsDialog(props: {
     >
       <DialogPopup className="max-w-md">
         <DialogHeader>
-          <DialogTitle>{connection.displayName} is connected</DialogTitle>
+          <DialogTitle>Bot access to {connection.displayName}</DialogTitle>
           <DialogDescription>
-            Turn it on for the bots that should use it. They get its tools from their next turn.
+            Allow bots in this environment to use this connection. Changes apply on their next turn.
           </DialogDescription>
         </DialogHeader>
         <DialogPanel>
           {bots.length === 0 ? (
-            <p className="text-sm text-muted-foreground">
-              No bots yet. Turn it on from a bot's settings once you have one.
-            </p>
+            <p className="text-sm text-muted-foreground">No bots in this environment yet.</p>
           ) : (
             <ul className="grid gap-1" aria-label="Bots">
               {bots.map((bot) => {

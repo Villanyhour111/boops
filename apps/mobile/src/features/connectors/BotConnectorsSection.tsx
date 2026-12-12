@@ -1,13 +1,10 @@
 import { connectionStatusLabel } from "@t3tools/client-runtime/connectors";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
-import { useNavigation } from "@react-navigation/native";
 
 import { AppText as Text } from "../../components/ui/AppText";
-import { ListActionRow } from "../../components/ui/ListActionRow";
 import { useConnectorConnections } from "../../state/connectors";
 import { SettingsSection } from "../settings/components/SettingsSection";
 import { SettingsSwitchRow } from "../settings/components/SettingsSwitchRow";
-import { openSettings } from "../settings/settings-navigation";
 import { useSetBotConnection } from "./useSetBotConnection";
 
 /** The environment's connections, each switched on or off for this bot. */
@@ -17,19 +14,24 @@ export function BotConnectorsSection(props: {
   readonly environmentLabel?: string | null;
 }) {
   const { bot } = props;
-  const navigation = useNavigation();
-  const { connections, loaded } = useConnectorConnections(bot.environmentId);
+  const { connections, loaded, error } = useConnectorConnections(bot.environmentId);
   const { allowed, set } = useSetBotConnection(bot.environmentId);
   const enabled = new Set<string>(bot.connectionIds ?? []);
   return (
     <SettingsSection
-      title={props.environmentLabel ? `Connectors on ${props.environmentLabel}` : "Connectors"}
+      title={
+        props.environmentLabel
+          ? `Connector access on ${props.environmentLabel}`
+          : "Connector access"
+      }
     >
       {!loaded ? (
-        <Text className="p-4 text-base text-foreground-muted">Loading connections…</Text>
+        <Text className="p-4 text-base text-foreground-muted">
+          {error ?? "Loading connections…"}
+        </Text>
       ) : connections.length === 0 ? (
         <Text className="p-4 text-base text-foreground-muted">
-          Nothing connected yet. Connect services like Linear or Notion, then turn them on here.
+          No connections in this environment. Add one in Settings → Connectors.
         </Text>
       ) : (
         connections.map((connection) => (
@@ -38,7 +40,7 @@ export function BotConnectorsSection(props: {
             label={connection.displayName}
             subtitle={
               connection.status === "connected"
-                ? `Its tools reach ${bot.title} from the next turn.`
+                ? undefined
                 : `${connectionStatusLabel(connection)}. Fix it in Connectors.`
             }
             value={enabled.has(connection.id)}
@@ -49,11 +51,6 @@ export function BotConnectorsSection(props: {
           />
         ))
       )}
-      <ListActionRow
-        icon="cable.connector"
-        label="Manage connectors"
-        onPress={() => openSettings(navigation, "SettingsConnectors")}
-      />
     </SettingsSection>
   );
 }

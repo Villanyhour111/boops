@@ -55,18 +55,22 @@ function useMemberProjectFiles(scope: ReturnType<typeof resolveSettingsScope>) {
   );
 }
 
-function useResolvedSettingsScope(rawSearch: SettingsScopeSearch, singleEnvironment: boolean) {
+type EnvironmentSelection = "multiple" | "single" | "environment-only";
+
+function useResolvedSettingsScope(rawSearch: SettingsScopeSearch, selection: EnvironmentSelection) {
   const groups = useSettingsProjectGroups();
   const { environments: availableEnvironments } = useEnvironments();
   const primaryEnvironmentId = usePrimaryEnvironmentId();
-  const search = singleEnvironment
-    ? selectSingleEnvironmentScope(
-        rawSearch,
-        resolveSettingsScope(rawSearch, groups, availableEnvironments),
-        availableEnvironments,
-        primaryEnvironmentId,
-      )
-    : rawSearch;
+  const search =
+    selection !== "multiple"
+      ? selectSingleEnvironmentScope(
+          rawSearch,
+          resolveSettingsScope(rawSearch, groups, availableEnvironments),
+          availableEnvironments,
+          primaryEnvironmentId,
+          selection === "environment-only",
+        )
+      : rawSearch;
   const scope = resolveSettingsScope(search, groups, availableEnvironments);
   const projectFiles = useMemberProjectFiles(scope);
   const selected = selectScopedSettingsEnvironments(
@@ -95,15 +99,15 @@ export function SettingsScopeProvider({
   search,
   onChange,
   children,
-  singleEnvironment = false,
+  selection = "multiple",
 }: {
-  singleEnvironment?: boolean;
+  selection?: EnvironmentSelection;
   search: SettingsScopeSearch;
   onChange: (next: SettingsScopeSearch) => void;
   children: ReactNode;
 }) {
-  const resolved = useResolvedSettingsScope(search, singleEnvironment);
-  const value = { ...resolved, singleEnvironment, selectScope: onChange };
+  const resolved = useResolvedSettingsScope(search, selection);
+  const value = { ...resolved, singleEnvironment: selection !== "multiple", selectScope: onChange };
   return <SettingsScopeContext value={value}>{children}</SettingsScopeContext>;
 }
 

@@ -165,11 +165,8 @@ function SettingsList(props: { readonly connections: readonly SettingsListRow[] 
   const workspace = useWorkspaceTabs();
   const query = workspace?.state.tabs.settings.query ?? "";
   const overflowRows = useOverflowRows();
-  const indexSections = useSettingsIndexSections();
-  const sections = filterSettingsSections(
-    [{ rows: overflowRows }, { title: "Connections", rows: props.connections }, ...indexSections],
-    query,
-  );
+  const indexSections = useSettingsIndexSections(props.connections);
+  const sections = filterSettingsSections([{ rows: overflowRows }, ...indexSections], query);
 
   return (
     <View collapsable={false} className="flex-1">
@@ -208,7 +205,7 @@ function SettingsList(props: { readonly connections: readonly SettingsListRow[] 
   );
 }
 
-function useSettingsIndexSections(): SettingsListSection[] {
+function useSettingsIndexSections(connections: readonly SettingsListRow[]): SettingsListSection[] {
   const { selectedTargets, projectGroups, selectedProjectKey } = useSettingsEnvironmentFilter();
   const noServerTargets = selectedTargets.length === 0;
   const selectedProject = projectGroups.find((group) => group.key === selectedProjectKey);
@@ -236,6 +233,10 @@ function useSettingsIndexSections(): SettingsListSection[] {
   // The same pages and groups as Settings on web, minus what mobile has no setting for.
   return [
     {
+      title: "Connections",
+      rows: [...connections, page("SettingsConnectors", "cable.connector", "Connectors")],
+    },
+    {
       rows: [
         page("SettingsOrganization", "gearshape", "General"),
         page("SettingsAppearance", "paintbrush", "Appearance"),
@@ -253,7 +254,6 @@ function useSettingsIndexSections(): SettingsListSection[] {
         serverPage("SettingsProviderAccounts", "person.crop.circle", "Providers"),
         serverPage("SettingsThreads", "text.bubble", "Threads"),
         page("SettingsScheduledTasks", "clock", "Scheduled tasks"),
-        page("SettingsConnectors", "cable.connector", "Connectors"),
         page("SettingsVaults", { ios: "lock.rectangle.stack", android: "lock" }, "Vaults"),
       ],
     },

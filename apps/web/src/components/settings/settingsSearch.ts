@@ -1165,7 +1165,7 @@ export const SETTINGS_SEARCH_ITEMS = [
     title: "Connected",
     to: "/settings/connectors",
     searchTerms: [
-      "connectors connections mcp servers tools linear notion sign in again disconnect remove rename test",
+      "connectors connections bot access permissions mcp servers tools linear notion sign in again disconnect remove rename test",
     ],
   },
   {

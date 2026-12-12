@@ -54,11 +54,11 @@ const INPUT_CLASS = "min-h-11 rounded-xl border-continuous bg-card px-3 text-bas
 
 export function SettingsConnectorsRouteScreen() {
   const insets = useSafeAreaInsets();
-  const environmentMenu = useSettingsEnvironmentMenu();
+  const environmentMenu = useSettingsEnvironmentMenu({ environmentOnly: true });
   const { availableTargets, selectedTargets } = useSettingsEnvironmentFilter();
   return (
     <>
-      <SettingsEnvironmentFilterHeader />
+      <SettingsEnvironmentFilterHeader environmentOnly />
       <SettingsScreen title="Connectors" menus={[environmentMenu]}>
         <ScrollView
           keyboardShouldPersistTaps="handled"
@@ -74,7 +74,7 @@ export function SettingsConnectorsRouteScreen() {
               <EnvironmentConnectors
                 key={environment.environmentId}
                 environment={environment}
-                labelled={selectedTargets.length > 1}
+                labelled={availableTargets.length > 1}
               />
             ))
           ) : (
@@ -99,15 +99,11 @@ function EnvironmentConnectors(props: {
   const catalog = useConnectorCatalog(environmentId);
   const canManage = useAtomValue(connectorEnvironment.startOAuth.permissionAtom(environmentId));
   const [picked, setPicked] = useState<ConnectorConnectionId | null>(null);
-  const signIn = useConnectorSignIn(environmentId, { onConnected: setPicked });
+  const signIn = useConnectorSignIn(environmentId);
   const [query, setQuery] = useState("");
   const [customUrl, setCustomUrl] = useState("");
   const pending = signIn.pending;
-  const pickerConnection =
-    connections.find((connection) => connection.id === picked) ??
-    (signIn.finished && pending?.fresh === true
-      ? connections.find((connection) => connection.id === pending.connectionId)
-      : undefined);
+  const pickerConnection = connections.find((connection) => connection.id === picked);
   const disabled = signIn.busy || !canManage;
   const shown = searchConnectorCatalog(catalog.entries, query);
   const url = customUrl.trim();
@@ -130,7 +126,7 @@ function EnvironmentConnectors(props: {
           This session can see connections on {props.environment.label} but not change them.
         </Text>
       ) : null}
-      {pending !== null && !signIn.finished ? (
+      {pending !== null ? (
         <View className="gap-2">
           <Notice
             icon="arrow.up.right"
@@ -150,7 +146,7 @@ function EnvironmentConnectors(props: {
           </Text>
         ) : connections.length === 0 ? (
           <Text className="p-4 text-base text-foreground-muted">
-            Nothing connected yet. Connect a service from the gallery below.
+            Connect a service to this environment, then choose which bots can use it.
           </Text>
         ) : (
           connections.map((connection, index) => (
@@ -255,10 +251,7 @@ function EnvironmentConnectors(props: {
         <TurnOnForBotsSheet
           environmentId={environmentId}
           connection={pickerConnection}
-          onClose={() => {
-            setPicked(null);
-            signIn.clearPending();
-          }}
+          onClose={() => setPicked(null)}
         />
       ) : null}
     </View>
@@ -346,7 +339,9 @@ function ConnectionRow(props: {
       ? null
       : `${connection.toolCount} ${connection.toolCount === 1 ? "tool" : "tools"}`;
   const usedBy =
-    bots.length === 0 ? "No bot uses it yet" : `On for ${bots.map((bot) => bot.title).join(", ")}`;
+    bots.length === 0
+      ? "No bots allowed"
+      : `Allowed for ${bots.map((bot) => bot.title).join(", ")}`;
   const canSignIn = connection.authKind !== "none";
 
   const onAction = (action: string) => {
@@ -439,7 +434,7 @@ function ConnectionRow(props: {
       <Menu
         title={connection.displayName}
         actions={[
-          { id: "bots", title: "Turn on for…" },
+          { id: "bots", title: "Bot access" },
           { id: "rename", title: "Rename" },
           { id: "test", title: "Test" },
           ...(canSignIn ? [{ id: "sign-in", title: "Sign in again" }] : []),

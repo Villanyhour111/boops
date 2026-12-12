@@ -9,6 +9,7 @@ import { withNativeGlassHeaderItem } from "../../layout/native-glass-header-item
 import { useSettingsEnvironmentFilter } from "../settings-environment-filter";
 
 export function SettingsEnvironmentFilterHeader(props: {
+  readonly environmentOnly?: boolean;
   readonly trailingItems?: readonly NativeStackHeaderItem[];
 }) {
   const {
@@ -24,7 +25,7 @@ export function SettingsEnvironmentFilterHeader(props: {
   if (Platform.OS !== "ios") return null;
 
   const filterIcon =
-    selectedIds === null && selectedProjectKey === null
+    selectedIds === null && (props.environmentOnly || selectedProjectKey === null)
       ? "line.3.horizontal.decrease"
       : "line.3.horizontal.decrease.circle.fill";
   const filterVersion = JSON.stringify({
@@ -35,8 +36,10 @@ export function SettingsEnvironmentFilterHeader(props: {
       entry.displayUrl,
       resolveEnvironmentMachineKind(entry.serverConfig),
     ]),
-    project: selectedProjectKey,
-    projects: selectableProjectGroups.map((group) => [group.key, group.label]),
+    project: props.environmentOnly ? undefined : selectedProjectKey,
+    projects: props.environmentOnly
+      ? undefined
+      : selectableProjectGroups.map((group) => [group.key, group.label]),
     trailingItems: props.trailingItems,
   });
 
@@ -46,7 +49,9 @@ export function SettingsEnvironmentFilterHeader(props: {
       options={{
         unstable_headerRightItems: () => [
           withNativeGlassHeaderItem({
-            accessibilityLabel: "Filter settings environments and projects",
+            accessibilityLabel: props.environmentOnly
+              ? "Filter environments"
+              : "Filter settings environments and projects",
             icon: { name: filterIcon, type: "sfSymbol" },
             label: "",
             type: "menu",
@@ -84,27 +89,31 @@ export function SettingsEnvironmentFilterHeader(props: {
                     })),
                   ],
                 },
-                {
-                  type: "submenu",
-                  label:
-                    selectableProjectGroups.find((group) => group.key === selectedProjectKey)
-                      ?.label ??
-                    (selectedProjectKey === null ? "All projects" : "Unavailable project"),
-                  items: [
-                    {
-                      type: "action",
-                      label: "All projects",
-                      state: selectedProjectKey === null ? "on" : undefined,
-                      onPress: () => selectProject(null),
-                    },
-                    ...selectableProjectGroups.map((group) => ({
-                      type: "action" as const,
-                      label: projectMenuLabel(group),
-                      state: selectedProjectKey === group.key ? ("on" as const) : undefined,
-                      onPress: () => selectProject(group.key),
-                    })),
-                  ],
-                },
+                ...(!props.environmentOnly
+                  ? [
+                      {
+                        type: "submenu" as const,
+                        label:
+                          selectableProjectGroups.find((group) => group.key === selectedProjectKey)
+                            ?.label ??
+                          (selectedProjectKey === null ? "All projects" : "Unavailable project"),
+                        items: [
+                          {
+                            type: "action" as const,
+                            label: "All projects",
+                            state: selectedProjectKey === null ? ("on" as const) : undefined,
+                            onPress: () => selectProject(null),
+                          },
+                          ...selectableProjectGroups.map((group) => ({
+                            type: "action" as const,
+                            label: projectMenuLabel(group),
+                            state: selectedProjectKey === group.key ? ("on" as const) : undefined,
+                            onPress: () => selectProject(group.key),
+                          })),
+                        ],
+                      },
+                    ]
+                  : []),
               ],
             },
           }),
@@ -116,7 +125,9 @@ export function SettingsEnvironmentFilterHeader(props: {
 }
 
 /** Android's settings scope filter, as an `AppBar` menu. */
-export function useSettingsEnvironmentMenu(): AppBarMenu {
+export function useSettingsEnvironmentMenu(
+  props: { readonly environmentOnly?: boolean } = {},
+): AppBarMenu {
   const {
     availableTargets,
     selectedIds,
@@ -127,9 +138,11 @@ export function useSettingsEnvironmentMenu(): AppBarMenu {
     selectProject,
   } = useSettingsEnvironmentFilter();
   return {
-    title: "Filter settings environments and projects",
+    title: props.environmentOnly
+      ? "Filter environments"
+      : "Filter settings environments and projects",
     icon:
-      selectedIds === null && selectedProjectKey === null
+      selectedIds === null && (props.environmentOnly || selectedProjectKey === null)
         ? "line.3.horizontal.decrease.circle"
         : "line.3.horizontal.decrease.circle.fill",
     items: [
@@ -147,18 +160,22 @@ export function useSettingsEnvironmentMenu(): AppBarMenu {
         selected: selectedIds === null || selectedIds.has(entry.environmentId),
         onPress: () => toggleEnvironment(entry.environmentId),
       })),
-      {
-        id: "project:all",
-        title: "All projects",
-        selected: selectedProjectKey === null,
-        onPress: () => selectProject(null),
-      },
-      ...selectableProjectGroups.map((group) => ({
-        id: `project:${group.key}`,
-        title: `Project · ${projectMenuLabel(group)}`,
-        selected: selectedProjectKey === group.key,
-        onPress: () => selectProject(group.key),
-      })),
+      ...(props.environmentOnly
+        ? []
+        : [
+            {
+              id: "project:all",
+              title: "All projects",
+              selected: selectedProjectKey === null,
+              onPress: () => selectProject(null),
+            },
+            ...selectableProjectGroups.map((group) => ({
+              id: `project:${group.key}`,
+              title: `Project · ${projectMenuLabel(group)}`,
+              selected: selectedProjectKey === group.key,
+              onPress: () => selectProject(group.key),
+            })),
+          ]),
     ],
   };
 }

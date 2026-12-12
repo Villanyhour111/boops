@@ -86,23 +86,17 @@ function EnvironmentConnectors({ environment }: { readonly environment: Environm
   const catalog = useConnectorCatalog(environmentId);
   const canManage = useAtomValue(connectorEnvironment.startOAuth.permissionAtom(environmentId));
   const [picked, setPicked] = useState<ConnectorConnectionId | null>(null);
-  const signIn = useConnectorSignIn(environmentId, { onConnected: setPicked });
+  const signIn = useConnectorSignIn(environmentId);
   const pending = signIn.pending;
-  const finished =
-    pending === null
-      ? undefined
-      : connections.find(
-          (connection) =>
-            connection.id === pending.connectionId && connection.status === "connected",
-        );
-  // A fresh OAuth connection offers the bot picker once the browser comes back.
-  const pickerConnection =
-    connections.find((connection) => connection.id === picked) ??
-    (finished !== undefined && pending?.fresh === true ? finished : undefined);
-  const closePicker = () => {
-    setPicked(null);
+  if (
+    pending &&
+    connections.some(
+      (connection) => connection.id === pending.connectionId && connection.status === "connected",
+    )
+  ) {
     signIn.clearPending();
-  };
+  }
+  const pickerConnection = connections.find((connection) => connection.id === picked);
   const busyOrReadOnly = signIn.busy || !canManage;
 
   return (
@@ -112,7 +106,7 @@ function EnvironmentConnectors({ environment }: { readonly environment: Environm
           This session can see connections on {environment.label} but not change them.
         </p>
       ) : null}
-      {pending !== null && finished === undefined ? (
+      {pending !== null ? (
         <PendingSignInNote
           name={pending.name}
           onReopen={signIn.reopen}
@@ -134,7 +128,7 @@ function EnvironmentConnectors({ environment }: { readonly environment: Environm
         ) : connections.length === 0 ? (
           <SettingsRow
             title="Nothing connected yet."
-            description="Connect a service from the gallery below, then turn it on for the bots that should use it."
+            description="Connect a service to this environment, then choose which bots can use it."
           />
         ) : (
           connections.map((connection) => (
@@ -189,7 +183,7 @@ function EnvironmentConnectors({ environment }: { readonly environment: Environm
         <TurnOnForBotsDialog
           environmentId={environmentId}
           connection={pickerConnection}
-          onClose={closePicker}
+          onClose={() => setPicked(null)}
         />
       ) : null}
     </>
@@ -264,7 +258,9 @@ function ConnectionRow(props: {
       ? null
       : `${connection.toolCount} ${connection.toolCount === 1 ? "tool" : "tools"}`;
   const usedBy =
-    bots.length === 0 ? "No bot uses it yet" : `On for ${bots.map((bot) => bot.title).join(", ")}`;
+    bots.length === 0
+      ? "No bots allowed"
+      : `Allowed for ${bots.map((bot) => bot.title).join(", ")}`;
   const disabled = props.disabled || working;
 
   return (
@@ -294,11 +290,10 @@ function ConnectionRow(props: {
               <Button size="xs" variant="outline" disabled={disabled} onClick={props.onSignIn}>
                 {connection.authKind === "none" ? "Try again" : "Sign in again"}
               </Button>
-            ) : (
-              <Button size="xs" variant="ghost" disabled={disabled} onClick={props.onChooseBots}>
-                Turn on for…
-              </Button>
-            )}
+            ) : null}
+            <Button size="xs" variant="ghost" disabled={disabled} onClick={props.onChooseBots}>
+              Bot access
+            </Button>
             <Menu>
               <MenuTrigger
                 render={
@@ -329,7 +324,7 @@ function ConnectionRow(props: {
                 {connection.authKind !== "none" ? (
                   <MenuItem onClick={props.onSignIn}>Sign in again</MenuItem>
                 ) : null}
-                <MenuItem onClick={props.onChooseBots}>Turn on for…</MenuItem>
+                <MenuItem onClick={props.onChooseBots}>Bot access</MenuItem>
                 <MenuSeparator />
                 {connection.authKind !== "none" && connection.status !== "needs_auth" ? (
                   <MenuItem

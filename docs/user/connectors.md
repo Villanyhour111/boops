@@ -1,12 +1,12 @@
 # Connectors
 
 A connector gives your bots the tools of an online service, such as Linear, Notion or a search
-API. You connect a service once per machine, then turn it on for each bot that should use it. The
+API. You connect a service once per environment, then choose which bots can use it. The
 sign-in stays on the server: bots use the service's tools but never see the token or key.
 
 ## Connect a service
 
-Open **Settings → Connectors**. The same page is in the mobile app under Settings.
+Open **Settings → Connectors** and choose the environment where the service should run.
 
 - **Gallery** lists services you can connect. Choose **Connect**:
   - Services that sign in open their sign-in page in the browser. Finish there; the page updates
@@ -17,7 +17,7 @@ Open **Settings → Connectors**. The same page is in the mobile app under Setti
   - Open services are added straight away.
 - **Add custom** takes the URL of any remote MCP server. The server is asked how it signs in.
 
-After connecting, pick the bots that should use it. A bot gets the new tools from its next turn.
+New connections in Settings start with no bot access.
 
 You can connect the same service more than once, for example a work and a personal account, and
 rename each connection.
@@ -53,14 +53,17 @@ that. An app Google hasn't verified shows a warning on the sign-in page; you can
 
 Google's full guide: [Configure the Google Workspace MCP servers](https://developers.google.com/workspace/guides/configure-mcp-servers).
 
-## Turn connections on per bot
+## Manage bot access
 
-A connection does nothing until a bot has it turned on. Turn it on or off in the bot's settings
-under **Connectors**, or from **Turn on for…** on the connection in Settings → Connectors.
+In **Settings → Connectors**, choose **Bot access** on a connection to allow or revoke access
+for bots in that environment. On mobile, open the connection's menu to find **Bot access**.
+You can also change one bot's permissions under **Settings → Bots → Connector access**.
+Changes apply on the bot's next turn. Revoking access leaves the connection available to other bots.
 
 ## When a bot asks
 
-A bot can ask for a service it needs. A card appears in the conversation with its reason:
+A bot can ask for a service it needs. Approving the request grants access to that bot in its
+environment. A card appears in the conversation with its reason:
 
 - **Connect** signs in to a new connection, or uses the one you already have.
 - **Turn on for** your bot, when the service is connected but off for this bot.

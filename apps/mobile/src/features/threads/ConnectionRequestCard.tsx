@@ -149,7 +149,6 @@ function ConnectionRequestCardBody(props: {
   };
 
   const busy = answering || signIn.busy;
-  const waiting = signIn.pending !== null && !signIn.finished;
   const signsInWithOAuth =
     state.kind === "sign-in"
       ? state.connection.authKind === "oauth"
@@ -172,7 +171,7 @@ function ConnectionRequestCardBody(props: {
           <Text className="font-sans text-xs text-foreground-muted">{copy.status}</Text>
         </View>
       </View>
-      {waiting && signIn.pending !== null ? (
+      {signIn.pending !== null ? (
         <Pressable accessibilityRole="button" onPress={signIn.reopen} hitSlop={8}>
           <Text className="font-sans text-xs text-foreground-muted">
             Finish signing in to {signIn.pending.name} in the browser. Tap to open it again.

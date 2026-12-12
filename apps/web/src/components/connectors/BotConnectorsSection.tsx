@@ -1,10 +1,8 @@
 import { connectionStatusLabel } from "@t3tools/client-runtime/connectors";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/models";
-import { Link } from "@tanstack/react-router";
 
 import { useConnectorCatalog, useConnectorConnections } from "../../state/connectors";
 import { SettingsRow, SettingsSection } from "../settings/settingsLayout";
-import { Button } from "../ui/button";
 import { Switch } from "../ui/switch";
 import { ConnectorIcon } from "./ConnectorIcon";
 import { useSetBotConnection } from "./useSetBotConnection";
@@ -16,25 +14,24 @@ export function BotConnectorsSection(props: {
   readonly environmentLabel?: string | null;
 }) {
   const { bot } = props;
-  const { connections, loaded } = useConnectorConnections(bot.environmentId);
+  const { connections, loaded, error } = useConnectorConnections(bot.environmentId);
   const { entries } = useConnectorCatalog(bot.environmentId);
   const { allowed, set } = useSetBotConnection(bot.environmentId);
   const enabled = new Set<string>(bot.connectionIds ?? []);
   return (
     <SettingsSection
-      title={props.environmentLabel ? `Connectors on ${props.environmentLabel}` : "Connectors"}
-      headerAction={
-        <Button size="xs" variant="ghost" render={<Link to="/settings/connectors" />}>
-          Manage connectors
-        </Button>
+      title={
+        props.environmentLabel
+          ? `Connector access on ${props.environmentLabel}`
+          : "Connector access"
       }
     >
       {!loaded ? (
-        <SettingsRow title="Loading connections…" />
+        <SettingsRow title={error ?? "Loading connections…"} />
       ) : connections.length === 0 ? (
         <SettingsRow
           title="Nothing connected yet."
-          description="Connect services like Linear or Notion in Connectors, then turn them on here."
+          description="Add a connection to this environment in Settings → Connectors."
         />
       ) : (
         connections.map((connection) => (
@@ -52,7 +49,7 @@ export function BotConnectorsSection(props: {
             }
             description={
               connection.status === "connected"
-                ? `Its tools reach ${bot.title} from the next turn.`
+                ? undefined
                 : `${connectionStatusLabel(connection)}. ${bot.title} can't use it until it's fixed in Connectors.`
             }
             control={

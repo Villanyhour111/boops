@@ -32,8 +32,6 @@ export interface PendingConnectorSignIn {
   readonly connectionId: ConnectorConnectionId;
   readonly name: string;
   readonly authorizationUrl: string;
-  /** A new connection, as opposed to signing an existing one in again. */
-  readonly fresh: boolean;
 }
 
 /** An API key the user still has to paste, for a new connection or a sign-in again. */
@@ -79,16 +77,11 @@ const settle = <A, E>(result: AtomCommandResult<A, E>, fallback: string) =>
         clientRequired: isOAuthClientRequired(squashAtomCommandFailure(result)),
       } as const);
 
-/**
- * Connecting and signing in again, shared by Settings and the chat card. A finished
- * connection resolves `onConnected`; an OAuth one first waits in `pending` until the browser
- * comes back. `forRequest` turns it on for the card's bot and closes the card.
- */
+/** Only chat requests include a bot grant as part of sign-in. */
 export function useConnectorSignIn(
   environmentId: EnvironmentId,
   options: {
     readonly forRequest?: ConnectorRequestRef;
-    readonly onConnected?: (connectionId: ConnectorConnectionId) => void;
   } = {},
 ) {
   const redirect = useConnectorRedirect(environmentId);
@@ -175,13 +168,8 @@ export function useConnectorSignIn(
       authWindow.cancel();
       return "The server did not return a sign-in page.";
     }
-    setPending({ connectionId, name, authorizationUrl: url, fresh: target.kind === "new" });
+    setPending({ connectionId, name, authorizationUrl: url });
     await authWindow.open(url).catch(() => undefined);
-    return null;
-  };
-
-  const added = (connection: ConnectorConnection) => {
-    options.onConnected?.(connection.id);
     return null;
   };
 
@@ -218,7 +206,7 @@ export function useConnectorSignIn(
           }),
           "Could not add the connection.",
         );
-        return result.ok ? added(result.value) : result.message;
+        return result.ok ? null : result.message;
       }
       return oauth(authWindow, { kind: "new", choice });
     });
@@ -295,13 +283,6 @@ export function useConnectorSignIn(
     setBusy(false);
     if (!saved.ok) return saved.message ?? "Could not save the key.";
     setKeyPrompt(null);
-    const connectionId =
-      prompt.kind === "reauthenticate"
-        ? prompt.connection.id
-        : "id" in saved.value
-          ? saved.value.id
-          : null;
-    if (connectionId !== null) options.onConnected?.(connectionId);
     return null;
   };
 

@@ -105,15 +105,21 @@ export function selectSingleEnvironmentScope(
     readonly connection: Pick<EnvironmentPresentation["connection"], "phase">;
   }[],
   primaryEnvironmentId: string | null,
+  environmentOnly = false,
 ): SettingsScopeSearch {
-  if (search.machine || scope.kind === "unavailable") return search;
+  if (environmentOnly) {
+    if (search.machine) return { machine: search.machine };
+    if (scope.kind === "checkout") return { machine: scope.environmentId };
+  }
+  if (!environmentOnly && (search.machine || scope.kind === "unavailable")) return search;
   const selectedIds = new Set(scope.environmentIds);
-  const candidates = environments.filter((environment) =>
-    selectedIds.has(environment.environmentId),
-  );
+  const candidates = environmentOnly
+    ? environments
+    : environments.filter((environment) => selectedIds.has(environment.environmentId));
   const selected =
     candidates.find((environment) => environment.environmentId === primaryEnvironmentId) ??
     candidates.find((environment) => environment.connection.phase === "connected") ??
     candidates[0];
-  return selected ? { ...search, machine: selected.environmentId } : search;
+  const base = environmentOnly ? {} : search;
+  return selected ? { ...base, machine: selected.environmentId } : base;
 }

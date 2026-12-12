@@ -9,7 +9,6 @@ import { SettingsSection } from "../settings/components/SettingsSection";
 import { SettingsSwitchRow } from "../settings/components/SettingsSwitchRow";
 import { useSetBotConnection } from "./useSetBotConnection";
 
-/** Right after a connection is made: which bots get it. Each switch saves at once. */
 export function TurnOnForBotsSheet(props: {
   readonly environmentId: EnvironmentId;
   readonly connection: ConnectorConnection;
@@ -32,15 +31,15 @@ export function TurnOnForBotsSheet(props: {
       >
         <View className="gap-1">
           <Text className="font-t3-bold text-lg text-foreground">
-            {connection.displayName} is connected
+            Bot access to {connection.displayName}
           </Text>
           <Text className="font-sans text-sm leading-5 text-foreground-muted">
-            Turn it on for the bots that should use it. They get its tools from their next turn.
+            Allow bots in this environment to use this connection. Changes apply on their next turn.
           </Text>
         </View>
         {bots.length === 0 ? (
           <Text className="font-sans text-sm text-foreground-muted">
-            No bots yet. Turn it on from a bot's settings once you have one.
+            No bots in this environment yet.
           </Text>
         ) : (
           <SettingsSection title="Bots">

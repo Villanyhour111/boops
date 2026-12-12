@@ -34,8 +34,6 @@ export interface PendingConnectorSignIn {
   readonly connectionId: ConnectorConnectionId;
   readonly name: string;
   readonly authorizationUrl: string;
-  /** A new connection, as opposed to signing an existing one in again. */
-  readonly fresh: boolean;
 }
 
 export type ConnectorKeyPrompt =
@@ -76,16 +74,11 @@ const settle = <A, E>(result: AtomCommandResult<A, E>, fallback: string) =>
         clientRequired: isOAuthClientRequired(squashAtomCommandFailure(result)),
       } as const);
 
-/**
- * Connecting and signing in again, shared by Settings and the thread card; web's hook of the
- * same name follows the same rules. Android's Custom Tabs never close themselves, so completion
- * always comes from the subscribe stream.
- */
+/** Only chat requests include a bot grant as part of sign-in. */
 export function useConnectorSignIn(
   environmentId: EnvironmentId,
   options: {
     readonly forRequest?: ConnectorRequestRef;
-    readonly onConnected?: (connectionId: ConnectorConnectionId) => void;
   } = {},
 ) {
   const redirect = useConnectorRedirect(environmentId);
@@ -110,12 +103,14 @@ export function useConnectorSignIn(
     connections.some(
       (connection) => connection.id === pending.connectionId && connection.status === "connected",
     );
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- closes the native auth browser once the server reports the sign-in
+  if (finished) setPending(null);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- dismiss the native browser when sign-in finishes or is cancelled
   useEffect(() => {
-    if (finished && Platform.OS === "ios") {
+    if (pending === null || Platform.OS !== "ios") return;
+    return () => {
       void webBrowser().then((browser) => browser.dismissBrowser());
-    }
-  }, [finished]);
+    };
+  }, [pending]);
 
   const run = async (work: () => Promise<string | null>) => {
     if (inFlight.current) return;
@@ -178,7 +173,7 @@ export function useConnectorSignIn(
       target.kind === "reauthenticate" ? target.connection.id : connectionIdOf(started.value);
     const url = started.value.authorizationUrl;
     if (connectionId === null || url === null) return "The server did not return a sign-in page.";
-    setPending({ connectionId, name, authorizationUrl: url, fresh: target.kind === "new" });
+    setPending({ connectionId, name, authorizationUrl: url });
     void openAuthPage(url);
     return null;
   };
@@ -206,9 +201,7 @@ export function useConnectorSignIn(
           }),
           "Could not add the connection.",
         );
-        if (!result.ok) return result.message;
-        options.onConnected?.(result.value.id);
-        return null;
+        return result.ok ? null : result.message;
       }
       return oauth({ kind: "new", choice });
     });
@@ -282,21 +275,12 @@ export function useConnectorSignIn(
     setBusy(false);
     if (!saved.ok) return saved.message ?? "Could not save the key.";
     setKeyPrompt(null);
-    const connectionId =
-      prompt.kind === "reauthenticate"
-        ? prompt.connection.id
-        : "id" in saved.value
-          ? saved.value.id
-          : null;
-    if (connectionId !== null) options.onConnected?.(connectionId);
     return null;
   };
 
   return {
     redirect,
     pending,
-    /** The pending sign-in landed. */
-    finished,
     clearPending: () => setPending(null),
     reopen: () => {
       if (pending !== null) void openAuthPage(pending.authorizationUrl);
