@@ -92,6 +92,8 @@ const RPC_AGGREGATES = {
   [WS_METHODS.artifactsWriteData]: "artifacts",
   [WS_METHODS.artifactsDelete]: "artifacts",
   [WS_METHODS.artifactsSetPinned]: "artifacts",
+  [WS_METHODS.artifactsSetSharing]: "artifacts",
+  [WS_METHODS.artifactsOpenShared]: "artifacts",
   [WS_METHODS.furAvatarsSubscribe]: "fur_avatars",
   [WS_METHODS.furAvatarsPreview]: "fur_avatars",
   [WS_METHODS.homeFeedSubscribe]: "home-feed",

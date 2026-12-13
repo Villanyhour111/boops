@@ -10,6 +10,8 @@ import type {
   ArtifactId,
   ArtifactsDeleteInput,
   ArtifactsSetPinnedInput,
+  ArtifactsSetSharingInput,
+  ArtifactsOpenSharedInput,
   ArtifactsSaveRenderInput,
   EnvironmentId,
 } from "@t3tools/contracts";
@@ -116,6 +118,8 @@ export function useArtifactCommands() {
   const runSave = useAtomCommand(artifactsEnvironment.saveRender, { reportFailure: false });
   const runRemove = useAtomCommand(artifactsEnvironment.remove, { reportFailure: false });
   const runSetPinned = useAtomCommand(artifactsEnvironment.setPinned, { reportFailure: false });
+  const runSetSharing = useAtomCommand(artifactsEnvironment.setSharing, { reportFailure: false });
+  const runOpenShared = useAtomCommand(artifactsEnvironment.openShared, { reportFailure: false });
   const saveRender = async (environmentId: EnvironmentId, input: ArtifactsSaveRenderInput) => {
     const result = await runSave({ environmentId, input });
     reportFailure("Could not save the artifact", result);
@@ -130,5 +134,15 @@ export function useArtifactCommands() {
     const result = await runSetPinned({ environmentId, input });
     reportFailure("Could not pin the artifact", result);
   };
-  return { saveRender, remove, setPinned };
+  const setSharing = async (environmentId: EnvironmentId, input: ArtifactsSetSharingInput) => {
+    const result = await runSetSharing({ environmentId, input });
+    reportFailure("Could not change sharing", result);
+  };
+  /** The share link, signing in the browser that opens it; null after toasting a failure. */
+  const openShared = async (environmentId: EnvironmentId, input: ArtifactsOpenSharedInput) => {
+    const result = await runOpenShared({ environmentId, input });
+    reportFailure("Could not open the artifact", result);
+    return result._tag === "Success" ? result.value.url : null;
+  };
+  return { saveRender, remove, setPinned, setSharing, openShared };
 }

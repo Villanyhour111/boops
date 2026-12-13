@@ -195,6 +195,7 @@ describe("command permissions", () => {
     WS_METHODS.scheduledTasksDelete,
     WS_METHODS.artifactsWriteData,
     WS_METHODS.artifactsSetPinned,
+    WS_METHODS.artifactsSetSharing,
     ORCHESTRATION_V2_WS_METHODS.stopWorkflow,
     WS_METHODS.botsCreate,
     WS_METHODS.botsArchive,

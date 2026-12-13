@@ -21,6 +21,7 @@ import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../
 import { Switch } from "../ui/switch";
 import { toastManager } from "../ui/toast";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
+import { ArtifactSharePopover } from "./ArtifactSharePopover";
 import { ArtifactThumbnail, useArtifactThumbnailUrls } from "./ArtifactThumbnail";
 import { artifactThumbnailId } from "./artifactThumbnails";
 
@@ -263,6 +264,7 @@ export function ArtifactViewerPanel(props: {
           </SelectPopup>
         </Select>
       ) : null}
+      <ArtifactSharePopover environmentId={environmentId} artifact={artifact} />
       <Tooltip>
         <TooltipTrigger
           render={

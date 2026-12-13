@@ -225,6 +225,8 @@ export const RPC_REQUIRED_SCOPES = {
   [WS_METHODS.artifactsWriteData]: AuthOrchestrationOperateScope,
   [WS_METHODS.artifactsDelete]: AuthOrchestrationOperateScope,
   [WS_METHODS.artifactsSetPinned]: AuthOrchestrationOperateScope,
+  [WS_METHODS.artifactsSetSharing]: AuthOrchestrationOperateScope,
+  [WS_METHODS.artifactsOpenShared]: AuthOrchestrationOperateScope,
   [WS_METHODS.furAvatarsSubscribe]: AuthOrchestrationReadScope,
   [WS_METHODS.furAvatarsPreview]: AuthOrchestrationOperateScope,
   [WS_METHODS.homeFeedSubscribe]: AuthOrchestrationReadScope,

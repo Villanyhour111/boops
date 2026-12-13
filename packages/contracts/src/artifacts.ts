@@ -35,6 +35,22 @@ export const ArtifactVersion = Schema.Struct({
 });
 export type ArtifactVersion = typeof ArtifactVersion.Type;
 
+export const ArtifactShareVisibility = Schema.Literals(["public", "private"]);
+export type ArtifactShareVisibility = typeof ArtifactShareVisibility.Type;
+
+/** Shared pages live at `/share/<id>` on the machine's Boops Connect address. */
+export const ARTIFACT_SHARE_ROUTE_PREFIX = "/share";
+
+/**
+ * A link to the artifact's latest version. Anyone with a public link can open it; a private one
+ * opens only in browsers signed in to the machine.
+ */
+export const ArtifactShare = Schema.Struct({
+  visibility: ArtifactShareVisibility,
+  url: TrimmedNonEmptyString,
+});
+export type ArtifactShare = typeof ArtifactShare.Type;
+
 /** A saved HTML page a bot keeps, newest version last. */
 export const Artifact = Schema.Struct({
   id: ArtifactId,
@@ -45,6 +61,7 @@ export const Artifact = Schema.Struct({
   updatedAt: IsoDateTime,
   /** Pinned artifacts sit in the app menu for quick access. Optional so older servers decode. */
   pinnedAt: Schema.optional(Schema.NullOr(IsoDateTime)),
+  share: Schema.optional(Schema.NullOr(ArtifactShare)),
   versions: Schema.Array(ArtifactVersion),
 });
 export type Artifact = typeof Artifact.Type;
@@ -71,6 +88,20 @@ export const ArtifactsSetPinnedInput = Schema.Struct({
   pinned: Schema.Boolean,
 });
 export type ArtifactsSetPinnedInput = typeof ArtifactsSetPinnedInput.Type;
+
+/** `null` stops sharing; turning sharing back on makes a new link. */
+export const ArtifactsSetSharingInput = Schema.Struct({
+  artifactId: ArtifactId,
+  visibility: Schema.NullOr(ArtifactShareVisibility),
+});
+export type ArtifactsSetSharingInput = typeof ArtifactsSetSharingInput.Type;
+
+export const ArtifactsOpenSharedInput = Schema.Struct({ artifactId: ArtifactId });
+export type ArtifactsOpenSharedInput = typeof ArtifactsOpenSharedInput.Type;
+
+/** The share link, carrying a short-lived sign-in for this browser when the share is private. */
+export const ArtifactsOpenSharedResult = Schema.Struct({ url: TrimmedNonEmptyString });
+export type ArtifactsOpenSharedResult = typeof ArtifactsOpenSharedResult.Type;
 
 /** Keeps an inline `html_render` page from a thread as a new artifact of that thread's bot. */
 export const ArtifactsSaveRenderInput = Schema.Struct({

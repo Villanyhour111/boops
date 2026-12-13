@@ -39,6 +39,16 @@ tokens never enter `SessionStore`, so no RPC, WebSocket, or MCP path can accept
 one. Guest routes also require T3 Connect to still serve the link's hostname;
 the request's Host header is not checked, because a LAN client can forge it.
 
+### Artifact links are not sessions either
+
+A shared artifact's link ([ArtifactShares](../../apps/server/src/artifacts/ArtifactShares.ts))
+serves only that artifact's latest page, its data, and its app manifest. A
+private link admits an environment session or a viewer cookie, an HMAC of the
+share id set by redeeming a ten-minute signed link the app mints. That cookie
+can save the page's data and nothing else, and a new share id revokes it. The
+page itself loads in a sandboxed frame with an opaque origin, so its scripts
+never carry the cookie; the generated shell page relays data requests.
+
 ### MCP clients are a separate audience
 
 Agents T3 Code did not launch sign in to `/mcp` through a narrow OAuth

@@ -75,6 +75,18 @@ export function useSetArtifactPinned(environmentId: EnvironmentId) {
   return allowed ? run : null;
 }
 
+export function useSetArtifactSharing(environmentId: EnvironmentId) {
+  const allowed = useAtomValue(artifactsEnvironment.setSharing.permissionAtom(environmentId));
+  const run = useAtomCommand(artifactsEnvironment.setSharing, "Could not change sharing");
+  return allowed ? run : null;
+}
+
+export function useOpenSharedArtifact(environmentId: EnvironmentId) {
+  const allowed = useAtomValue(artifactsEnvironment.openShared.permissionAtom(environmentId));
+  const run = useAtomCommand(artifactsEnvironment.openShared, "Could not open the artifact");
+  return allowed ? run : null;
+}
+
 export function useDeleteArtifact(environmentId: EnvironmentId) {
   const allowed = useAtomValue(artifactsEnvironment.remove.permissionAtom(environmentId));
   const run = useAtomCommand(artifactsEnvironment.remove, "Could not delete the artifact");

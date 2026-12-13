@@ -151,6 +151,14 @@ export class HtmlRender extends Context.Service<
       Option.Option<Readonly<Record<ThemeAppearance, string>>>,
       PreviewBrowserHost.PreviewBrowserHostError | HeadlessChrome.HtmlRenderBrowserError
     >;
+    /** A base64 JPEG of a trusted page at `size` square; none without an installed browser. */
+    readonly rasterize: (
+      html: string,
+      size: number,
+    ) => Effect.Effect<
+      Option.Option<string>,
+      PreviewBrowserHost.PreviewBrowserHostError | HeadlessChrome.HtmlRenderBrowserError
+    >;
   }
 >()("boops/htmlRender/HtmlRender") {}
 
@@ -542,7 +550,24 @@ const make = Effect.gen(function* () {
     return Option.some({ light: byTheme.light!, dark: byTheme.dark! });
   });
 
-  return HtmlRender.of({ prepare, publish, preview, thumbnails });
+  const rasterize = Effect.fn("HtmlRender.rasterize")(function* (html: string, size: number) {
+    const executable = yield* previewBrowser.installed;
+    if (Option.isNone(executable)) return Option.none();
+    const [captured] = yield* launching(executable.value, (noSandbox) =>
+      HeadlessChrome.captureHtmlThumbnails({
+        executable: executable.value,
+        noSandbox,
+        html,
+        width: size,
+        height: size,
+        scale: 1,
+        themes: [{ appearance: "light", urlFragment: "" }],
+      }).pipe(Effect.provideContext(services)),
+    );
+    return Option.fromNullishOr(captured?.[1]);
+  });
+
+  return HtmlRender.of({ prepare, publish, preview, thumbnails, rasterize });
 });
 
 export const layer = Layer.effect(HtmlRender, make);

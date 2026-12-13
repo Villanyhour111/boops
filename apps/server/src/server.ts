@@ -155,6 +155,8 @@ import * as ConnectorCredentials from "./connectors/ConnectorCredentials.ts";
 import * as Connectors from "./connectors/Connectors.ts";
 import * as SidebarLayouts from "./sidebarLayout/SidebarLayouts.ts";
 import * as Artifacts from "./artifacts/Artifacts.ts";
+import * as ArtifactShareHttp from "./artifacts/shareHttp.ts";
+import * as ArtifactShares from "./artifacts/ArtifactShares.ts";
 import * as FurAvatars from "./furAvatars/FurAvatars.ts";
 import * as HtmlRender from "./htmlRender/HtmlRender.ts";
 import * as ConnectorHttp from "./connectors/ConnectorHttp.ts";
@@ -835,6 +837,7 @@ const layerMakeRoutes = Layer.mergeAll(
     ConnectorHttp.layerCallbackRoute,
     ConnectorHttp.layerProxyRoute,
     GuestHttp.layer,
+    ArtifactShareHttp.layer,
     DeviceHubProxy.layer,
     ServerBrowserStream.routeLayer,
     BotCallAudioRoute.routeLayer,
@@ -1319,7 +1322,11 @@ const layerMakeServer = Layer.unwrap(
       Layer.provide(SidebarLayouts.layer),
       // Artifacts: from /mcp (agents) and WebSocket (the panel).
       Layer.provide(
-        Artifacts.layer.pipe(Layer.provide(HtmlRender.layer), Layer.provide(PreviewBrowser.layer)),
+        ArtifactShares.layer.pipe(
+          Layer.provideMerge(Artifacts.layer),
+          Layer.provide(HtmlRender.layer),
+          Layer.provide(PreviewBrowser.layer),
+        ),
       ),
       Layer.provide(FurAvatars.layer.pipe(Layer.provide(PreviewBrowser.layer))),
       Layer.provideMerge(layerRuntimeServices),

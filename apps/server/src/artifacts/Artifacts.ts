@@ -11,7 +11,10 @@ import {
   ArtifactsError,
   type ArtifactVersion,
   ARTIFACT_DESCRIPTION_MAX_LENGTH,
+  ARTIFACT_SHARE_ROUTE_PREFIX,
   ARTIFACT_TITLE_MAX_LENGTH,
+  type ArtifactShare,
+  type ArtifactShareVisibility,
   type ProjectId,
   type ThreadId,
 } from "@t3tools/contracts";
@@ -47,6 +50,7 @@ import { forkParked } from "../serverActivation.ts";
 
 export interface StoredArtifact extends Artifact {
   readonly sourcePath: string | null;
+  readonly shareId: string | null;
 }
 
 export interface ArtifactSource {
@@ -108,11 +112,25 @@ export class Artifacts extends Context.Service<
       readonly artifactId: ArtifactId;
       readonly pinned: boolean;
     }) => Effect.Effect<void, ArtifactsError>;
+    /**
+     * Shares at `host`, changes who can open the link, or stops sharing. A new share gets a new
+     * link; changing visibility keeps it.
+     */
+    readonly setSharing: (input: {
+      readonly artifactId: ArtifactId;
+      readonly visibility: ArtifactShareVisibility | null;
+      /** The Boops Connect hostname, needed only to start sharing. */
+      readonly host: string | null;
+    }) => Effect.Effect<ArtifactShare | null, ArtifactsError>;
+    readonly findShared: (shareId: string) => Effect.Effect<StoredArtifact | null, ArtifactsError>;
   }
 >()("boops/artifacts/Artifacts") {}
 
 const parseData = Schema.decodeUnknownEffect(Schema.fromJsonString(Schema.Unknown));
 const MAX_SOURCE_BYTES = 512_000;
+
+const SHARE_ID_BYTES = 16;
+const VISIBILITIES: ReadonlySet<string> = new Set(["public", "private"]);
 
 const failure = (message: string) => (cause: unknown) => new ArtifactsError({ message, cause });
 const notFound = (artifactId: string) =>
@@ -144,6 +162,9 @@ interface ArtifactRow {
   readonly createdAt: string;
   readonly updatedAt: string;
   readonly pinnedAt: string | null;
+  readonly shareId: string | null;
+  readonly shareVisibility: string | null;
+  readonly shareHost: string | null;
 }
 
 interface VersionRow {
@@ -190,7 +211,15 @@ const make = Effect.gen(function* () {
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
     pinnedAt: row.pinnedAt,
+    share:
+      row.shareId !== null && row.shareHost !== null && VISIBILITIES.has(row.shareVisibility ?? "")
+        ? {
+            visibility: row.shareVisibility as ArtifactShareVisibility,
+            url: `https://${row.shareHost}${ARTIFACT_SHARE_ROUTE_PREFIX}/${row.shareId}`,
+          }
+        : null,
     sourcePath: row.sourcePath,
+    shareId: row.shareId,
     versions: versions.map((version): ArtifactVersion => ({
       version: version.version,
       attachmentId: version.attachmentId,
@@ -203,14 +232,20 @@ const make = Effect.gen(function* () {
   });
 
   const selectArtifacts = Effect.fn("Artifacts.select")(
-    function* (where: { readonly projectId?: string; readonly artifactId?: string }) {
+    function* (where: {
+      readonly projectId?: string;
+      readonly artifactId?: string;
+      readonly shareId?: string;
+    }) {
       const rows = yield* sql<ArtifactRow>`
         SELECT artifact_id AS "artifactId", project_id AS "projectId", title, description,
           source_path AS "sourcePath", created_at AS "createdAt", updated_at AS "updatedAt",
-          pinned_at AS "pinnedAt"
+          pinned_at AS "pinnedAt", share_id AS "shareId", share_visibility AS "shareVisibility",
+          share_host AS "shareHost"
         FROM artifacts
         WHERE ${where.projectId === undefined ? sql`1 = 1` : sql`project_id = ${where.projectId}`}
           AND ${where.artifactId === undefined ? sql`1 = 1` : sql`artifact_id = ${where.artifactId}`}
+          AND ${where.shareId === undefined ? sql`1 = 1` : sql`share_id = ${where.shareId}`}
         ORDER BY updated_at DESC
       `;
       const versions = yield* sql<VersionRow>`
@@ -221,6 +256,7 @@ const make = Effect.gen(function* () {
         FROM artifact_versions v JOIN artifacts a ON a.artifact_id = v.artifact_id
         WHERE ${where.projectId === undefined ? sql`1 = 1` : sql`a.project_id = ${where.projectId}`}
           AND ${where.artifactId === undefined ? sql`1 = 1` : sql`a.artifact_id = ${where.artifactId}`}
+          AND ${where.shareId === undefined ? sql`1 = 1` : sql`a.share_id = ${where.shareId}`}
         ORDER BY v.version
       `;
       const byArtifact = Map.groupBy(versions, (version) => version.artifactId);
@@ -248,7 +284,9 @@ const make = Effect.gen(function* () {
       // Subscribe before the first read so no change between them is missed.
       const signals = yield* PubSub.subscribe(changes);
       const read = selectArtifacts({}).pipe(
-        Effect.map(({ artifacts }) => artifacts.map(({ sourcePath: _, ...artifact }) => artifact)),
+        Effect.map(({ artifacts }) =>
+          artifacts.map(({ sourcePath: _, shareId: __, ...artifact }) => artifact),
+        ),
       );
       return Stream.concat(
         Stream.fromEffect(read),
@@ -517,6 +555,31 @@ const make = Effect.gen(function* () {
     yield* PubSub.publish(changes, undefined);
   });
 
+  const setSharing: Artifacts["Service"]["setSharing"] = Effect.fn("Artifacts.setSharing")(
+    function* ({ artifactId, visibility, host }) {
+      const current = yield* get(artifactId);
+      if (visibility !== null && current.shareId === null && host === null) {
+        return yield* new ArtifactsError({
+          message: "Link this machine to Boops Connect to share artifacts.",
+        });
+      }
+      const shareId =
+        visibility === null
+          ? null
+          : (current.shareId ?? NodeCrypto.randomBytes(SHARE_ID_BYTES).toString("base64url"));
+      yield* sql`
+        UPDATE artifacts SET share_id = ${shareId}, share_visibility = ${visibility},
+          share_host = ${visibility === null ? null : sql`COALESCE(share_host, ${host})`}
+        WHERE artifact_id = ${artifactId}
+      `.pipe(Effect.mapError(failure("Could not change sharing.")));
+      yield* PubSub.publish(changes, undefined);
+      return (yield* get(artifactId)).share ?? null;
+    },
+  );
+
+  const findShared: Artifacts["Service"]["findShared"] = (shareId) =>
+    selectArtifacts({ shareId }).pipe(Effect.map(({ artifacts }) => artifacts[0] ?? null));
+
   const removeWhere = Effect.fn("Artifacts.removeWhere")(function* (where: {
     readonly projectId?: string;
     readonly artifactId?: string;
@@ -670,6 +733,8 @@ const make = Effect.gen(function* () {
     source,
     remove,
     setPinned,
+    setSharing,
+    findShared,
   });
 });
 

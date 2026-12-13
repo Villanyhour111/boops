@@ -441,6 +441,10 @@ import {
   ArtifactsWriteDataInput,
   ArtifactsDeleteInput,
   ArtifactsSetPinnedInput,
+  ArtifactShare,
+  ArtifactsSetSharingInput,
+  ArtifactsOpenSharedInput,
+  ArtifactsOpenSharedResult,
   ArtifactsError,
   ArtifactsSaveRenderInput,
 } from "./artifacts.ts";
@@ -616,6 +620,8 @@ export const WS_METHODS = {
   artifactsSaveRender: "artifacts.saveRender",
   artifactsDelete: "artifacts.delete",
   artifactsSetPinned: "artifacts.setPinned",
+  artifactsSetSharing: "artifacts.setSharing",
+  artifactsOpenShared: "artifacts.openShared",
   furAvatarsSubscribe: "furAvatars.subscribe",
   furAvatarsPreview: "furAvatars.preview",
   homeFeedSubscribe: "homeFeed.subscribe",
@@ -1031,6 +1037,16 @@ const WsHomeFeedRefreshRpc = Rpc.make(WS_METHODS.homeFeedRefresh, {
   payload: Schema.Struct({}),
   success: HomeFeedRefreshResult,
   error: HomeFeedRpcError,
+});
+const WsArtifactsSetSharingRpc = Rpc.make(WS_METHODS.artifactsSetSharing, {
+  payload: ArtifactsSetSharingInput,
+  success: Schema.NullOr(ArtifactShare),
+  error: ArtifactsRpcError,
+});
+const WsArtifactsOpenSharedRpc = Rpc.make(WS_METHODS.artifactsOpenShared, {
+  payload: ArtifactsOpenSharedInput,
+  success: ArtifactsOpenSharedResult,
+  error: ArtifactsRpcError,
 });
 /** Lets this environment seal bot reply previews to the calling phone. */
 const WsNotificationsRegisterDeviceKeyRpc = Rpc.make(WS_METHODS.notificationsRegisterDeviceKey, {
@@ -2510,6 +2526,8 @@ export const WsRpcGroup = RpcGroup.make(
   WsHomeFeedSubscribeRpc,
   WsHomeFeedUpdateRpc,
   WsHomeFeedRefreshRpc,
+  WsArtifactsSetSharingRpc,
+  WsArtifactsOpenSharedRpc,
   WsNotificationsRegisterDeviceKeyRpc,
   WsNotificationsRemoveDeviceKeyRpc,
   WsProjectsCreateFromThreadRpc,

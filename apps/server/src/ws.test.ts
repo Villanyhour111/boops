@@ -163,6 +163,7 @@ import {
 import * as Connectors from "./connectors/Connectors.ts";
 import * as SidebarLayouts from "./sidebarLayout/SidebarLayouts.ts";
 import * as Artifacts from "./artifacts/Artifacts.ts";
+import * as ArtifactShares from "./artifacts/ArtifactShares.ts";
 import * as FurAvatars from "./furAvatars/FurAvatars.ts";
 import * as HomeFeed from "./homeFeed/HomeFeed.ts";
 import * as NotificationDeviceKeys from "./notifications/NotificationDeviceKeys.ts";
@@ -820,6 +821,7 @@ const layerUnusedConfigRpcServices = Layer.mergeAll(
   Layer.mock(Connectors.Connectors)({ catalog: [] }),
   Layer.mock(SidebarLayouts.SidebarLayouts)({}),
   Layer.mock(Artifacts.Artifacts)({}),
+  Layer.mock(ArtifactShares.ArtifactShares)({}),
   Layer.mock(FurAvatars.FurAvatars)({}),
   Layer.mock(HomeFeed.HomeFeed)({}),
   Layer.mock(NotificationDeviceKeys.NotificationDeviceKeys)({}),

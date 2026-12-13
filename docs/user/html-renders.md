@@ -20,6 +20,17 @@ For automatic updates, try “Every weekday at 8, add new assignments to this ch
 
 Artifacts belong to the bot, not the thread, so deleting a thread keeps them. Deleting a bot deletes its artifacts. People you invited to a bot can't see its artifacts.
 
+### Share an artifact
+
+Sharing gives an artifact a link on its machine's [Boops Connect](./remote-access.md) address, so sign in and link that machine first. The link always shows the latest version, and only opens while the machine is online. Open an artifact and use **Share** in its toolbar on web and desktop, or in its menu on mobile, to choose who can open the link:
+
+- **Only you**: the link opens only in browsers you have signed in. Choose **Open in browser** (**Open in Safari** on iPhone) to sign that browser in. The sign-in in the link you open lasts 10 minutes; after that, the browser stays signed in.
+- **Anyone with the link**: anyone can view the page and its saved data. Only signed-in browsers can save changes, so visitors can't edit a checklist.
+
+Choose **Not shared** to end the link. Sharing again makes a new link, and the old one and its sign-ins stop working.
+
+To use an artifact like an app, open it in your phone's browser and add it to the Home Screen. It opens full screen with its own icon.
+
 ## MCP apps
 
 Some MCP servers return an interactive app with their tool results, following the [MCP Apps](https://github.com/modelcontextprotocol/ext-apps) standard. When an agent calls one of those tools, the app appears in the thread below the tool call, on web, desktop, and mobile. The tool call keeps its input and result, so you can still read them when an app shows nothing. Codex and Claude support this today, for Boops' own tools, the bot's connectors, and MCP servers you pass in the provider's launch arguments. A bot does not load your own Claude or Codex MCP configuration. Claude needs Claude Code 2.1.301 or newer; older versions and other providers show these calls as ordinary tool calls.

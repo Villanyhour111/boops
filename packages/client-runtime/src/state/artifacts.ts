@@ -120,5 +120,13 @@ export function createArtifactsEnvironmentAtoms<R, E>(
       label: "environment-data:artifacts:set-pinned",
       tag: WS_METHODS.artifactsSetPinned,
     }),
+    setSharing: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:artifacts:set-sharing",
+      tag: WS_METHODS.artifactsSetSharing,
+    }),
+    openShared: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:artifacts:open-shared",
+      tag: WS_METHODS.artifactsOpenShared,
+    }),
   };
 }

@@ -9,6 +9,7 @@ import * as PeerLinkRequests from "./peer/PeerLinkRequests.ts";
 import * as Connectors from "./connectors/Connectors.ts";
 import * as SidebarLayouts from "./sidebarLayout/SidebarLayouts.ts";
 import * as Artifacts from "./artifacts/Artifacts.ts";
+import * as ArtifactShares from "./artifacts/ArtifactShares.ts";
 import * as FurAvatars from "./furAvatars/FurAvatars.ts";
 import * as HomeFeed from "./homeFeed/HomeFeed.ts";
 import * as NotificationDeviceKeys from "./notifications/NotificationDeviceKeys.ts";
@@ -1571,6 +1572,7 @@ export const layerWsRpc = (
       const connectors = yield* Connectors.Connectors;
       const sidebarLayouts = yield* SidebarLayouts.SidebarLayouts;
       const artifacts = yield* Artifacts.Artifacts;
+      const artifactShares = yield* ArtifactShares.ArtifactShares;
       const furAvatars = yield* FurAvatars.FurAvatars;
       const homeFeed = yield* HomeFeed.HomeFeed;
       const notificationDeviceKeys = yield* NotificationDeviceKeys.NotificationDeviceKeys;
@@ -2786,6 +2788,8 @@ export const layerWsRpc = (
         [WS_METHODS.artifactsSaveRender]: (input) => artifacts.saveRender(input),
         [WS_METHODS.artifactsDelete]: ({ artifactId }) => artifacts.remove(artifactId),
         [WS_METHODS.artifactsSetPinned]: (input) => artifacts.setPinned(input),
+        [WS_METHODS.artifactsSetSharing]: (input) => artifactShares.setSharing(input),
+        [WS_METHODS.artifactsOpenShared]: ({ artifactId }) => artifactShares.openShared(artifactId),
         [WS_METHODS.furAvatarsSubscribe]: () => furAvatars.subscribe,
         [WS_METHODS.furAvatarsPreview]: ({ look }) => furAvatars.preview(look),
         [WS_METHODS.homeFeedSubscribe]: () => homeFeed.subscribe,
