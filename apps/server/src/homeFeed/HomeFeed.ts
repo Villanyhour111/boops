@@ -220,6 +220,9 @@ const make = Effect.gen(function* () {
     SELECT last_refresh_at FROM home_feed_state WHERE id = 1
   `.pipe(Effect.orDie);
   const lastRefreshAt = yield* Ref.make<string | null>(state?.last_refresh_at ?? null);
+  // Where the schedule counts from when no check-in has run since this start. It is not a
+  // check-in itself, so it never shows as one or holds back a manual refresh.
+  const scheduleFromMs = yield* Ref.make<number | null>(null);
 
   const selectCards = (where: { readonly projectId?: ProjectId; readonly cardId?: string }) =>
     sql<CardRow>`
@@ -615,22 +618,18 @@ const make = Effect.gen(function* () {
       yield* notify;
     }
     const last = yield* Ref.get(lastRefreshAt);
-    if (last === null) {
+    const scheduleFrom = yield* Ref.get(scheduleFromMs);
+    if (last === null && scheduleFrom === null) {
       // The first start waits for the next check-in time instead of pinging every bot at once.
-      yield* sql`
-        INSERT INTO home_feed_state (id, last_refresh_at) VALUES (1, ${iso(now)})
-        ON CONFLICT (id) DO NOTHING
-      `;
-      yield* Ref.set(lastRefreshAt, iso(now));
+      yield* Ref.set(scheduleFromMs, nowMs);
       return;
     }
-    const due = nextCheckInAt(yield* checkInTimes, DateTime.makeUnsafe(last));
+    const fromMs = Math.max(last === null ? 0 : ms(last), scheduleFrom ?? 0);
+    const due = nextCheckInAt(yield* checkInTimes, DateTime.makeUnsafe(fromMs));
     if (due === null || DateTime.toEpochMillis(due) > nowMs) return;
     if (nowMs - DateTime.toEpochMillis(due) > MISSED_CHECK_IN_GRACE_MS) {
       yield* Effect.logInfo("Skipping a missed home feed check-in", { dueAt: iso(due) });
-      yield* sql`UPDATE home_feed_state SET last_refresh_at = ${iso(now)} WHERE id = 1`;
-      yield* Ref.set(lastRefreshAt, iso(now));
-      yield* notify;
+      yield* Ref.set(scheduleFromMs, nowMs);
       return;
     }
     yield* refresh("scheduled");

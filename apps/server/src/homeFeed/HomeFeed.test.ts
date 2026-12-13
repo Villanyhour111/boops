@@ -245,25 +245,27 @@ it.effect("check-ins ping each active bot at the set time in a fresh background 
       // The first pass only records a starting point, so an upgrade never pings every bot at once.
       yield* tick;
       assert.lengthOf(yield* Ref.get(sent), 0);
-      yield* TestClock.adjust("30 minutes");
+      // That starting point is not a check-in, so it never blocks the user's first refresh.
+      yield* TestClock.adjust("3 minutes");
+      assert.strictEqual((yield* feed.refresh("manual")).pinged, 1);
+      yield* TestClock.adjust("27 minutes");
       yield* tick;
-      assert.lengthOf(yield* Ref.get(sent), 0);
+      assert.lengthOf(yield* Ref.get(sent), 1);
       yield* TestClock.adjust("31 minutes");
       yield* tick;
       const pings = yield* Ref.get(sent);
       const feedThread = HomeFeed.homeFeedThreadId(bot);
       assert.deepStrictEqual(yield* Ref.get(created), [feedThread]);
-      assert.deepStrictEqual(pings, [
-        {
-          threadId: feedThread,
-          text: HomeFeed.HOME_FEED_CHECK_IN_PROMPT,
-          createdBy: "system",
-          rollover: true,
-        },
-      ]);
+      const ping = {
+        threadId: feedThread,
+        text: HomeFeed.HOME_FEED_CHECK_IN_PROMPT,
+        createdBy: "system",
+        rollover: true,
+      };
+      assert.deepStrictEqual(pings, [ping, ping]);
       yield* tick;
       assert.strictEqual((yield* feed.refresh("manual")).pinged, 0);
-      assert.lengthOf(yield* Ref.get(sent), 1);
+      assert.lengthOf(yield* Ref.get(sent), 2);
       yield* TestClock.adjust("11 minutes");
       assert.strictEqual((yield* feed.refresh("manual")).pinged, 1);
     }),
