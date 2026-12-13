@@ -79,9 +79,7 @@ const MAX_BLUR = 60;
 const PAGE_RECEDE = 0.06;
 const BAR_APPEARS_AT = 0.3;
 const BAR_FADE = { duration: 120, reduceMotion: ReduceMotion.System };
-// Full-width rows with a rounded pressed highlight, tall enough to hit without aiming.
-const ROW_CLASS_NAME =
-  "min-h-13 flex-row items-center gap-3 rounded-full px-3 py-1.5 active:bg-foreground/10";
+const ROW_CLASS_NAME = "min-h-13 gap-3 px-3 py-1.5";
 const BAR_HEIGHT = 52;
 const OPEN_TIMING = {
   duration: 340,
@@ -351,7 +349,7 @@ function WorkspaceMenuContent(props: {
       row={row}
       isMain={row.key === mainBot?.key}
     >
-      <Pressable
+      <MenuPressable
         accessibilityRole="button"
         accessibilityLabel={
           row.status === "needs-you"
@@ -381,7 +379,7 @@ function WorkspaceMenuContent(props: {
             )}
           />
         ) : null}
-      </Pressable>
+      </MenuPressable>
     </BotEntryMenu>
   );
 
@@ -467,7 +465,7 @@ function WorkspaceMenuContent(props: {
                 pin.kind === "bot" ? (
                   botRow(pin.row, "pin")
                 ) : (
-                  <Pressable
+                  <MenuPressable
                     key={`artifact:${pin.item.environmentId}:${pin.item.artifact.id}`}
                     accessibilityRole="button"
                     accessibilityLabel={pin.item.artifact.title}
@@ -495,7 +493,7 @@ function WorkspaceMenuContent(props: {
                     <Text numberOfLines={1} className="shrink text-[17px] text-foreground">
                       {pin.item.artifact.title}
                     </Text>
-                  </Pressable>
+                  </MenuPressable>
                 ),
               )}
               {bots.length > 0 ? <SectionLabel spaced={pins.length > 0}>Bots</SectionLabel> : null}
@@ -652,10 +650,10 @@ function MenuRow(props: {
   readonly onPress: () => void;
 }) {
   return (
-    <Pressable
+    <MenuPressable
       accessibilityRole="menuitem"
       accessibilityLabel={props.label}
-      className="min-h-14 flex-row items-center gap-3.5 rounded-full px-3 active:bg-foreground/10"
+      className="min-h-14 gap-3.5 px-3"
       onPress={props.onPress}
     >
       <SymbolView
@@ -665,6 +663,36 @@ function MenuRow(props: {
         type="monochrome"
       />
       <Text className="font-t3-medium text-[22px] text-foreground">{props.label}</Text>
+    </MenuPressable>
+  );
+}
+
+// The whole row width takes the tap, but the pressed highlight hugs the content.
+function MenuPressable(props: {
+  readonly accessibilityRole: "button" | "menuitem";
+  readonly accessibilityLabel: string;
+  readonly className: string;
+  readonly onPress: () => void;
+  readonly children: ReactNode;
+}) {
+  return (
+    <Pressable
+      accessibilityRole={props.accessibilityRole}
+      accessibilityLabel={props.accessibilityLabel}
+      className="flex-row"
+      onPress={props.onPress}
+    >
+      {({ pressed }) => (
+        <View
+          className={cn(
+            "shrink flex-row items-center rounded-full",
+            props.className,
+            pressed && "bg-foreground/10",
+          )}
+        >
+          {props.children}
+        </View>
+      )}
     </Pressable>
   );
 }
