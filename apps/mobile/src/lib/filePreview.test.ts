@@ -250,6 +250,8 @@ vi.mock("react-native-reanimated", () => {
     withTiming: (value: unknown) => value,
   };
 });
+// The fur avatar imports react-native-worklets, which cannot load under jsdom.
+vi.mock("../features/bots/BotAvatarSlot", () => ({ BotAvatarSlot: () => null }));
 vi.mock("../features/threads/MessageSwipeReply", () => ({
   MessageSwipeReply: ({ children }: { children?: ReactNode }) => children,
 }));
