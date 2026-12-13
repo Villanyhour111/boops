@@ -217,41 +217,41 @@ function WorkspaceRootContent() {
             ]}
           />
         )}
-        <SafeAreaInsetsContext value={compactTabs ? { ...insets, bottom: 0 } : insets}>
-          {settingsOpen ? (
-            <SettingsRouteScreen />
-          ) : enabled.length === 0 ? (
-            <WorkspaceNoTabs />
-          ) : state.selectedTab === "threads" ? (
-            menuNavigation && mainBot ? (
-              // The main bot's conversation covers this; the bot list lives in the menu.
-              <View className="flex-1 bg-screen" />
+        <WorkspaceMenu
+          enabled={menuNavigation && tabActive}
+          open={menuOpen}
+          onOpen={() => setMenuOpen(true)}
+          onClose={() => setMenuOpen(false)}
+        >
+          <SafeAreaInsetsContext value={compactTabs ? { ...insets, bottom: 0 } : insets}>
+            {settingsOpen ? (
+              <SettingsRouteScreen />
+            ) : enabled.length === 0 ? (
+              <WorkspaceNoTabs />
+            ) : state.selectedTab === "threads" ? (
+              menuNavigation && mainBot ? (
+                // The main bot's conversation covers this; the bot list lives in the menu.
+                <View className="flex-1 bg-screen" />
+              ) : (
+                <HomeRouteScreen />
+              )
             ) : (
-              <HomeRouteScreen />
-            )
-          ) : (
-            <WorkspaceExtraTab tab={state.selectedTab} />
-          )}
-        </SafeAreaInsetsContext>
+              <WorkspaceExtraTab tab={state.selectedTab} />
+            )}
+          </SafeAreaInsetsContext>
+        </WorkspaceMenu>
         {deviceType !== "pad" && deviceType !== "phone" && sidebarPicker ? (
           <WorkspaceSidebarTabs />
         ) : null}
         {menuNavigation && tabActive ? (
-          <>
-            <Toolbar placement="left">
-              <Toolbar.Button
-                identifier="workspace-menu"
-                accessibilityLabel="Menu"
-                icon="line.3.horizontal"
-                onPress={() => setMenuOpen(true)}
-              />
-            </Toolbar>
-            <WorkspaceMenu
-              open={menuOpen}
-              onOpen={() => setMenuOpen(true)}
-              onClose={() => setMenuOpen(false)}
+          <Toolbar placement="left">
+            <Toolbar.Button
+              identifier="workspace-menu"
+              accessibilityLabel="Menu"
+              icon="line.3.horizontal"
+              onPress={() => setMenuOpen(true)}
             />
-          </>
+          </Toolbar>
         ) : null}
         {/* Android's Settings list carries its own search in its app bar. */}
         {enabled.length === 0 && !settingsOpen ? null : (

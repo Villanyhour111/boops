@@ -1,8 +1,16 @@
 import { splitPinnedBots, type BotRow } from "@t3tools/client-runtime/state/bot-list";
-import { StackActions, useIsFocused, useNavigation } from "@react-navigation/native";
+import { StackActions, useNavigation } from "@react-navigation/native";
 import { BlurView } from "expo-blur";
 import { GlassView } from "expo-glass-effect";
-import { useEffect, useEffectEvent, useState, type ReactNode } from "react";
+import {
+  createContext,
+  use,
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import {
   Modal,
   Platform,
@@ -13,13 +21,19 @@ import {
   View,
   useWindowDimensions,
 } from "react-native";
-import { Gesture, GestureDetector, GestureHandlerRootView } from "react-native-gesture-handler";
-import { useKeyboardState, useReanimatedKeyboardAnimation } from "react-native-keyboard-controller";
+import {
+  Gesture,
+  GestureDetector,
+  GestureHandlerRootView,
+  usePanGesture,
+} from "react-native-gesture-handler";
+import { OverKeyboardView, useReanimatedKeyboardAnimation } from "react-native-keyboard-controller";
 import Animated, {
   Easing,
   ReduceMotion,
   runOnJS,
   useAnimatedProps,
+  useAnimatedReaction,
   useAnimatedStyle,
   useDerivedValue,
   useSharedValue,
@@ -27,7 +41,6 @@ import Animated, {
   type SharedValue,
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { FullWindowOverlay } from "react-native-screens";
 import { withUniwind } from "uniwind";
 
 import { SymbolView, type AppSymbolName } from "../../components/ui/AppSymbol";
@@ -56,12 +69,17 @@ import { uuidv4 } from "../../lib/uuid";
 import type { WorkspaceTab } from "./workspace-tabs-state";
 
 const AnimatedBlurView = Animated.createAnimatedComponent(BlurView);
+const AnimatedGestureRoot = Animated.createAnimatedComponent(GestureHandlerRootView);
 const MenuGlass = withUniwind(GlassView, {
   style: { fromClassName: "className" },
   tintColor: { fromClassName: "tintColorClassName", styleProperty: "accentColor" },
 });
 
 const MAX_BLUR = 60;
+const PAGE_RECEDE = 0.06;
+// Full-width rows with a rounded pressed highlight, tall enough to hit without aiming.
+const ROW_CLASS_NAME =
+  "min-h-13 flex-row items-center gap-3 rounded-full px-3 py-1.5 active:bg-foreground/10";
 const BAR_HEIGHT = 52;
 const OPEN_TIMING = {
   duration: 340,
@@ -74,15 +92,36 @@ const CLOSE_TIMING = {
   reduceMotion: ReduceMotion.System,
 };
 
+const MenuRecedeContext = createContext<SharedValue<number> | null>(null);
+
+/** Wraps the app's navigator so the open phone menu zooms the whole screen out, header and all. */
+export function MenuRecedeRoot(props: { readonly children: ReactNode }) {
+  const recede = useSharedValue(0);
+  const style = useAnimatedStyle(() => ({
+    transform: [{ scale: 1 - recede.get() * PAGE_RECEDE }],
+  }));
+  return (
+    <MenuRecedeContext value={recede}>
+      <Animated.View style={[{ flex: 1 }, style]}>{props.children}</Animated.View>
+    </MenuRecedeContext>
+  );
+}
+
 type Pin =
   | { readonly kind: "bot"; readonly pinnedAt: string; readonly row: BotRow }
   | { readonly kind: "artifact"; readonly pinnedAt: string; readonly item: EnvironmentArtifact };
 
-/** The phone's navigation: home, the workspace sections, pinned bots and artifacts, then every bot. */
+/**
+ * The phone's navigation: home, the workspace sections, pinned bots and artifacts, then every bot.
+ * Swiping right anywhere on `children`, the page it is the root of, drags it open.
+ */
 export function WorkspaceMenu(props: {
   readonly open: boolean;
   readonly onOpen: () => void;
   readonly onClose: () => void;
+  /** Off where the page has its own navigation, such as the iPad sidebar. */
+  readonly enabled?: boolean;
+  readonly children: ReactNode;
 }) {
   // Stays mounted through the closing slide, then unmounts so the pinned lists stop subscribing.
   const [mounted, setMounted] = useState(props.open);
@@ -90,8 +129,6 @@ export function WorkspaceMenu(props: {
   const [dragging, setDragging] = useState(false);
   if (props.open && !mounted) setMounted(true);
   const progress = useSharedValue(0);
-  // Screens under the top one stay mounted; only the visible one may take the edge drag.
-  const focused = useIsFocused();
   const window = useWindowDimensions();
   const panelWidth = Math.min(window.width * 0.82, 380);
   const width = useDerivedValue(() => panelWidth);
@@ -103,19 +140,33 @@ export function WorkspaceMenu(props: {
     setDragging(false);
     if (!open) props.onClose();
   });
-  const [edgeDrag] = useState(() =>
-    Gesture.Pan()
-      .activeOffsetX(8)
-      .failOffsetY([-16, 16])
-      .onStart(() => runOnJS(beginDrag)())
-      .onUpdate((event) => {
-        progress.set(Math.min(1, Math.max(0, event.translationX / width.get())));
-      })
-      // Finalize also runs when the drag is cancelled, so the menu never stays half open.
-      .onFinalize((event) => {
-        runOnJS(endDrag)(event.velocityX > 500 || (progress.get() > 0.4 && event.velocityX > -500));
-      }),
+  // Only a rightward drag opens it, so vertical scrolling and leftward swipes stay with the page.
+  const openDrag = usePanGesture({
+    enabled: props.enabled ?? true,
+    activeOffsetX: 14,
+    failOffsetY: [-12, 12],
+    onActivate: () => runOnJS(beginDrag)(),
+    onUpdate: (event) => {
+      progress.set(Math.min(1, Math.max(0, event.translationX / width.get())));
+    },
+    // Runs when an active drag ends or is cancelled, so the menu never stays half open.
+    onDeactivate: (event) => {
+      runOnJS(endDrag)(
+        !event.canceled &&
+          (event.velocityX > 500 || (progress.get() > 0.4 && event.velocityX > -500)),
+      );
+    },
+  });
+  // The whole app zooms out behind the blur as the menu comes in, following the same swipe.
+  const recede = use(MenuRecedeContext);
+  useAnimatedReaction(
+    () => progress.get(),
+    (value, previous) => {
+      if (previous !== null) recede?.set(value);
+    },
   );
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a page leaving mid-slide (opening another bot replaces it) would otherwise leave the app zoomed out
+  useEffect(() => () => recede?.set(withTiming(0, CLOSE_TIMING)), [recede]);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- drives the native slide from the open prop and unmounts once the closing slide settles
   useEffect(() => {
     if (!mounted || dragging) return;
@@ -134,22 +185,15 @@ export function WorkspaceMenu(props: {
 
   return (
     <>
-      {/* Stays mounted while open: unmounting it would cancel the drag that opened the menu. */}
-      {focused || mounted ? (
-        <GestureDetector gesture={edgeDrag}>
-          <View
-            accessible={false}
-            style={{ position: "absolute", top: 0, bottom: 0, left: 0, width: 18, zIndex: 20 }}
-          />
-        </GestureDetector>
-      ) : null}
+      <GestureDetector gesture={openDrag}>
+        <View collapsable={false} style={{ flex: 1 }}>
+          {props.children}
+        </View>
+      </GestureDetector>
       {Platform.OS === "ios" ? (
-        // A native modal would cancel the finger mid-drag; the overlay keeps the touch.
-        mounted ? (
-          <FullWindowOverlay unstable_accessibilityContainerViewIsModal>
-            {content}
-          </FullWindowOverlay>
-        ) : null
+        // Over the keyboard, so an open composer keyboard sits under the menu. A native modal
+        // would also cancel the finger mid-drag; this overlay keeps the touch.
+        <OverKeyboardView visible={mounted}>{content}</OverKeyboardView>
       ) : (
         <Modal
           visible={mounted}
@@ -176,6 +220,7 @@ function WorkspaceMenuContent(props: {
   const navigation = useNavigation();
   const { themeAppearance, themeVariables } = useAppearancePreferences();
   const screen = themeVariables["--color-screen"];
+  const foreground = themeVariables["--color-foreground"];
   const selectTab = useSelectWorkspaceTab();
   const selectDetail = useSelectWorkspaceDetail();
   const enabled = useEnabledNavigationTabs();
@@ -207,25 +252,37 @@ function WorkspaceMenuContent(props: {
     transform: [{ translateX: (progress.get() - 1) * width.get() }],
   }));
   // Liquid glass stops rendering under a fading ancestor, so the buttons only slide.
+  // The menu covers the page's keyboard, except while its own search types: then it ends above it.
   const keyboard = useReanimatedKeyboardAnimation();
-  const keyboardHeight = useKeyboardState((state) => state.height);
+  const searching = query !== null;
   const bottomInset = insets.bottom;
+  const keyboardLift = useDerivedValue(() => (searching ? -keyboard.height.get() : 0));
+  const rootStyle = useAnimatedStyle(() => ({ bottom: keyboardLift.get() }));
+  // Over the keyboard the home indicator's inset is hidden, so the bar drops back down by it.
   const barStyle = useAnimatedStyle(() => ({
     transform: [
       { translateX: (progress.get() - 1) * width.get() },
-      { translateY: Math.min(0, keyboard.height.get() + bottomInset) },
+      { translateY: Math.min(bottomInset, keyboardLift.get()) },
     ],
   }));
   const fadeStyle = useAnimatedStyle(() => ({
     opacity: progress.get(),
-    transform: [{ translateY: Math.min(0, keyboard.height.get() + bottomInset) }],
+    transform: [{ translateY: Math.min(bottomInset, keyboardLift.get()) }],
   }));
   const close = useEffectEvent(() => onClose());
   // Dragging the panel left follows the finger; a short or slow drag springs back open.
+  // The overlay's own touch handler isn't cancelled when this drag takes over, so a row the
+  // drag started on would still fire on release; presses check this instead.
+  const swiped = useRef(false);
+  const setSwiped = useEffectEvent((value: boolean) => {
+    swiped.current = value;
+  });
   const [swipeToClose] = useState(() =>
     Gesture.Pan()
       .activeOffsetX(-12)
       .failOffsetY([-14, 14])
+      .onBegin(() => runOnJS(setSwiped)(false))
+      .onStart(() => runOnJS(setSwiped)(true))
       .onUpdate((event) => {
         progress.set(Math.min(1, Math.max(0, 1 + event.translationX / width.get())));
       })
@@ -236,6 +293,7 @@ function WorkspaceMenuContent(props: {
   );
 
   const run = (action: () => void) => {
+    if (swiped.current) return;
     onClose();
     action();
   };
@@ -276,23 +334,40 @@ function WorkspaceMenuContent(props: {
     >
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={row.name}
-        className="max-w-full flex-row items-center gap-3 py-2 pr-4 active:opacity-60"
+        accessibilityLabel={
+          row.status === "needs-you"
+            ? `${row.name}, needs you`
+            : row.unread
+              ? `${row.name}, unread`
+              : row.name
+        }
+        className={ROW_CLASS_NAME}
         onPress={() => entryActions.onOpen(row)}
       >
         <BotAvatarSlot avatar={row.avatar} name={row.name} status={row.status} size={36} />
         <Text
           numberOfLines={1}
-          className={`shrink text-[17px] text-foreground ${row.unread ? "font-t3-bold" : ""}`}
+          className={cn(
+            "shrink text-[17px] text-foreground",
+            (row.unread || row.status === "needs-you") && "font-t3-bold",
+          )}
         >
           {row.name}
         </Text>
+        {row.status === "needs-you" || row.unread ? (
+          <View
+            className={cn(
+              "size-2 rounded-full",
+              row.status === "needs-you" ? "bg-warning-foreground" : "bg-primary",
+            )}
+          />
+        ) : null}
       </Pressable>
     </BotEntryMenu>
   );
 
   return (
-    <GestureHandlerRootView style={StyleSheet.absoluteFill}>
+    <AnimatedGestureRoot style={[{ position: "absolute", top: 0, left: 0, right: 0 }, rootStyle]}>
       {Platform.OS === "ios" ? (
         <AnimatedBlurView
           animatedProps={blurProps}
@@ -301,21 +376,36 @@ function WorkspaceMenuContent(props: {
         />
       ) : null}
       <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, dimStyle]}>
-        {/* Plain View: Animated.View drops experimental_backgroundImage on Android. */}
+        {/* Plain Views: Animated.View drops experimental_backgroundImage on Android. */}
         <View
           style={{
             flex: 1,
             ...(Platform.OS === "ios"
               ? {
-                  experimental_backgroundImage: `linear-gradient(to bottom, ${themeColorWithAlpha(screen, 0.85)} 0%, ${themeColorWithAlpha(screen, 0.5)} 55%, ${themeColorWithAlpha(screen, 0.25)} 100%)`,
+                  experimental_backgroundImage: `linear-gradient(to bottom, ${themeColorWithAlpha(screen, 0.96)} 0%, ${themeColorWithAlpha(screen, 0.88)} 45%, ${themeColorWithAlpha(screen, 0.72)} 100%)`,
                 }
               : { backgroundColor: themeColorWithAlpha(screen, 0.95) }),
           }}
         />
+        {/* Lifts the lower half toward the foreground, the menu's soft top-to-bottom glow. */}
+        {Platform.OS === "ios" ? (
+          <View
+            style={{
+              ...StyleSheet.absoluteFill,
+              experimental_backgroundImage: `linear-gradient(to bottom, ${themeColorWithAlpha(foreground, 0)} 30%, ${themeColorWithAlpha(foreground, 0.16)} 100%)`,
+            }}
+          />
+        ) : null}
       </Animated.View>
       <GestureDetector gesture={swipeToClose}>
         {/* Taps that reach this layer landed on empty space, inside the panel or beside it. */}
-        <Pressable accessible={false} style={StyleSheet.absoluteFill} onPress={onClose}>
+        <Pressable
+          accessible={false}
+          style={StyleSheet.absoluteFill}
+          onPress={() => {
+            if (!swiped.current) onClose();
+          }}
+        >
           <Animated.View
             accessibilityViewIsModal
             onAccessibilityEscape={onClose}
@@ -323,45 +413,47 @@ function WorkspaceMenuContent(props: {
               {
                 width: panelWidth,
                 flex: 1,
-                paddingTop: insets.top + 12,
-                paddingLeft: insets.left + 20,
-                paddingRight: 12,
+                paddingLeft: insets.left + 8,
+                paddingRight: 8,
               },
               panelStyle,
             ]}
           >
-            <View accessibilityRole="menu" className="gap-1 self-start">
-              {mainBot ? <MenuRow icon="house" label="Home" onPress={() => run(openHome)} /> : null}
-              {sections.map((section) => (
-                <MenuRow
-                  key={section.key}
-                  icon={section.icon}
-                  label={section.label}
-                  onPress={() => run(() => openSection(section.key))}
-                />
-              ))}
-            </View>
-
-            {query !== null ? (
-              <TextInput
-                autoFocus
-                value={query}
-                onChangeText={setQuery}
-                placeholder="Search bots and pins"
-                placeholderTextColorClassName="accent-placeholder"
-                returnKeyType="search"
-                className="mt-6 mr-2 rounded-full bg-foreground/10 px-4 py-2.5 text-[16px] text-foreground"
-              />
-            ) : null}
+            {/* One scroll for the whole menu: sections, search, pins, and bots. */}
             <ScrollView
-              className="mt-6 flex-1"
+              className="flex-1"
               contentContainerStyle={{
-                paddingBottom: Math.max(insets.bottom, keyboardHeight) + BAR_HEIGHT + 28,
-                alignItems: "flex-start",
+                paddingTop: insets.top + 12,
+                paddingBottom: insets.bottom + BAR_HEIGHT + 28,
               }}
               alwaysBounceVertical={false}
               keyboardShouldPersistTaps="handled"
+              showsVerticalScrollIndicator={false}
             >
+              <View accessibilityRole="menu" className="mb-6">
+                {mainBot ? (
+                  <MenuRow icon="house" label="Home" onPress={() => run(openHome)} />
+                ) : null}
+                {sections.map((section) => (
+                  <MenuRow
+                    key={section.key}
+                    icon={section.icon}
+                    label={section.label}
+                    onPress={() => run(() => openSection(section.key))}
+                  />
+                ))}
+              </View>
+              {query !== null ? (
+                <TextInput
+                  autoFocus
+                  value={query}
+                  onChangeText={setQuery}
+                  placeholder="Search bots and pins"
+                  placeholderTextColorClassName="accent-placeholder"
+                  returnKeyType="search"
+                  className="mx-3 mb-6 rounded-full bg-foreground/10 px-4 py-2.5 text-[16px] text-foreground"
+                />
+              ) : null}
               {pins.length > 0 ? <SectionLabel>Pinned</SectionLabel> : null}
               {pins.map((pin) =>
                 pin.kind === "bot" ? (
@@ -371,7 +463,7 @@ function WorkspaceMenuContent(props: {
                     key={`artifact:${pin.item.environmentId}:${pin.item.artifact.id}`}
                     accessibilityRole="button"
                     accessibilityLabel={pin.item.artifact.title}
-                    className="max-w-full flex-row items-center gap-3 py-2 pr-4 active:opacity-60"
+                    className={ROW_CLASS_NAME}
                     onPress={() =>
                       run(() =>
                         navigation.dispatch(
@@ -410,6 +502,23 @@ function WorkspaceMenuContent(props: {
         </Pressable>
       </GestureDetector>
       {Platform.OS === "ios" ? (
+        // Rows scrolled up fade out under the status bar instead of running into it.
+        <Animated.View
+          pointerEvents="none"
+          style={[
+            { position: "absolute", left: 0, right: 0, top: 0, height: insets.top + 28 },
+            dimStyle,
+          ]}
+        >
+          <View
+            style={{
+              flex: 1,
+              experimental_backgroundImage: `linear-gradient(to bottom, ${themeColorWithAlpha(screen, 0.95)} 0%, ${themeColorWithAlpha(screen, 0.8)} 60%, ${themeColorWithAlpha(screen, 0)} 100%)`,
+            }}
+          />
+        </Animated.View>
+      ) : null}
+      {Platform.OS === "ios" ? (
         <Animated.View
           pointerEvents="none"
           style={[
@@ -420,7 +529,7 @@ function WorkspaceMenuContent(props: {
           <View
             style={{
               flex: 1,
-              experimental_backgroundImage: `linear-gradient(to bottom, ${themeColorWithAlpha(screen, 0)} 0%, ${themeColorWithAlpha(screen, 0.55)} 45%, ${themeColorWithAlpha(screen, 0.9)} 100%)`,
+              experimental_backgroundImage: `linear-gradient(to bottom, ${themeColorWithAlpha(screen, 0)} 0%, ${themeColorWithAlpha(screen, 0.4)} 50%, ${themeColorWithAlpha(screen, 0.6)} 100%)`,
             }}
           />
         </Animated.View>
@@ -465,7 +574,7 @@ function WorkspaceMenuContent(props: {
           />
         </GlassButton>
       </Animated.View>
-    </GestureHandlerRootView>
+    </AnimatedGestureRoot>
   );
 }
 
@@ -518,7 +627,7 @@ function MenuRow(props: {
     <Pressable
       accessibilityRole="menuitem"
       accessibilityLabel={props.label}
-      className="flex-row items-center gap-3.5 py-2.5 pr-4 active:opacity-60"
+      className="min-h-14 flex-row items-center gap-3.5 rounded-full px-3 active:bg-foreground/10"
       onPress={props.onPress}
     >
       <SymbolView
@@ -535,7 +644,10 @@ function MenuRow(props: {
 function SectionLabel(props: { readonly children: string; readonly spaced?: boolean }) {
   return (
     <Text
-      className={`mb-1 font-t3-medium text-[15px] text-foreground-muted ${props.spaced ? "mt-5" : ""}`}
+      className={cn(
+        "mb-1 px-3 font-t3-medium text-[15px] text-foreground-muted",
+        props.spaced && "mt-5",
+      )}
     >
       {props.children}
     </Text>

@@ -21,8 +21,8 @@ import { SymbolView } from "../../components/ui/AppSymbol";
 // swipe-back-from-content does. Back swipe still owns every touch that starts off a bubble.
 const ACTIVATE_AT = 8;
 const FAIL_OFFSET_Y: [number, number] = [-10, 10];
-// The screen edge stays with the system back swipe.
-const HIT_SLOP = { left: -12 };
+// The screen edge stays with the system back swipe, or the phone menu's swipe on pages it opened.
+const HIT_SLOP = { left: -32 };
 /** The bubble never travels further than this, however far the finger goes. */
 const MAX_TRAVEL = 112;
 /** Bubble travel at which letting go replies. */

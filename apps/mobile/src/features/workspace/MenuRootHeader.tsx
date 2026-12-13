@@ -1,7 +1,7 @@
 import { useRoute } from "@react-navigation/native";
-import { useState } from "react";
+import { createContext, use, useState, type ReactNode } from "react";
 
-import { Toolbar } from "../../components/ui/Toolbar";
+import { withNativeGlassHeaderItem } from "../layout/native-glass-header-items";
 import { useWorkspaceMenuNavigation } from "./useSystemWorkspaceTabBar";
 import { WorkspaceMenu } from "./WorkspaceMenu";
 
@@ -17,20 +17,40 @@ export function useIsMenuRoot() {
   return useWorkspaceMenuNavigation() && params?.menuRoot === "1";
 }
 
-/** The menu button in Back's place, and the menu it opens. */
-export function MenuRootButton() {
+const OpenMenuContext = createContext<(() => void) | null>(null);
+
+/** A page the menu opened: swiping right anywhere on it opens the menu. */
+export function MenuRootScreen(props: { readonly children: ReactNode }) {
+  const menuRoot = useIsMenuRoot();
   const [open, setOpen] = useState(false);
+  if (!menuRoot) return props.children;
   return (
-    <>
-      <Toolbar placement="left">
-        <Toolbar.Button
-          identifier="workspace-menu"
-          accessibilityLabel="Menu"
-          icon="line.3.horizontal"
-          onPress={() => setOpen(true)}
-        />
-      </Toolbar>
-      <WorkspaceMenu open={open} onOpen={() => setOpen(true)} onClose={() => setOpen(false)} />
-    </>
+    <OpenMenuContext value={() => setOpen(true)}>
+      <WorkspaceMenu open={open} onOpen={() => setOpen(true)} onClose={() => setOpen(false)}>
+        {props.children}
+      </WorkspaceMenu>
+    </OpenMenuContext>
   );
+}
+
+/**
+ * Header options for a page inside a `MenuRootScreen`, or null outside one: no Back, and the menu
+ * button in its place. They carry the button themselves, so a header re-applying its own left items
+ * can't drop it.
+ */
+export function useMenuRootHeaderOptions() {
+  const openMenu = use(OpenMenuContext);
+  if (!openMenu) return null;
+  return {
+    ...MENU_ROOT_HEADER_OPTIONS,
+    unstable_headerLeftItems: () => [
+      withNativeGlassHeaderItem({
+        accessibilityLabel: "Menu",
+        icon: { name: "line.3.horizontal", type: "sfSymbol" as const },
+        identifier: "workspace-menu",
+        onPress: openMenu,
+        type: "button" as const,
+      }),
+    ],
+  };
 }

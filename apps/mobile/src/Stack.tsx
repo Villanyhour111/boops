@@ -122,6 +122,7 @@ import { deriveLayout } from "./lib/layout";
 import { useNativeLayoutMetrics } from "./native/native-layout-metrics";
 import { HORIZONTAL_FORM_SHEET_OPTIONS, formSheetDetents } from "./native/sheet-surface";
 import { workspaceDetailRouter } from "./features/workspace/workspace-detail-selection";
+import { MENU_ROOT_HEADER_OPTIONS } from "./features/workspace/MenuRootHeader";
 
 // Hiding Android's native header after mount can leave detail panes measured short.
 // These screens render their own Material toolbar, so hide it from the first layout.
@@ -564,7 +565,11 @@ const RootStackConfig = createWorkspaceStackNavigator({
     Thread: createNativeStackScreen({
       screen: ThreadRouteScreen,
       linking: { path: "threads/:environmentId?/:threadId?", alias: ["new/draft"] },
-      options: THREAD_HEADER_OPTIONS,
+      // Set from the first frame: a native back swipe would otherwise race the menu's swipe.
+      options: ({ route }) =>
+        (route.params as { readonly menuRoot?: string } | undefined)?.menuRoot === "1"
+          ? { ...THREAD_HEADER_OPTIONS, ...MENU_ROOT_HEADER_OPTIONS }
+          : THREAD_HEADER_OPTIONS,
     }),
     BotActivity: createNativeStackScreen({
       screen: BotActivityRouteScreen,

@@ -1,9 +1,5 @@
 import { NativeStackScreenOptions } from "../../native/StackHeader";
-import {
-  MENU_ROOT_HEADER_OPTIONS,
-  MenuRootButton,
-  useIsMenuRoot,
-} from "../workspace/MenuRootHeader";
+import { MenuRootScreen, useMenuRootHeaderOptions } from "../workspace/MenuRootHeader";
 import * as Dialog from "../../components/ui/Dialog";
 import { useRememberThreadProject } from "./useRememberThreadProject";
 import { makeTurnCommandMetadata } from "../../lib/commandMetadata";
@@ -106,16 +102,11 @@ function ThreadRouteFallbackLayout(props: { readonly children: ReactNode }) {
   const goBack = useWorkspaceBackNavigation("threads");
   const { layout } = useAdaptiveWorkspaceLayout();
   const { themeVariables } = useAppearancePreferences();
-  const menuRoot = useIsMenuRoot();
+  const menuRootOptions = useMenuRootHeaderOptions();
   if (Platform.OS !== "android")
     return (
       <>
-        {menuRoot ? (
-          <>
-            <NativeStackScreenOptions options={MENU_ROOT_HEADER_OPTIONS} />
-            <MenuRootButton />
-          </>
-        ) : null}
+        {menuRootOptions ? <NativeStackScreenOptions options={menuRootOptions} /> : null}
         <ThreadScreenFallback>{props.children}</ThreadScreenFallback>
       </>
     );
@@ -215,16 +206,18 @@ function UnavailableThreadDraftRedirect(props: { readonly environmentId: Environ
 
 export function ThreadRouteScreen(props: ThreadRouteScreenProps) {
   return (
-    <ThreadScreenHost>
-      {props.route.params?.draft ? (
-        <NewTaskDraftRouteScreen
-          key={draftRouteIdentity(props.route.params.draft)}
-          route={{ ...props.route, params: props.route.params.draft }}
-        />
-      ) : (
-        <LiveThreadRouteController {...props} />
-      )}
-    </ThreadScreenHost>
+    <MenuRootScreen>
+      <ThreadScreenHost>
+        {props.route.params?.draft ? (
+          <NewTaskDraftRouteScreen
+            key={draftRouteIdentity(props.route.params.draft)}
+            route={{ ...props.route, params: props.route.params.draft }}
+          />
+        ) : (
+          <LiveThreadRouteController {...props} />
+        )}
+      </ThreadScreenHost>
+    </MenuRootScreen>
   );
 }
 
