@@ -20,7 +20,7 @@ import {
   type ProjectAvatar,
 } from "@t3tools/contracts";
 import { lookFor } from "@t3tools/shared/botAvatar";
-import { furBakeKey, furLookFor } from "@t3tools/shared/furAvatar";
+import { furBakeKey, furLookFor, furSizeFor } from "@t3tools/shared/furAvatar";
 import { type ReactNode, type Ref, type RefObject, useEffect, useRef, useState } from "react";
 
 import { useAssetUrls } from "~/assets/assetUrls";
@@ -252,13 +252,14 @@ function FurBotAvatar({
   environmentId,
   bake,
 }: BotAvatarProps & FurBakeSource) {
+  const tier = furSizeFor(size, window.devicePixelRatio);
   const clips = FUR_CLIPS.flatMap((clip) => {
-    const attachmentId = bake.clips[clip];
+    const attachmentId = bake.clips[clip]?.[tier];
     return attachmentId === undefined ? [] : [{ clip, attachmentId }];
   });
   const [posterUrl = null, ...clipUrls] = useAssetUrls(
     environmentId,
-    [bake.poster, ...clips.map((entry) => entry.attachmentId)].map(attachment),
+    [bake.poster[tier], ...clips.map((entry) => entry.attachmentId)].map(attachment),
   );
   const urlOf = (clip: FurClip) =>
     clipUrls[clips.findIndex((entry) => entry.clip === clip)] ?? null;

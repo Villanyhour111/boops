@@ -101,8 +101,8 @@ function botAvatarDrawing(
   if (fur !== undefined) {
     const { environmentId, bake } = fur;
     return {
-      drawing: { _tag: "poster", environmentId, attachmentId: bake.poster },
-      signature: botAvatarSignature(`fur:${bake.key}:${bake.poster}`),
+      drawing: { _tag: "poster", environmentId, attachmentId: bake.poster.large },
+      signature: botAvatarSignature(`fur:${bake.key}:${bake.poster.large}`),
     };
   }
   const svg = botAvatarSvg(avatar, name);

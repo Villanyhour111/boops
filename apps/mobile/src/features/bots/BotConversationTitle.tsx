@@ -80,7 +80,7 @@ export function BotConversationTitle(props: { readonly bot: ConversationHeaderBo
             avatar={bot.avatar}
             name={bot.name}
             status={open?.status ?? "idle"}
-            size={32}
+            size={38}
           />
           {attention === null ? null : (
             <View

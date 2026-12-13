@@ -71,7 +71,13 @@ describe("planBotAvatarExport", () => {
     const fileName = botAvatarFileName(laptop, "pip");
     const key = furBakeKey(furLookFor(null, "pip"));
     const bakes = new Map([
-      [key, { environmentId: vps, bake: { key, poster: "poster-pip", clips: {} } }],
+      [
+        key,
+        {
+          environmentId: vps,
+          bake: { key, poster: { small: "poster-pip", large: "poster-pip-large" }, clips: {} },
+        },
+      ],
     ]);
     const plan = planBotAvatarExport({
       projects: [pip],
@@ -85,7 +91,7 @@ describe("planBotAvatarExport", () => {
         fileName,
         environmentId: laptop,
         signature: expect.any(String),
-        drawing: { _tag: "poster", environmentId: vps, attachmentId: "poster-pip" },
+        drawing: { _tag: "poster", environmentId: vps, attachmentId: "poster-pip-large" },
       },
     ]);
     const settled = planBotAvatarExport({

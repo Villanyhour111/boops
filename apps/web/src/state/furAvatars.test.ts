@@ -8,14 +8,17 @@ const REMOTE = EnvironmentId.make("remote");
 
 const bake = (key: string, clips: FurAvatarBake["clips"] = {}): FurAvatarBake => ({
   key,
-  poster: `${key}-poster`,
+  poster: { small: `${key}-poster`, large: `${key}-poster-large` },
   clips,
 });
 
 describe("indexFurBakes", () => {
   it("finds every environment's looks, preferring the further-baked copy of a shared one", () => {
     const partial = bake("shared");
-    const full = bake("shared", { idle: "idle", hop: "hop" });
+    const full = bake("shared", {
+      idle: { small: "idle", large: "idle-large" },
+      hop: { small: "hop", large: "hop-large" },
+    });
     const index = indexFurBakes([
       [LOCAL, [partial, bake("mine")]],
       [REMOTE, [full, bake("theirs")]],

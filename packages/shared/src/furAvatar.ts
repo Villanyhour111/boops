@@ -6,6 +6,7 @@ import {
   type BotAvatarShape,
   type FurClip,
   type FurLook,
+  type FurSize,
   type ProjectAvatar,
 } from "@t3tools/contracts";
 
@@ -13,10 +14,10 @@ import { lookFor } from "./botAvatar.ts";
 import type { FurSpec } from "./furRenderer.ts";
 
 /** Bump when the renderer or a clip changes, so every look bakes again. */
-const FUR_BAKE_VERSION = 1;
+const FUR_BAKE_VERSION = 3;
 export const FUR_FPS = 24;
-/** Pixels square per baked frame; the bake renders at twice this and scales down. */
-export const FUR_CELL = 128;
+/** Pixels square per baked frame at each size. */
+export const FUR_CELLS: Readonly<Record<FurSize, number>> = { small: 128, large: 384 };
 export const FUR_SHEET_COLUMNS = 8;
 
 export interface FurClipTiming {
@@ -31,6 +32,10 @@ export const FUR_CLIP_TIMING: Readonly<Record<FurClip, FurClipTiming>> = {
   hello: { frames: 42, loop: false },
   hop: { frames: 27, loop: false },
 };
+
+/** The baked size that covers a slot of `points` without stretching it far. */
+export const furSizeFor = (points: number, pixelRatio: number): FurSize =>
+  points * pixelRatio > FUR_CELLS.small * 1.25 ? "large" : "small";
 
 /** Where frame `index` of a clip sits in its sheet, in cells. */
 export function furSheetCell(index: number): { readonly column: number; readonly row: number } {

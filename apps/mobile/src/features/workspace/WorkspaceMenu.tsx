@@ -344,7 +344,7 @@ function WorkspaceMenuContent(props: {
         className={ROW_CLASS_NAME}
         onPress={() => entryActions.onOpen(row)}
       >
-        <BotAvatarSlot avatar={row.avatar} name={row.name} status={row.status} size={36} />
+        <BotAvatarSlot avatar={row.avatar} name={row.name} status={row.status} size={40} />
         <Text
           numberOfLines={1}
           className={cn(

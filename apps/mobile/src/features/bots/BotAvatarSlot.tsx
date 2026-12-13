@@ -28,10 +28,11 @@ import {
   furBakeKey,
   furLookFor,
   furSheetGrid,
+  furSizeFor,
 } from "@t3tools/shared/furAvatar";
 import { Image } from "expo-image";
 import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { View } from "react-native";
+import { PixelRatio, View } from "react-native";
 import Reanimated, {
   useAnimatedStyle,
   useFrameCallback,
@@ -199,7 +200,8 @@ function FurAvatar(props: {
   readonly fallback: ReactNode;
 }) {
   const { environmentId, bake, status, size, animate } = props;
-  const poster = useFurSource(environmentId, bake.poster);
+  const tier = furSizeFor(size, PixelRatio.get());
+  const poster = useFurSource(environmentId, bake.poster[tier]);
   const appActive = useAppActive();
   const baked = (play: FurPlay | null) =>
     play !== null && (play.loop || bake.clips[play.clip] !== undefined) ? play : null;
@@ -210,7 +212,7 @@ function FurAvatar(props: {
     setSeenStatus(status);
     setPlay(baked(furPlayForStatus(seenStatus, status)));
   }
-  const clipId = animate && play !== null ? (bake.clips[play.clip] ?? null) : null;
+  const clipId = animate && play !== null ? (bake.clips[play.clip]?.[tier] ?? null) : null;
   const breathes =
     animate &&
     appActive &&

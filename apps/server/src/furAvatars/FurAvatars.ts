@@ -1,10 +1,12 @@
 import {
   FUR_CLIPS,
+  FUR_SIZES,
   type FurAvatarBake,
   type FurAvatarPreview,
   FurAvatarsError,
   type FurClip,
   type FurLook,
+  type FurSize,
 } from "@t3tools/contracts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { furBakeKey, furLookFor, furSpec } from "@t3tools/shared/furAvatar";
@@ -15,6 +17,7 @@ import * as Layer from "effect/Layer";
 import type * as Path from "effect/Path";
 import * as PubSub from "effect/PubSub";
 import * as Queue from "effect/Queue";
+import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 import type * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
@@ -35,6 +38,9 @@ const RETRY_AFTER = "1 minute";
 
 type Part = "poster" | FurClip;
 const PARTS: ReadonlyArray<Part> = ["poster", ...FUR_CLIPS];
+const decodeBaked = Schema.decodeUnknownEffect(
+  Schema.fromJsonString(Schema.Struct({ small: Schema.String, large: Schema.String })),
+);
 
 export class FurAvatars extends Context.Service<
   FurAvatars,
@@ -64,8 +70,14 @@ const make = Effect.gen(function* () {
   let wanted = new Map<string, FurLook>();
   const queued = new Set<string>();
 
-  const attachmentId = (key: string, part: Part) =>
-    createDeterministicAttachmentId(ATTACHMENT_SEGMENT, `${key}:${part}`)!;
+  const attachmentId = (key: string, part: Part, size: FurSize) =>
+    createDeterministicAttachmentId(ATTACHMENT_SEGMENT, `${key}:${part}:${size}`)!;
+  const image = (key: string, part: Part) => ({
+    small: attachmentId(key, part, "small"),
+    large: attachmentId(key, part, "large"),
+  });
+  const partIds = (key: string) =>
+    PARTS.flatMap((part) => FUR_SIZES.map((size) => attachmentId(key, part, size)));
   const filePath = (id: string) =>
     resolveAttachmentRelativePath({
       attachmentsDir: config.attachmentsDir,
@@ -81,14 +93,17 @@ const make = Effect.gen(function* () {
 
   /** What of a look's bake is on disk, from an earlier run. */
   const scan = Effect.fn("FurAvatars.scan")(function* (key: string) {
-    const poster = attachmentId(key, "poster");
-    if (!(yield* exists(poster))) return undefined;
-    const clips: Partial<Record<FurClip, string>> = {};
+    const baked = (part: Part) =>
+      Effect.map(
+        Effect.forEach(FUR_SIZES, (size) => exists(attachmentId(key, part, size))),
+        (found) => found.every(Boolean),
+      );
+    if (!(yield* baked("poster"))) return undefined;
+    const clips: Partial<Record<FurClip, ReturnType<typeof image>>> = {};
     for (const clip of FUR_CLIPS) {
-      const id = attachmentId(key, clip);
-      if (yield* exists(id)) clips[clip] = id;
+      if (yield* baked(clip)) clips[clip] = image(key, clip);
     }
-    return { key, poster, clips } satisfies FurAvatarBake;
+    return { key, poster: image(key, "poster"), clips } satisfies FurAvatarBake;
   });
 
   const complete = (bake: FurAvatarBake | undefined) =>
@@ -104,7 +119,7 @@ const make = Effect.gen(function* () {
 
   const removeFiles = (keys: Iterable<string>) =>
     Effect.forEach(
-      [...keys].flatMap((key) => PARTS.map((part) => filePath(attachmentId(key, part)))),
+      [...keys].flatMap((key) => partIds(key).map(filePath)),
       (path) =>
         path === null ? Effect.void : fileSystem.remove(path, { force: true }).pipe(Effect.ignore),
       { discard: true },
@@ -137,9 +152,7 @@ const make = Effect.gen(function* () {
 
   /** Deletes bake files no current look names, left by looks changed while the server was down. */
   const sweepOrphans = Effect.fn("FurAvatars.sweepOrphans")(function* () {
-    const keep = new Set(
-      [...wanted.keys()].flatMap((key) => PARTS.map((part) => attachmentId(key, part))),
-    );
+    const keep = new Set([...wanted.keys()].flatMap(partIds));
     const entries = yield* fileSystem
       .readDirectory(config.attachmentsDir)
       .pipe(Effect.orElseSucceed(() => []));
@@ -171,24 +184,26 @@ const make = Effect.gen(function* () {
       expressions: parts.map((part) =>
         part === "poster" ? posterExpression(spec) : clipExpression(spec, part),
       ),
-      onResult: Effect.fn("FurAvatars.writePart")(function* (index: number, base64: string) {
+      onResult: Effect.fn("FurAvatars.writePart")(function* (index: number, json: string) {
         const part = parts[index]!;
         // The look changed while this part rendered; its successor is already queued.
         if (!wanted.has(key)) return yield* new FurAvatarsError({ message: "The look changed." });
-        const id = attachmentId(key, part);
-        const path = filePath(id);
-        if (path === null)
-          return yield* new FurAvatarsError({ message: "Could not name a bake file." });
-        yield* fileSystem.writeFile(path, Buffer.from(base64, "base64"));
+        const baked = yield* decodeBaked(json);
+        for (const size of FUR_SIZES) {
+          const path = filePath(attachmentId(key, part, size));
+          if (path === null)
+            return yield* new FurAvatarsError({ message: "Could not name a bake file." });
+          yield* fileSystem.writeFile(path, Buffer.from(baked[size], "base64"));
+        }
         const current = bakes.get(key);
         bakes.set(
           key,
           part === "poster"
-            ? { key, poster: id, clips: current?.clips ?? {} }
+            ? { key, poster: image(key, part), clips: current?.clips ?? {} }
             : {
                 key,
-                poster: current?.poster ?? attachmentId(key, "poster"),
-                clips: { ...current?.clips, [part]: id },
+                poster: current?.poster ?? image(key, "poster"),
+                clips: { ...current?.clips, [part]: image(key, part) },
               },
         );
         yield* PubSub.publish(changes, undefined);
@@ -277,7 +292,8 @@ const make = Effect.gen(function* () {
         noSandbox,
         html: FUR_BAKE_PAGE,
         expressions: [posterExpression(furSpec(look))],
-        onResult: (_index, value) => Effect.sync(() => void (base64 = value)),
+        onResult: (_index, json) =>
+          Effect.map(decodeBaked(json), (baked) => void (base64 = baked.large)),
       }).pipe(Effect.provideContext(services));
       return { mimeType: "image/webp", base64 } satisfies FurAvatarPreview;
     },

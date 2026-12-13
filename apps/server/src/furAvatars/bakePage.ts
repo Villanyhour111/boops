@@ -1,6 +1,6 @@
 import type { FurClip } from "@t3tools/contracts";
 import {
-  FUR_CELL,
+  FUR_CELLS,
   FUR_CLIP_TIMING,
   FUR_SHEET_COLUMNS,
   furSheetGrid,
@@ -9,11 +9,14 @@ import { createFurRenderer, type FurSpec } from "@t3tools/shared/furRenderer";
 
 const WEBP_QUALITY = 0.86;
 
-// Renders at twice the cell size and scales down, which smooths the strands' edges.
+// Each frame renders once, at twice the large cell, and scales down into both sizes.
+// Every call resolves to JSON: base64 WebP for each size.
 export const FUR_BAKE_PAGE = `<!doctype html><html><body style="margin:0">
-<canvas id="fur" width="${FUR_CELL * 2}" height="${FUR_CELL * 2}"></canvas>
+<canvas id="fur" width="${FUR_CELLS.large * 2}" height="${FUR_CELLS.large * 2}"></canvas>
 <script>
 const createFurRenderer = (${createFurRenderer.toString()});
+const CELLS = ${JSON.stringify(FUR_CELLS)};
+const COLUMNS = ${FUR_SHEET_COLUMNS};
 const canvas = document.getElementById("fur");
 const gl = canvas.getContext("webgl2", { alpha: true, antialias: true, preserveDrawingBuffer: true, premultipliedAlpha: true });
 const renderer = gl ? createFurRenderer(gl) : null;
@@ -24,33 +27,39 @@ const encode = (surface) => new Promise((resolve, reject) => surface.toBlob((blo
   reader.onerror = () => reject(reader.error);
   reader.readAsDataURL(blob);
 }, "image/webp", ${WEBP_QUALITY}));
-const surface = (width, height) => {
+const sheets = (columns, rows) => Object.entries(CELLS).map(([size, cell]) => {
   const next = document.createElement("canvas");
-  next.width = width;
-  next.height = height;
+  next.width = columns * cell;
+  next.height = rows * cell;
   const context = next.getContext("2d");
   context.imageSmoothingQuality = "high";
-  return [next, context];
+  return { size, cell, next, context };
+});
+const draw = (targets, index) => {
+  for (const { cell, context } of targets) {
+    context.drawImage(canvas, (index % COLUMNS) * cell, Math.floor(index / COLUMNS) * cell, cell, cell);
+  }
 };
+const finish = async (targets) =>
+  JSON.stringify(Object.fromEntries(await Promise.all(targets.map(async ({ size, next }) => [size, await encode(next)]))));
 window.furBake = {
   async poster(spec) {
     if (!renderer) throw new Error("WebGL 2 is unavailable.");
     renderer.render(spec);
-    const [still, context] = surface(${FUR_CELL}, ${FUR_CELL});
-    context.drawImage(canvas, 0, 0, ${FUR_CELL}, ${FUR_CELL});
-    return encode(still);
+    const targets = sheets(1, 1);
+    draw(targets, 0);
+    return finish(targets);
   },
   async clip(spec, motion, frames, loop, columns, rows) {
     if (!renderer) throw new Error("WebGL 2 is unavailable.");
-    const [sheet, context] = surface(columns * ${FUR_CELL}, rows * ${FUR_CELL});
+    const targets = sheets(columns, rows);
     for (let i = 0; i < frames; i++) {
       renderer.render(spec, renderer.pose(motion, loop ? i / frames : i / (frames - 1), spec));
-      const x = (i % ${FUR_SHEET_COLUMNS}) * ${FUR_CELL}, y = Math.floor(i / ${FUR_SHEET_COLUMNS}) * ${FUR_CELL};
-      context.drawImage(canvas, x, y, ${FUR_CELL}, ${FUR_CELL});
+      draw(targets, i);
       // Software rendering takes about a second a frame; yielding keeps the page responsive.
       if (i % 4 === 3) await new Promise((resolve) => setTimeout(resolve));
     }
-    return encode(sheet);
+    return finish(targets);
   },
 };
 </script></body></html>`;
