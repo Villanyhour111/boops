@@ -33,10 +33,17 @@ async function readCredential(environmentId: EnvironmentId): Promise<StoredWatch
   if (raw === null) return null;
   try {
     const parsed = JSON.parse(raw) as Partial<StoredWatchCredential>;
+    // Credentials stored before `connectUrl` existed are re-minted to learn it.
     return typeof parsed.token === "string" &&
       typeof parsed.httpBaseUrl === "string" &&
-      typeof parsed.expiresAt === "number"
-      ? { token: parsed.token, httpBaseUrl: parsed.httpBaseUrl, expiresAt: parsed.expiresAt }
+      typeof parsed.expiresAt === "number" &&
+      (typeof parsed.connectUrl === "string" || parsed.connectUrl === null)
+      ? {
+          token: parsed.token,
+          httpBaseUrl: parsed.httpBaseUrl,
+          connectUrl: parsed.connectUrl,
+          expiresAt: parsed.expiresAt,
+        }
       : null;
   } catch {
     return null;

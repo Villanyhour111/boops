@@ -40,6 +40,8 @@ class WatchCredentialError extends Data.TaggedError("WatchCredentialError")<{
 
 export interface WatchCredential {
   readonly httpBaseUrl: string;
+  /** Reachable off the tailnet and LAN; null when the environment has no T3 Connect tunnel. */
+  readonly connectUrl: string | null;
   readonly token: string;
   /** Epoch milliseconds. */
   readonly expiresAt: number;
@@ -86,6 +88,7 @@ export function createWatchCredentialCommand<R, E>(
         const now = yield* Effect.clockWith((clock) => clock.currentTimeMillis);
         return {
           httpBaseUrl,
+          connectUrl: minted.connectUrl ?? null,
           token: session.access_token,
           expiresAt: now + session.expires_in * 1000,
         } satisfies WatchCredential;

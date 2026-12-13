@@ -51,11 +51,11 @@ final class CallSession: ObservableObject {
     phase = .connecting
     Task {
       do {
-        let ticket = try await Self.mediaTicket(target)
+        let (baseUrl, ticket) = try await Self.mediaTicket(target)
         guard current == generation else { return }
         try await startAudio()
         guard current == generation else { return }
-        try connect(target, ticket: ticket, generation: current)
+        try connect(target, baseUrl: baseUrl, ticket: ticket, generation: current)
       } catch {
         finish(current, failure: Self.describe(error))
       }
@@ -85,23 +85,40 @@ final class CallSession: ObservableObject {
 
   private struct TicketResponse: Decodable { let ticket: String }
 
-  private static func mediaTicket(_ target: CallTarget) async throws -> String {
-    guard let url = URL(string: "\(trimmed(target.httpBaseUrl))/api/auth/websocket-ticket/media")
+  /// A media ticket from the first address that answers, and that address.
+  private static func mediaTicket(_ target: CallTarget) async throws -> (String, String) {
+    var lastError: Error = CallError("The server address is not valid.")
+    for baseUrl in target.baseUrls {
+      do {
+        return (baseUrl, try await mediaTicket(baseUrl: baseUrl, token: target.token))
+      } catch let error as CallError where error.isFinal {
+        throw error
+      } catch {
+        lastError = error
+      }
+    }
+    throw lastError
+  }
+
+  private static func mediaTicket(baseUrl: String, token: String) async throws -> String {
+    guard let url = URL(string: "\(trimmed(baseUrl))/api/auth/websocket-ticket/media")
     else { throw CallError("The server address is not valid.") }
-    var request = URLRequest(url: url, timeoutInterval: 15)
+    var request = URLRequest(url: url, timeoutInterval: 10)
     request.httpMethod = "POST"
-    request.setValue("Bearer \(target.token)", forHTTPHeaderField: "Authorization")
+    request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
     let (data, response) = try await URLSession.shared.data(for: request)
     let status = (response as? HTTPURLResponse)?.statusCode ?? 0
     if status == 401 || status == 403 {
-      throw CallError("Open Boops on your iPhone to reconnect the watch.")
+      throw CallError("Open Boops on your iPhone to reconnect the watch.", isFinal: true)
     }
     guard (200..<300).contains(status) else { throw CallError("Could not reach Boops (\(status)).") }
     return try JSONDecoder().decode(TicketResponse.self, from: data).ticket
   }
 
-  private func connect(_ target: CallTarget, ticket: String, generation current: Int) throws {
-    guard var components = URLComponents(string: Self.trimmed(target.httpBaseUrl)) else {
+  private func connect(
+    _ target: CallTarget, baseUrl: String, ticket: String, generation current: Int
+  ) throws {
+    guard var components = URLComponents(string: Self.trimmed(baseUrl)) else {
       throw CallError("The server address is not valid.")
     }
     components.scheme = components.scheme == "http" ? "ws" : "wss"
@@ -274,5 +291,10 @@ final class CallSession: ObservableObject {
 
 private struct CallError: Error {
   let message: String
-  init(_ message: String) { self.message = message }
+  /// Another address would give the same answer, such as a revoked credential.
+  let isFinal: Bool
+  init(_ message: String, isFinal: Bool = false) {
+    self.message = message
+    self.isFinal = isFinal
+  }
 }

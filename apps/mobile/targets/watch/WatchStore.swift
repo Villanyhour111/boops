@@ -9,6 +9,7 @@ struct WatchPayload: Codable, Equatable {
     let environmentId: String
     let label: String
     let httpBaseUrl: String
+    let connectUrl: String?
     let token: String
     let bots: [Bot]
     var id: String { environmentId }
@@ -29,7 +30,9 @@ struct WatchPayload: Codable, Equatable {
 /// A bot and the environment that hosts it: everything a call needs.
 struct CallTarget: Identifiable, Hashable {
   let environmentId: String
-  let httpBaseUrl: String
+  /// Where to reach the server, in the order to try: T3 Connect first, since the watch is
+  /// often off the tailnet and LAN the phone uses.
+  let baseUrls: [String]
   let token: String
   let bot: WatchPayload.Bot
   var id: String { "\(environmentId)/\(bot.projectId)" }
@@ -53,7 +56,8 @@ final class WatchStore: NSObject, ObservableObject {
       environment.bots.map {
         CallTarget(
           environmentId: environment.environmentId,
-          httpBaseUrl: environment.httpBaseUrl,
+          baseUrls: [environment.connectUrl, environment.httpBaseUrl].compactMap { $0 }
+            .reduce(into: []) { urls, url in if !urls.contains(url) { urls.append(url) } },
           token: environment.token,
           bot: $0
         )
