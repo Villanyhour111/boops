@@ -34,15 +34,14 @@ import { CHECK_IN_SCHEDULES, checkInSchedule } from "./homeFeedPresentation";
 
 const MAX_WIDTH = 640;
 const UNDO_MS = 5_000;
-// Cards scroll under the large "Home" title; a hard edge keeps their text from reading through it.
 // Closes the gap a hidden card leaves; the list skips it while scrolling.
 const CARD_LAYOUT = LinearTransition.duration(180)
   .easing(Easing.out(Easing.quad))
   .reduceMotion(ReduceMotion.System);
 
-interface UndoNotice {
+interface Notice {
   readonly message: string;
-  readonly undo: () => void;
+  readonly undo?: () => void;
 }
 
 /** Home: what every bot posted for the user, across the connected environments. */
@@ -56,7 +55,7 @@ export function HomeFeedScreen() {
   const refresh = useRefreshHomeFeeds();
   const { rows } = useBotRows();
   const [refreshing, setRefreshing] = useState(false);
-  const [notice, setNotice] = useState<UndoNotice | null>(null);
+  const [notice, setNotice] = useState<Notice | null>(null);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- expires the undo notice on a wall-clock timer
   useEffect(() => {
     if (notice === null) return;
@@ -84,8 +83,16 @@ export function HomeFeedScreen() {
   const pullToRefresh = refresh
     ? async () => {
         setRefreshing(true);
-        await refresh();
+        const pinged = await refresh();
         setRefreshing(false);
+        // Cards arrive a minute later as bots reply, so say that something happened.
+        if (pinged !== null)
+          setNotice({
+            message:
+              pinged === 0
+                ? "Bots were asked moments ago"
+                : `Asked ${pinged} ${pinged === 1 ? "bot" : "bots"} for updates`,
+          });
       }
     : null;
 
@@ -157,13 +164,17 @@ export function HomeFeedScreen() {
               message={notice.message}
               dismissMode="swipe"
               onDismiss={() => setNotice(null)}
-              action={{
-                label: "Undo",
-                onPress: () => {
-                  setNotice(null);
-                  notice.undo();
-                },
-              }}
+              action={
+                notice.undo
+                  ? {
+                      label: "Undo",
+                      onPress: () => {
+                        setNotice(null);
+                        notice.undo?.();
+                      },
+                    }
+                  : undefined
+              }
             />
           </View>
         ) : null}

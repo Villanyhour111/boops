@@ -85,13 +85,24 @@ const refreshableEnvironmentIdsAtom = Atom.make((get) =>
   ),
 ).pipe(Atom.withLabel("mobile-home-feed:refreshable"));
 
-/** Asks every bot on each environment for cards now, or null when no environment allows it. */
+/**
+ * Asks every bot on each environment for cards now, or null when no environment allows it.
+ * Resolves the number of bots asked, or null when every environment failed.
+ */
 export function useRefreshHomeFeeds() {
   const environmentIds = useAtomValue(refreshableEnvironmentIdsAtom);
   const run = useAtomCommand(homeFeedEnvironment.refresh, "Could not check in with the bots");
   return environmentIds.length === 0
     ? null
-    : () => Promise.all(environmentIds.map((environmentId) => run({ environmentId, input: {} })));
+    : async () => {
+        const results = await Promise.all(
+          environmentIds.map((environmentId) => run({ environmentId, input: {} })),
+        );
+        const asked = results.flatMap((result) =>
+          result._tag === "Success" ? [result.value.pinged] : [],
+        );
+        return asked.length === 0 ? null : asked.reduce((sum, pinged) => sum + pinged, 0);
+      };
 }
 
 const checkInSettingsAtom = Atom.make((get) => {
