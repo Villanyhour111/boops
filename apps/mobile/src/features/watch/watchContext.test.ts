@@ -30,12 +30,21 @@ describe("buildWatchContext", () => {
         ...Array.from({ length: 14 }, (_, index) => bot(home, `b${index}`, `t${index}`)),
       ],
       credentials: new Map([
-        [home, { httpBaseUrl: "https://home.tunnel", token: "tok", expiresAt: 0 }],
+        [
+          home,
+          {
+            httpBaseUrl: "https://home.tailnet",
+            connectUrl: "https://home.tunnel",
+            token: "tok",
+            expiresAt: 0,
+          },
+        ],
       ]),
     });
     expect(context.environments).toHaveLength(1);
     const [environment] = context.environments;
-    expect(environment?.httpBaseUrl).toBe("https://home.tunnel");
+    expect(environment?.httpBaseUrl).toBe("https://home.tailnet");
+    expect(environment?.connectUrl).toBe("https://home.tunnel");
     expect(environment?.bots).toHaveLength(12);
     expect(environment?.bots[0]).toEqual({
       projectId: "wren",
@@ -55,7 +64,9 @@ describe("needsNewWatchCredential", () => {
   ])("credential expiring at %j needs renewal: %j", (expiresAt, expected) => {
     expect(
       needsNewWatchCredential(
-        expiresAt === null ? null : { httpBaseUrl: "https://x", token: "t", expiresAt },
+        expiresAt === null
+          ? null
+          : { httpBaseUrl: "https://x", connectUrl: null, token: "t", expiresAt },
         0,
       ),
     ).toBe(expected);

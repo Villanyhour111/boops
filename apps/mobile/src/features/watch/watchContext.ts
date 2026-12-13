@@ -8,6 +8,7 @@ const RENEW_BEFORE_MS = 3 * DAY_MS;
 
 export interface StoredWatchCredential {
   readonly httpBaseUrl: string;
+  readonly connectUrl: string | null;
   readonly token: string;
   /** Epoch milliseconds. */
   readonly expiresAt: number;
@@ -27,6 +28,8 @@ export interface WatchContext {
     readonly environmentId: string;
     readonly label: string;
     readonly httpBaseUrl: string;
+    /** Tried first: it reaches the environment from any network. */
+    readonly connectUrl: string | null;
     readonly token: string;
     readonly bots: ReadonlyArray<{
       readonly projectId: string;
@@ -78,6 +81,7 @@ export function buildWatchContext(input: {
           environmentId: environment.environmentId,
           label: environment.label,
           httpBaseUrl: environment.httpBaseUrl ?? credential.httpBaseUrl,
+          connectUrl: credential.connectUrl,
           token: credential.token,
           bots,
         },
