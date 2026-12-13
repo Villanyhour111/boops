@@ -77,6 +77,8 @@ const MenuGlass = withUniwind(GlassView, {
 
 const MAX_BLUR = 60;
 const PAGE_RECEDE = 0.06;
+const BAR_APPEARS_AT = 0.3;
+const BAR_FADE = { duration: 120, reduceMotion: ReduceMotion.System };
 // Full-width rows with a rounded pressed highlight, tall enough to hit without aiming.
 const ROW_CLASS_NAME =
   "min-h-13 flex-row items-center gap-3 rounded-full px-3 py-1.5 active:bg-foreground/10";
@@ -129,11 +131,14 @@ export function WorkspaceMenu(props: {
   const [dragging, setDragging] = useState(false);
   if (props.open && !mounted) setMounted(true);
   const progress = useSharedValue(0);
+  // The bottom buttons leave as soon as a close starts, instead of trailing the slide out.
+  const barHidden = useSharedValue(0);
   const window = useWindowDimensions();
   const panelWidth = Math.min(window.width * 0.82, 380);
   const width = useDerivedValue(() => panelWidth);
   const beginDrag = useEffectEvent(() => {
     setDragging(true);
+    barHidden.set(0);
     props.onOpen();
   });
   const endDrag = useEffectEvent((open: boolean) => {
@@ -170,6 +175,7 @@ export function WorkspaceMenu(props: {
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- drives the native slide from the open prop and unmounts once the closing slide settles
   useEffect(() => {
     if (!mounted || dragging) return;
+    barHidden.set(props.open ? 0 : withTiming(1, BAR_FADE));
     progress.set(
       props.open
         ? withTiming(1, OPEN_TIMING)
@@ -177,10 +183,15 @@ export function WorkspaceMenu(props: {
             if (finished) runOnJS(setMounted)(false);
           }),
     );
-  }, [props.open, mounted, dragging, progress]);
+  }, [props.open, mounted, dragging, progress, barHidden]);
 
   const content = mounted ? (
-    <WorkspaceMenuContent progress={progress} panelWidth={panelWidth} onClose={props.onClose} />
+    <WorkspaceMenuContent
+      progress={progress}
+      barHidden={barHidden}
+      panelWidth={panelWidth}
+      onClose={props.onClose}
+    />
   ) : null;
 
   return (
@@ -212,10 +223,11 @@ export function WorkspaceMenu(props: {
 
 function WorkspaceMenuContent(props: {
   readonly progress: SharedValue<number>;
+  readonly barHidden: SharedValue<number>;
   readonly panelWidth: number;
   readonly onClose: () => void;
 }) {
-  const { progress, panelWidth, onClose } = props;
+  const { progress, barHidden, panelWidth, onClose } = props;
   const insets = useSafeAreaInsets();
   const navigation = useNavigation();
   const { themeAppearance, themeVariables } = useAppearancePreferences();
@@ -251,7 +263,6 @@ function WorkspaceMenuContent(props: {
     opacity: Math.min(1, progress.get() * 1.6),
     transform: [{ translateX: (progress.get() - 1) * width.get() }],
   }));
-  // Liquid glass stops rendering under a fading ancestor, so the buttons only slide.
   // The menu covers the page's keyboard, except while its own search types: then it ends above it.
   const keyboard = useReanimatedKeyboardAnimation();
   const searching = query !== null;
@@ -260,11 +271,17 @@ function WorkspaceMenuContent(props: {
   const rootStyle = useAnimatedStyle(() => ({ bottom: keyboardLift.get() }));
   // Over the keyboard the home indicator's inset is hidden, so the bar drops back down by it.
   const barStyle = useAnimatedStyle(() => ({
-    transform: [
-      { translateX: (progress.get() - 1) * width.get() },
-      { translateY: Math.min(bottomInset, keyboardLift.get()) },
-    ],
+    transform: [{ translateY: Math.min(bottomInset, keyboardLift.get()) }],
   }));
+  // The buttons stay put and appear once the menu is partly in. Glass can't fade under an
+  // animating opacity, so it materializes natively while only its contents follow the swipe.
+  const [barShown, setBarShown] = useState(false);
+  useAnimatedReaction(
+    () => progress.get() > BAR_APPEARS_AT && barHidden.get() === 0,
+    (shown, previous) => {
+      if (shown !== previous) runOnJS(setBarShown)(shown);
+    },
+  );
   const fadeStyle = useAnimatedStyle(() => ({
     opacity: progress.get(),
     transform: [{ translateY: Math.min(bottomInset, keyboardLift.get()) }],
@@ -282,13 +299,19 @@ function WorkspaceMenuContent(props: {
       .activeOffsetX(-12)
       .failOffsetY([-14, 14])
       .onBegin(() => runOnJS(setSwiped)(false))
-      .onStart(() => runOnJS(setSwiped)(true))
+      .onStart(() => {
+        barHidden.set(withTiming(1, BAR_FADE));
+        runOnJS(setSwiped)(true);
+      })
       .onUpdate((event) => {
         progress.set(Math.min(1, Math.max(0, 1 + event.translationX / width.get())));
       })
       .onEnd((event) => {
         if (progress.get() < 0.65 || event.velocityX < -600) runOnJS(close)();
-        else progress.set(withTiming(1, OPEN_TIMING));
+        else {
+          progress.set(withTiming(1, OPEN_TIMING));
+          barHidden.set(withTiming(0, BAR_FADE));
+        }
       }),
   );
 
@@ -372,23 +395,14 @@ function WorkspaceMenuContent(props: {
         />
       ) : null}
       <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, dimStyle]}>
-        {/* Plain Views: Animated.View drops experimental_backgroundImage on Android. */}
-        <View
-          style={{
-            flex: 1,
-            ...(Platform.OS === "ios"
-              ? {
-                  experimental_backgroundImage: `linear-gradient(to bottom, ${themeColorWithAlpha(screen, 0.96)} 0%, ${themeColorWithAlpha(screen, 0.88)} 45%, ${themeColorWithAlpha(screen, 0.72)} 100%)`,
-                }
-              : { backgroundColor: themeColorWithAlpha(screen, 0.95) }),
-          }}
-        />
-        {/* Lifts the lower half toward the foreground, the menu's soft top-to-bottom glow. */}
+        <View style={{ flex: 1, backgroundColor: themeColorWithAlpha(screen, 0.96) }} />
+        {/* A faint glow behind the panel that fades out before mid-screen. Plain View: Animated.View
+            drops experimental_backgroundImage on Android. */}
         {Platform.OS === "ios" ? (
           <View
             style={{
               ...StyleSheet.absoluteFill,
-              experimental_backgroundImage: `linear-gradient(to bottom, ${themeColorWithAlpha(foreground, 0)} 30%, ${themeColorWithAlpha(foreground, 0.16)} 100%)`,
+              experimental_backgroundImage: `linear-gradient(to right, ${themeColorWithAlpha(foreground, 0.065)} 0%, ${themeColorWithAlpha(foreground, 0.035)} 25%, ${themeColorWithAlpha(foreground, 0.01)} 50%, ${themeColorWithAlpha(foreground, 0)} 65%)`,
             }}
           />
         ) : null}
@@ -543,6 +557,9 @@ function WorkspaceMenuContent(props: {
         <GlassButton
           label="New bot"
           tinted
+          shown={barShown}
+          progress={progress}
+          hidden={barHidden}
           className="flex-row items-center gap-2 px-5"
           onPress={() => run(addBot)}
         >
@@ -556,6 +573,9 @@ function WorkspaceMenuContent(props: {
         </GlassButton>
         <GlassButton
           label={query === null ? "Search" : "Close search"}
+          shown={barShown}
+          progress={progress}
+          hidden={barHidden}
           className="items-center justify-center"
           style={{ width: BAR_HEIGHT }}
           onPress={() => setQuery(query === null ? "" : null)}
@@ -575,13 +595,27 @@ function WorkspaceMenuContent(props: {
 function GlassButton(props: {
   readonly label: string;
   readonly tinted?: boolean;
+  readonly shown: boolean;
+  readonly progress: SharedValue<number>;
+  readonly hidden: SharedValue<number>;
   readonly className: string;
   readonly style?: { readonly width: number };
   readonly onPress: () => void;
   readonly children: ReactNode;
 }) {
   const { themeAppearance } = useAppearancePreferences();
-  const shape = cn("rounded-full", props.className);
+  const { progress, hidden } = props;
+  const contentStyle = useAnimatedStyle(() => ({
+    opacity: Math.min(1, Math.max(0, (progress.get() - BAR_APPEARS_AT) / 0.4)) * (1 - hidden.get()),
+  }));
+  const content = (
+    <Animated.View
+      className={cn("flex-1", props.className)}
+      style={NATIVE_LIQUID_GLASS_SUPPORTED ? contentStyle : undefined}
+    >
+      {props.children}
+    </Animated.View>
+  );
   return (
     <Pressable
       accessibilityRole="button"
@@ -592,21 +626,21 @@ function GlassButton(props: {
       {NATIVE_LIQUID_GLASS_SUPPORTED ? (
         <MenuGlass
           isInteractive
-          glassEffectStyle="regular"
+          glassEffectStyle={{ style: props.shown ? "regular" : "none", animate: true }}
           colorScheme={themeAppearance === "dark" ? "dark" : "light"}
           tintColorClassName={props.tinted ? "accent-primary" : undefined}
-          className={shape}
+          className="rounded-full"
           style={[{ height: BAR_HEIGHT }, props.style]}
         >
-          {props.children}
+          {content}
         </MenuGlass>
       ) : (
-        <View
-          className={cn(shape, props.tinted ? "bg-primary" : "bg-foreground/10")}
-          style={[{ height: BAR_HEIGHT }, props.style]}
+        <Animated.View
+          className={cn("rounded-full", props.tinted ? "bg-primary" : "bg-foreground/10")}
+          style={[{ height: BAR_HEIGHT }, props.style, contentStyle]}
         >
-          {props.children}
-        </View>
+          {content}
+        </Animated.View>
       )}
     </Pressable>
   );
