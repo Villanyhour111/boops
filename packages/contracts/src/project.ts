@@ -196,12 +196,31 @@ export const BotAutonomy = Schema.Literals(["full", "home-folder"]);
 export type BotAutonomy = typeof BotAutonomy.Type;
 export const DEFAULT_BOT_AUTONOMY: BotAutonomy = "full";
 
+export const FUR_SHAPES = ["round", "flame", "box", "pear", "wild", "pillow"] as const;
+export const FUR_FACES = ["classic", "wonky", "sleepy", "button", "mono", "specs"] as const;
+export const FUR_EXTRAS = ["none", "antennae", "ears", "sprout", "wings", "star"] as const;
+export const FurColor = Schema.String.check(Schema.isPattern(/^#[0-9a-f]{6}$/));
+
+/** A furry 3D bot. The server bakes each look into sprite clips that clients play back. */
+export const FurLook = Schema.Struct({
+  shape: Schema.Literals(FUR_SHAPES),
+  face: Schema.Literals(FUR_FACES),
+  extra: Schema.Literals(FUR_EXTRAS),
+  /** Lowercase `#rrggbb`. */
+  coat: FurColor,
+  /** Eyes and feet, lowercase `#rrggbb`. */
+  accent: FurColor,
+});
+export type FurLook = typeof FurLook.Type;
+
 export const ProjectAvatar = Schema.Struct({
   hue: Schema.Literals(BOT_AVATAR_HUES),
   accessory: Schema.Literals(BOT_AVATAR_ACCESSORIES),
   glow: Schema.Literals(BOT_AVATAR_GLOWS),
   /** Absent on looks saved before shapes; clients seed one from the name. */
   shape: Schema.optional(Schema.Literals(BOT_AVATAR_SHAPES)),
+  /** Absent on looks saved before fur; everyone derives one from the fields above and the name. */
+  fur: Schema.optional(FurLook),
 });
 export type ProjectAvatar = typeof ProjectAvatar.Type;
 

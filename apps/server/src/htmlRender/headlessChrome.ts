@@ -1,3 +1,4 @@
+import * as HostProcess from "@t3tools/shared/HostProcess";
 import type { ThemeAppearance } from "@t3tools/shared/themePalettes";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -155,6 +156,12 @@ const MEASURE_EXPRESSION =
 const Ignored = Schema.Unknown;
 const Navigation = Schema.Struct({ errorText: Schema.optional(Schema.String) });
 const Measured = Schema.Struct({ result: Schema.Struct({ value: Schema.Finite }) });
+const Evaluated = Schema.Struct({
+  result: Schema.Struct({ value: Schema.optional(Schema.Unknown) }),
+  exceptionDetails: Schema.optional(
+    Schema.Struct({ text: Schema.String, exception: Schema.optional(RemoteObject) }),
+  ),
+});
 
 // Effect's spawner names the signal that ended a child only in its error message.
 const EXIT_SIGNAL = /signal: '(SIG[A-Z0-9]+)'/;
@@ -172,6 +179,8 @@ const launchBrowser = Effect.fnUntraced(function* (input: {
   readonly executable: string;
   readonly noSandbox: boolean;
   readonly profileDirectory: string;
+  /** Lets WebGL use the GPU, falling back to SwiftShader, at background CPU priority. */
+  readonly gpu?: boolean;
 }) {
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   const proxyPort = yield* publicProxy.pipe(
@@ -180,16 +189,25 @@ const launchBrowser = Effect.fnUntraced(function* (input: {
     ),
   );
   const outgoing = yield* Queue.unbounded<Uint8Array>();
+  const platform = yield* HostProcess.Platform;
+  const lowPriority = input.gpu === true && platform !== "win32";
   const child = yield* spawner
     .spawn(
       ChildProcess.make(
-        input.executable,
+        lowPriority ? "nice" : input.executable,
         [
+          ...(lowPriority ? ["-n", "10", input.executable] : []),
           "--headless=new",
           "--remote-debugging-pipe",
           "--no-first-run",
           "--no-default-browser-check",
-          "--disable-gpu",
+          ...(input.gpu === true
+            ? [
+                "--ignore-gpu-blocklist",
+                "--enable-unsafe-swiftshader",
+                ...(platform === "darwin" ? ["--use-angle=metal"] : []),
+              ]
+            : ["--disable-gpu"]),
           "--hide-scrollbars",
           "--mute-audio",
           "--block-new-web-contents",
@@ -517,6 +535,28 @@ const launchBrowser = Effect.fnUntraced(function* (input: {
         sessionId,
       ).pipe(Effect.map(({ data }) => data));
 
+    const evaluate = (expression: string) =>
+      send(
+        "Runtime.evaluate",
+        { expression, awaitPromise: true, returnByValue: true },
+        Evaluated,
+        sessionId,
+      ).pipe(
+        Effect.flatMap(({ result, exceptionDetails }) =>
+          exceptionDetails === undefined && typeof result.value === "string"
+            ? Effect.succeed(result.value)
+            : Effect.fail(
+                new HtmlRenderBrowserError({
+                  reason: "the page script failed",
+                  cause:
+                    exceptionDetails?.exception?.description ??
+                    exceptionDetails?.text ??
+                    "it returned no text",
+                }),
+              ),
+        ),
+      );
+
     const consoleMessages = (): ReadonlyArray<ConsoleMessage> =>
       events.omittedConsoleMessages === 0
         ? [...events.consoleMessages]
@@ -533,7 +573,7 @@ const launchBrowser = Effect.fnUntraced(function* (input: {
       Effect.ignore,
     );
 
-    return { load, screenshot, consoleMessages, close };
+    return { load, screenshot, evaluate, consoleMessages, close };
   });
 
   return { openPage };
@@ -658,5 +698,37 @@ export const measureHtmlHeights = Effect.fn("headlessChrome.measureHtmlHeights")
         Effect.map((height) => [width, height] as const),
       ),
     { concurrency: MEASURE_CONCURRENCY },
+  );
+}, Effect.scoped);
+
+/**
+ * Loads a page in a GPU-enabled browser and evaluates each expression in turn, handing every
+ * string result to `onResult` before the next starts. Software rendering can take minutes.
+ */
+export const evaluateOnGpuPage = Effect.fn("headlessChrome.evaluateOnGpuPage")(function* <
+  E,
+  R,
+>(input: {
+  readonly executable: string;
+  readonly noSandbox: boolean;
+  readonly html: string;
+  readonly expressions: ReadonlyArray<string>;
+  readonly onResult: (index: number, value: string) => Effect.Effect<void, E, R>;
+}) {
+  const path = yield* Path.Path;
+  const directory = yield* scratchDirectory;
+  const browser = yield* launchBrowser({
+    executable: input.executable,
+    noSandbox: input.noSandbox,
+    profileDirectory: path.join(directory, "profile"),
+    gpu: true,
+  });
+  const page = yield* browser.openPage(VIEWPORT_HEIGHT, "light");
+  yield* page.load(pageBody(input.html), "");
+  yield* Effect.forEach(
+    input.expressions,
+    (expression, index) =>
+      page.evaluate(expression).pipe(Effect.flatMap((value) => input.onResult(index, value))),
+    { discard: true },
   );
 }, Effect.scoped);

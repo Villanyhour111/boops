@@ -163,6 +163,14 @@
       "types": "./src/state/artifacts.ts",
       "default": "./src/state/artifacts.ts"
     },
+    "./state/fur-avatars": {
+      "types": "./src/state/furAvatars.ts",
+      "default": "./src/state/furAvatars.ts"
+    },
+    "./fur-avatar-playback": {
+      "types": "./src/furAvatarPlayback.ts",
+      "default": "./src/furAvatarPlayback.ts"
+    },
     "./state/sidebar-sections": {
       "types": "./src/state/sidebarSections.ts",
       "default": "./src/state/sidebarSections.ts"

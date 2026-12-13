@@ -445,6 +445,12 @@ import {
   ArtifactsSaveRenderInput,
 } from "./artifacts.ts";
 import {
+  FurAvatarBake,
+  FurAvatarPreview,
+  FurAvatarPreviewInput,
+  FurAvatarsError,
+} from "./furAvatar.ts";
+import {
   NotificationKeysError,
   NotificationsRegisterDeviceKeyInput,
   NotificationsRemoveDeviceKeyInput,
@@ -604,6 +610,8 @@ export const WS_METHODS = {
   artifactsSaveRender: "artifacts.saveRender",
   artifactsDelete: "artifacts.delete",
   artifactsSetPinned: "artifacts.setPinned",
+  furAvatarsSubscribe: "furAvatars.subscribe",
+  furAvatarsPreview: "furAvatars.preview",
   notificationsRegisterDeviceKey: "notifications.registerDeviceKey",
   notificationsRemoveDeviceKey: "notifications.removeDeviceKey",
   serverUpdateSettings: "server.updateSettings",
@@ -959,6 +967,19 @@ const WsArtifactsSubscribeRpc = Rpc.make(WS_METHODS.artifactsSubscribe, {
   success: Schema.Array(Artifact),
   stream: true,
   error: ArtifactsRpcError,
+});
+const FurAvatarsRpcError = Schema.Union([FurAvatarsError, EnvironmentAuthorizationError]);
+/** Every baked look, then again whenever a bake adds a clip or one is pruned. */
+const WsFurAvatarsSubscribeRpc = Rpc.make(WS_METHODS.furAvatarsSubscribe, {
+  payload: Schema.Struct({}),
+  success: Schema.Array(FurAvatarBake),
+  stream: true,
+  error: FurAvatarsRpcError,
+});
+const WsFurAvatarsPreviewRpc = Rpc.make(WS_METHODS.furAvatarsPreview, {
+  payload: FurAvatarPreviewInput,
+  success: FurAvatarPreview,
+  error: FurAvatarsRpcError,
 });
 const WsArtifactsSubscribeDataRpc = Rpc.make(WS_METHODS.artifactsSubscribeData, {
   payload: Schema.Struct({ artifactId: ArtifactId }),
@@ -2452,6 +2473,8 @@ export const WsRpcGroup = RpcGroup.make(
   WsSidebarLayoutSubscribeRpc,
   WsSidebarLayoutSetRpc,
   WsArtifactsSubscribeRpc,
+  WsFurAvatarsSubscribeRpc,
+  WsFurAvatarsPreviewRpc,
   WsArtifactsSubscribeDataRpc,
   WsArtifactsWriteDataRpc,
   WsArtifactsSaveRenderRpc,

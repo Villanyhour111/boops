@@ -55,6 +55,14 @@
       "types": "./src/botAvatar.ts",
       "import": "./src/botAvatar.ts"
     },
+    "./furAvatar": {
+      "types": "./src/furAvatar.ts",
+      "import": "./src/furAvatar.ts"
+    },
+    "./furRenderer": {
+      "types": "./src/furRenderer.ts",
+      "import": "./src/furRenderer.ts"
+    },
     "./model": {
       "types": "./src/model.ts",
       "import": "./src/model.ts"
