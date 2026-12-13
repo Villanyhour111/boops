@@ -1,6 +1,7 @@
 import { RegistryContext, useAtomValue } from "@effect/atom-react";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { createContext, use, useState, type Dispatch, type ReactNode } from "react";
+import { Platform } from "react-native";
 
 import { mobilePreferencesAtom } from "../../state/preferences";
 import {
@@ -51,10 +52,13 @@ function resolveWorkspaceTabsSelection(
     : state;
 }
 
+// The iPhone has no tab bar; it opens on Home and reaches bots through the side menu.
+const PHONE_OPENS_HOME = Platform.OS === "ios" && !Platform.isPad;
+
 // One model per provider. Handlers on frozen screens keep stale closures, so
 // they read the current selection from the registry at call time.
 function createWorkspaceTabsModel() {
-  const stored = Atom.make(initialWorkspaceTabsState());
+  const stored = Atom.make(initialWorkspaceTabsState(PHONE_OPENS_HOME ? "feed" : "threads"));
   const scrollOffsets: Record<WorkspaceSearchTab, number> = {
     threads: 0,
     artifacts: 0,

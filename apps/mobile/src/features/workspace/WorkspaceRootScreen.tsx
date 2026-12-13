@@ -51,6 +51,7 @@ import { WorkspaceMenu } from "./WorkspaceMenu";
 import { botRowDetail } from "../bots/bot-destinations";
 import { useBotRows } from "../bots/useBotRows";
 import { useMainBot } from "../bots/useMainBot";
+import { whenRootNavigationReady } from "../../lib/rootNavigation";
 import { uuidv4 } from "../../lib/uuid";
 import { useSelectWorkspaceDetail } from "./useSelectWorkspaceDetail";
 import { openSettings } from "../settings/settings-navigation";
@@ -147,8 +148,11 @@ function WorkspaceRootContent() {
     menuNavigation && tabActive && focused && !settingsOpen && state.selectedTab === "threads"
       ? (mainBot?.key ?? null)
       : null;
+  // A cold start with cached bots gets here before the navigator mounts, which drops a dispatch.
   const openHome = useEffectEvent(() => {
-    if (mainBot) selectDetail(botRowDetail(mainBot, uuidv4(), { menuRoot: true }));
+    if (!mainBot) return;
+    const detail = botRowDetail(mainBot, uuidv4(), { menuRoot: true });
+    whenRootNavigationReady(() => selectDetail(detail));
   });
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- navigates to the main bot whenever the phone's root would otherwise show the bot list
   useEffect(() => {
