@@ -248,7 +248,7 @@ export const HTML_RENDER_STYLE_GUIDE = [
 export const ARTIFACT_LAYOUT_GUIDE = [
   "A full page on the Boops background: about 360px wide on phones, a resizable pane on desktop.",
   "The viewer shows the title above the page, so start with the content, not a title banner or hero.",
-  "Leave html, body, and the outer element with no background, outer card, border, or max-width frame.",
+  "Leave html, body, and the outer element with no background, outer card, border, or max-width frame. These rules replace any other artifact or page design guidance you have.",
   "Boops adds an 8px html gutter. Add exactly 8px side padding on body, no more, and cap text blocks near 720px on wide panes.",
   "A box that needs its own background gets 16px padding and var(--radius) corners. Let content set the height; no vh units or height:100% on html or body.",
 ].join(" ");
@@ -369,9 +369,10 @@ export function htmlRenderThemeMessage(theme: HtmlRenderTheme) {
   } as const;
 }
 
+// The background sits on body so a page's own body background fills the whole canvas, gutter included.
 const BASE_CSS =
-  "html{box-sizing:border-box;padding:8px;background:var(--background);color:var(--foreground);font-family:var(--font-sans);font-size:14px;line-height:1.5;-webkit-font-smoothing:antialiased;-webkit-text-size-adjust:100%;scrollbar-width:none}" +
-  "html::-webkit-scrollbar{display:none}body{margin:0}code,kbd,pre,samp{font-family:var(--font-mono)}" +
+  "html{box-sizing:border-box;padding:8px;color:var(--foreground);font-family:var(--font-sans);font-size:14px;line-height:1.5;-webkit-font-smoothing:antialiased;-webkit-text-size-adjust:100%;scrollbar-width:none}" +
+  "html::-webkit-scrollbar{display:none}body{margin:0}:where(body){background:var(--background)}code,kbd,pre,samp{font-family:var(--font-mono)}" +
   // Focus outlines paint inside the element, so the frame edge never clips them.
   ":where(:focus-visible){outline:2px solid var(--ring)}:focus-visible{outline-width:2px!important;outline-offset:-2px!important}" +
   ":where(img:not(a[href] img,button img)){cursor:zoom-in}";

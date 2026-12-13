@@ -25,7 +25,6 @@ import { useAssetUrlState, useRefreshAssetUrl } from "../../state/assets";
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
 
 const ROW_BOTTOM_MARGIN = 8;
-const FULL_SCREEN_GUTTER = 16;
 
 export function htmlRenderRowHeight(frameHeight: number) {
   return frameHeight + ROW_BOTTOM_MARGIN;
@@ -153,13 +152,7 @@ export function HtmlRenderWebView(props: {
   return (
     <View
       style={
-        props.nested
-          ? { flex: 1 }
-          : {
-              flex: 1,
-              paddingHorizontal: FULL_SCREEN_GUTTER,
-              backgroundColor: theme.variables["--background"],
-            }
+        props.nested ? { flex: 1 } : { flex: 1, backgroundColor: theme.variables["--background"] }
       }
     >
       <WebView<object>
