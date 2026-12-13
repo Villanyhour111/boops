@@ -155,6 +155,10 @@
       "types": "./src/toolOutput.ts",
       "import": "./src/toolOutput.ts"
     },
+    "./artifactPoint": {
+      "types": "./src/artifactPoint.ts",
+      "import": "./src/artifactPoint.ts"
+    },
     "./htmlRender": {
       "types": "./src/htmlRender.ts",
       "import": "./src/htmlRender.ts"

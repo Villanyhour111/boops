@@ -1,4 +1,9 @@
 import { ArtifactId, EnvironmentId } from "@t3tools/contracts";
+import {
+  ARTIFACT_POINT_MODE_METHOD,
+  ARTIFACT_POINT_PICKED_METHOD,
+  ARTIFACT_POINT_READY_METHOD,
+} from "@t3tools/shared/artifactPoint";
 import { injectHtmlRenderBootstrap } from "@t3tools/shared/htmlRender";
 import { describe, expect, it, vi } from "vite-plus/test";
 
@@ -94,6 +99,48 @@ describe("HtmlRenderDocument", () => {
     window.postMessage(sizeChanged(999), "*");
     await delivered;
     expect(onContentHeight).toHaveBeenCalledTimes(1);
+  });
+
+  it("sends point mode on load and reports the page's ready and validated picks", async () => {
+    const notify = (method: string, params: unknown) =>
+      `parent.postMessage(${JSON.stringify({ jsonrpc: "2.0", method, params })}, "*");`;
+    using pageUrl = (() => {
+      const page = `<script>
+        ${notify(ARTIFACT_POINT_READY_METHOD, {})}
+        addEventListener("message", (event) => {
+          if (event.data?.method !== ${JSON.stringify(ARTIFACT_POINT_MODE_METHOD)}) return;
+          if (!event.data.params.enabled) return;
+          ${notify(ARTIFACT_POINT_PICKED_METHOD, { tagName: "<img onerror>" })}
+          ${notify(ARTIFACT_POINT_PICKED_METHOD, { tagName: "H1", text: " Title ", selector: "h1" })}
+        });
+      </script>`;
+      const url = URL.createObjectURL(new Blob([page], { type: "text/html" }));
+      return { url, [Symbol.dispose]: () => URL.revokeObjectURL(url) };
+    })();
+    const onPointReady = vi.fn();
+    const onPointPick = vi.fn();
+    await using _screen = await render(
+      <HtmlRenderDocument
+        src={pageUrl.url}
+        title="Point"
+        point="picking"
+        onPointReady={onPointReady}
+        onPointPick={onPointPick}
+      />,
+    );
+
+    await vi.waitFor(() =>
+      expect(onPointPick).toHaveBeenCalledWith({
+        tagName: "h1",
+        selector: "h1",
+        text: "Title",
+        htmlPreview: "",
+        styles: "",
+      }),
+    );
+    expect(onPointReady).toHaveBeenCalledTimes(1);
+    // The host validates picks, so the malformed one never arrives.
+    expect(onPointPick.mock.calls.map(([pick]) => pick.tagName)).not.toContain("<img onerror>");
   });
 });
 

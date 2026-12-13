@@ -1230,7 +1230,7 @@ describe("AssetAccess", () => {
     }).pipe(Effect.provide(layerTest)),
   );
 
-  it.effect("signs MCP render intent only for inline HTML attachments", () =>
+  it.effect("signs render intents only for inline HTML attachments", () =>
     Effect.gen(function* () {
       const config = yield* ServerConfig.ServerConfig;
       const fs = yield* FileSystem.FileSystem;
@@ -1267,6 +1267,21 @@ describe("AssetAccess", () => {
           claims.renderIntent = claims.renderIntent ? undefined : "mcp-app";
           const tampered = `${Buffer.from(JSON.stringify(claims)).toString("base64url")}.${signature}`;
           expect(yield* resolveAsset(tampered, suffix.slice(separator + 1))).toBeNull();
+        }
+        for (const disposition of ["inline", "attachment"] as const) {
+          const result = yield* issueAssetUrl({
+            resource: { _tag: "attachment", attachmentId, disposition },
+          });
+          const suffix = result.relativeUrl.slice(`${ASSET_ROUTE_PREFIX}/`.length);
+          const separator = suffix.indexOf("/");
+          const asset = yield* resolveAsset(
+            suffix.slice(0, separator),
+            suffix.slice(separator + 1),
+          );
+          if (asset?.kind !== "file") throw new Error("Expected attachment file");
+          expect("renderIntent" in asset ? asset.renderIntent : undefined).toBe(
+            extension === "html" && disposition === "inline" ? "html-render" : undefined,
+          );
         }
       }
     }).pipe(Effect.provide(layerTest)),

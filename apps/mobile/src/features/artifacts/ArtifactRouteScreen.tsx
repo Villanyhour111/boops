@@ -1,13 +1,31 @@
-import { type ArtifactShareVisibility, EnvironmentId } from "@t3tools/contracts";
+import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environment";
+import {
+  type ArtifactShareVisibility,
+  CommandId,
+  ComposerContextId,
+  EnvironmentId,
+  MessageId,
+  type ElementContextRecord,
+  type ThreadId,
+} from "@t3tools/contracts";
+import {
+  type ArtifactPointPick,
+  artifactPointContextRecord,
+  artifactPointMessageText,
+  artifactPointThreadId,
+} from "@t3tools/shared/artifactPoint";
 import { useNavigation, type StaticScreenProps } from "@react-navigation/native";
+import * as Haptics from "expo-haptics";
 import { useState } from "react";
 import { Platform, Share, View } from "react-native";
+import { useResolveClassNames } from "uniwind";
 
 import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
 import { AppBar, type AppBarAction, type AppBarMenu } from "../../components/ui/AppBar";
 import * as Dialog from "../../components/ui/Dialog";
 import { EmptyState } from "../../components/ui/EmptyState";
 import { tryOpenExternalUrl } from "../../lib/openExternalUrl";
+import { uuidv4 } from "../../lib/uuid";
 import {
   useArtifacts,
   useDeleteArtifact,
@@ -15,8 +33,11 @@ import {
   useSetArtifactPinned,
   useSetArtifactSharing,
 } from "../../state/artifacts";
+import { useProject, useThreadShell } from "../../state/entities";
+import { enqueueThreadOutboxMessage } from "../../state/thread-outbox";
 import { HtmlRenderPage } from "../threads/HtmlRenderWebView";
 import { Toolbar } from "../../components/ui/Toolbar";
+import { ArtifactPointSheet } from "./ArtifactPointSheet";
 
 type ArtifactRouteScreenProps = StaticScreenProps<{
   readonly environmentId: string;
@@ -25,6 +46,26 @@ type ArtifactRouteScreenProps = StaticScreenProps<{
   /** The version to open first; the latest when absent. */
   readonly version?: string;
 }>;
+
+/** Leaves model and modes unset so the thread's own settings apply. */
+function queuePointMessage(
+  environmentId: EnvironmentId,
+  threadId: ThreadId,
+  record: ElementContextRecord,
+  comment: string,
+) {
+  return enqueueThreadOutboxMessage({
+    environmentId,
+    threadId,
+    messageId: MessageId.make(uuidv4()),
+    commandId: CommandId.make(uuidv4()),
+    text: artifactPointMessageText(record, comment),
+    context: { version: 1, records: [record] },
+    attachments: [],
+    dispatchMode: "queue",
+    createdAt: new Date().toISOString(),
+  });
+}
 
 /** One artifact, full screen, at a version the viewer picks. */
 export function ArtifactRouteScreen(props: ArtifactRouteScreenProps) {
@@ -41,6 +82,10 @@ export function ArtifactRouteScreen(props: ArtifactRouteScreenProps) {
     params.version === undefined ? null : Number.parseInt(params.version, 10) || null,
   );
   const [deleting, setDeleting] = useState(false);
+  const [pointReady, setPointReady] = useState(false);
+  const [pointMode, setPointMode] = useState(false);
+  const [pointPick, setPointPick] = useState<ArtifactPointPick | null>(null);
+  const { color: primaryColor } = useResolveClassNames("text-primary");
   const goBack = () => {
     if (navigation.canGoBack()) navigation.goBack();
   };
@@ -48,6 +93,40 @@ export function ArtifactRouteScreen(props: ArtifactRouteScreenProps) {
   const versions = artifact?.versions ?? [];
   const latest = versions.at(-1);
   const shown = versions.find((candidate) => candidate.version === picked) ?? latest;
+  const project = useProject(
+    artifact === null ? null : scopeProjectRef(environmentId, artifact.projectId),
+  );
+  const versionThread = useThreadShell(
+    shown?.threadId == null ? null : scopeThreadRef(environmentId, shown.threadId),
+  );
+  const pointThreadId = artifactPointThreadId({
+    versionThread,
+    mainThreadId: project?.mainThreadId ?? null,
+  });
+  const canPoint = pointReady && pointThreadId !== null;
+  const pointing = canPoint && pointMode;
+
+  const sendPoint = async (comment: string): Promise<boolean> => {
+    if (artifact === null || shown === undefined || pointThreadId === null || pointPick === null)
+      return false;
+    const record = artifactPointContextRecord({
+      contextId: ComposerContextId.make(uuidv4()),
+      artifactId: artifact.id,
+      title: artifact.title,
+      version: shown.version,
+      pick: pointPick,
+    });
+    try {
+      await queuePointMessage(environmentId, pointThreadId, record, comment);
+    } catch (error) {
+      Dialog.alert("Couldn’t send", error instanceof Error ? error.message : "An error occurred.");
+      return false;
+    }
+    void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    setPointPick(null);
+    setPointMode(false);
+    return true;
+  };
 
   const confirmDelete = () => {
     if (artifact === null || remove === null) return;
@@ -161,6 +240,20 @@ export function ArtifactRouteScreen(props: ArtifactRouteScreenProps) {
   ];
   const pinned = artifact?.pinnedAt != null;
   const actions: AppBarAction[] = [
+    ...(canPoint
+      ? ([
+          {
+            accessibilityLabel: pointMode ? "Stop pointing" : "Point at something",
+            icon: pointMode ? "hand.point.up.left.fill" : "hand.point.up.left",
+            selected: pointMode,
+            ...(pointMode && primaryColor !== undefined ? { tintColor: primaryColor } : {}),
+            onPress: () => {
+              setPointMode(!pointMode);
+              setPointPick(null);
+            },
+          },
+        ] satisfies AppBarAction[])
+      : []),
     ...(artifact !== null && setPinned !== null
       ? ([
           {
@@ -231,8 +324,22 @@ export function ArtifactRouteScreen(props: ArtifactRouteScreenProps) {
           attachmentId={shown.attachmentId}
           title={artifact.title}
           nested={false}
+          point={{
+            mode: pointing,
+            picked: pointPick !== null,
+            onReady: (ready) => {
+              setPointReady(ready);
+              if (!ready) setPointPick(null);
+            },
+            onPick: setPointPick,
+          }}
         />
       )}
+      <ArtifactPointSheet
+        pick={pointing ? pointPick : null}
+        onSend={sendPoint}
+        onClose={() => setPointPick(null)}
+      />
     </View>
   );
 }

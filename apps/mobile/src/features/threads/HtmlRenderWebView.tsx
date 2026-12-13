@@ -3,6 +3,13 @@ import { useNavigation } from "@react-navigation/native";
 import type { ArtifactDataTarget } from "@t3tools/client-runtime/state/artifacts";
 import type { ArtifactId, EnvironmentId, ThreadId } from "@t3tools/contracts";
 import {
+  ARTIFACT_POINT_PICKED_METHOD,
+  ARTIFACT_POINT_READY_METHOD,
+  readArtifactPointNativeMessage,
+  readArtifactPointPick,
+  type ArtifactPointPick,
+} from "@t3tools/shared/artifactPoint";
+import {
   htmlRenderFileName,
   htmlRenderFrameHeight,
   htmlRenderThemeFragment,
@@ -10,7 +17,7 @@ import {
   type HtmlRenderReference,
   type HtmlRenderTheme,
 } from "@t3tools/shared/htmlRender";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
 import { Platform, Pressable, View, type ColorValue } from "react-native";
 import { WebView, type WebViewMessageEvent } from "react-native-webview";
 
@@ -76,11 +83,26 @@ function readOverflowMessage(data: string): Overflow | null {
 
 const withoutFragment = (url: string) => url.split("#", 1)[0];
 
+/** Point at an element in the page; only artifact pages offer it. */
+export interface HtmlRenderPoint {
+  readonly mode: boolean;
+  /** While true the page keeps its highlight; turning it false clears it. */
+  readonly picked: boolean;
+  /** True once the page's picker is installed, false when that page goes away. */
+  readonly onReady: (ready: boolean) => void;
+  readonly onPick: (pick: ArtifactPointPick) => void;
+}
+
+function postPointMode(view: WebView<object> | null, enabled: boolean) {
+  view?.injectJavaScript(`window.__boopsPointMode && window.__boopsPointMode(${enabled}); true;`);
+}
+
 export function HtmlRenderWebView(props: {
   readonly uri: string;
   readonly dataTarget?: ArtifactDataTarget | undefined;
   readonly title: string;
   readonly nested: boolean;
+  readonly point?: HtmlRenderPoint | undefined;
   readonly onLoadError?: () => void;
 }) {
   const theme = useHtmlRenderTheme();
@@ -98,6 +120,16 @@ export function HtmlRenderWebView(props: {
   };
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- close the data stream when the WebView leaves the screen
   useEffect(() => () => connection.current?.stop(), []);
+  const pointGone = useEffectEvent(() => props.point?.onReady(false));
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the page's picker leaves with the WebView
+  useEffect(() => () => pointGone(), []);
+  const pointable = props.point !== undefined;
+  const pointMode = props.point?.mode ?? false;
+  const pointPicked = props.point?.picked ?? false;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- mirrors point mode into the loaded page, which also clears its highlight
+  useEffect(() => {
+    if (pointable && !pointPicked) postPointMode(webView.current, pointMode);
+  }, [pointable, pointMode, pointPicked]);
   const onDataMessage = (event: WebViewMessageEvent) => {
     if (
       !props.dataTarget ||
@@ -137,7 +169,33 @@ export function HtmlRenderWebView(props: {
     shownTheme.current = theme;
     postTheme(webView.current, theme);
   }, [theme]);
+  const onPointMessage = (event: WebViewMessageEvent): boolean => {
+    const point = props.point;
+    if (!point) return false;
+    const message = readArtifactPointNativeMessage(event.nativeEvent.data);
+    if (message === null) return false;
+    if (withoutFragment(event.nativeEvent.url) !== withoutFragment(props.uri)) return true;
+    if (message.method === ARTIFACT_POINT_READY_METHOD) {
+      // A reloaded page starts with point mode off.
+      postPointMode(webView.current, point.mode);
+      point.onReady(true);
+    } else if (message.method === ARTIFACT_POINT_PICKED_METHOD && point.mode) {
+      const pick = readArtifactPointPick(message.params);
+      if (pick !== null) point.onPick(pick);
+    }
+    return true;
+  };
+  const onMessage = (event: WebViewMessageEvent) => {
+    if (onPointMessage(event)) return;
+    if (props.nested) {
+      const next = readOverflowMessage(event.nativeEvent.data);
+      if (next !== null) setOverflow(next);
+    } else {
+      onDataMessage(event);
+    }
+  };
   const restart = () => {
+    props.point?.onReady(false);
     crashes.current += 1;
     if (crashes.current > 1) {
       props.onLoadError?.();
@@ -187,17 +245,9 @@ export function HtmlRenderWebView(props: {
         onHttpError={props.onLoadError}
         onContentProcessDidTerminate={restart}
         onRenderProcessGone={restart}
-        {...(props.nested
-          ? {
-              injectedJavaScript: OVERFLOW_SCRIPT,
-              onMessage: (event: WebViewMessageEvent) => {
-                const next = readOverflowMessage(event.nativeEvent.data);
-                if (next !== null) setOverflow(next);
-              },
-            }
-          : props.dataTarget
-            ? { onMessage: onDataMessage }
-            : {})}
+        {...(props.nested ? { injectedJavaScript: OVERFLOW_SCRIPT } : {})}
+        // Without a message handler the page has no `ReactNativeWebView` to post to.
+        {...(props.nested || props.dataTarget || props.point ? { onMessage } : {})}
       />
       {loaded ? null : (
         <View pointerEvents="none" className="absolute inset-0 items-center justify-center">
@@ -266,6 +316,7 @@ export function HtmlRenderPage(props: {
   readonly attachmentId: string;
   readonly title: string;
   readonly nested: boolean;
+  readonly point?: HtmlRenderPoint;
   /** Drawn over the page once it shows, not over a spinner or the unavailable notice. */
   readonly overlay?: ReactNode;
 }) {
@@ -314,6 +365,7 @@ export function HtmlRenderPage(props: {
           }
           title={props.title}
           nested={props.nested}
+          point={props.point}
           onLoadError={handleLoadError}
         />
         {props.overlay}

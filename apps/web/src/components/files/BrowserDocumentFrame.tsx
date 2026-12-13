@@ -8,6 +8,13 @@ import {
   type ScopedThreadRef,
 } from "@t3tools/contracts";
 import {
+  ARTIFACT_POINT_MODE_METHOD,
+  ARTIFACT_POINT_PICKED_METHOD,
+  ARTIFACT_POINT_READY_METHOD,
+  type ArtifactPointPick,
+  readArtifactPointPick,
+} from "@t3tools/shared/artifactPoint";
+import {
   type HtmlRenderShortcut,
   htmlRenderShortcutsMessage,
   htmlRenderThemeFragment,
@@ -176,6 +183,17 @@ function FileDocument(props: { readonly src: string; readonly title: string }) {
   );
 }
 
+function postPointMode(
+  frame: HTMLIFrameElement | null,
+  point: "off" | "picking" | "picked" | undefined,
+) {
+  if (point === undefined) return;
+  frame?.contentWindow?.postMessage(
+    { jsonrpc: "2.0", method: ARTIFACT_POINT_MODE_METHOD, params: { enabled: point !== "off" } },
+    "*",
+  );
+}
+
 /** Keep the initial URL while mounted; re-signing must not reload the page. */
 export function HtmlRenderDocument(props: {
   readonly dataTarget?: ArtifactDataTarget | undefined;
@@ -186,6 +204,10 @@ export function HtmlRenderDocument(props: {
   readonly onContentHeight?: (height: number) => void;
   /** Reports fullscreen changes so virtualized rows can stay mounted. */
   readonly onFullscreenChange?: ((fullscreen: boolean) => void) | undefined;
+  /** Point mode for pages that report point-ready; "picked" keeps the page's highlight. */
+  readonly point?: "off" | "picking" | "picked" | undefined;
+  readonly onPointReady?: (() => void) | undefined;
+  readonly onPointPick?: ((pick: ArtifactPointPick) => void) | undefined;
 }) {
   const theme = useHtmlRenderTheme();
   const frameRef = useRef<HTMLIFrameElement>(null);
@@ -238,6 +260,11 @@ export function HtmlRenderDocument(props: {
   };
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- posts allowed and blocked shortcuts to the sandboxed iframe's window
   useEffect(postShortcuts, [blocked, shortcuts]);
+  const { point } = props;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- posts point mode to the sandboxed iframe's window; posting also clears its highlight, so a fresh pick is left alone
+  useEffect(() => {
+    if (point !== "picked") postPointMode(frameRef.current, point);
+  }, [point]);
   // Pages can forge key/code pairs; reject pairs matching other bindings and require named keys to match the
   // shortcut.
   const isShortcut = useEffectEvent(
@@ -300,6 +327,20 @@ export function HtmlRenderDocument(props: {
       props.onContentHeight?.(height);
       return;
     }
+    // No activation check: picks only count while the reader has point mode on.
+    if (event.data?.jsonrpc === "2.0") {
+      if (event.data.method === ARTIFACT_POINT_READY_METHOD) {
+        props.onPointReady?.();
+        return;
+      }
+      if (event.data.method === ARTIFACT_POINT_PICKED_METHOD) {
+        const pick = readArtifactPointPick(event.data.params);
+        if (pick !== null && props.point !== undefined && props.point !== "off") {
+          props.onPointPick?.(pick);
+        }
+        return;
+      }
+    }
     if (document.activeElement !== frame || navigator.userActivation?.isActive === false) return;
     const linkRequest = readHtmlRenderLinkRequest(event.data);
     if (linkRequest !== undefined) {
@@ -351,6 +392,8 @@ export function HtmlRenderDocument(props: {
           // Covers a theme change that landed while the page was loading.
           postTheme();
           postShortcuts();
+          // The page starts with point mode off.
+          postPointMode(frameRef.current, point);
         }}
         // Match the blank document's scheme to avoid dark-mode white flashes, then follow the app after load.
         className={cn("border-0 scheme-light", props.className)}

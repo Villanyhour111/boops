@@ -5,6 +5,7 @@ import {
   AuthOrchestrationReadScope,
   EnvironmentHttpApi,
 } from "@t3tools/contracts";
+import { ARTIFACT_POINT_SCRIPT } from "@t3tools/shared/artifactPoint";
 import { isDevProxiedPath } from "@t3tools/shared/devProxy";
 import { injectMcpAppCookieBootstrap, injectMcpAppThemeBootstrap } from "@t3tools/shared/mcpApp";
 import { decodeOtlpTraceRecords } from "@t3tools/shared/observability";
@@ -161,6 +162,10 @@ function assetByteRange(header: string, size: bigint) {
   };
 }
 
+// Appended when served so pages published before the picker existed get it too. A page that
+// swallows it (an unclosed comment) just never reports ready, so hosts hide pointing.
+const HTML_RENDER_SUFFIX = new TextEncoder().encode(`<script>${ARTIFACT_POINT_SCRIPT}</script>`);
+
 export const assetFileResponse = Effect.fn("assetFileResponse")(function* (
   asset: {
     readonly path: string;
@@ -168,7 +173,7 @@ export const assetFileResponse = Effect.fn("assetFileResponse")(function* (
     readonly fileName?: string;
     readonly mimeType?: string;
     readonly file?: OpenMediaFile;
-    readonly renderIntent?: "mcp-app";
+    readonly renderIntent?: "mcp-app" | "html-render";
   },
   rangeHeader?: string,
   ifRangeHeader?: string,
@@ -194,6 +199,21 @@ export const assetFileResponse = Effect.fn("assetFileResponse")(function* (
     return method === "HEAD"
       ? HttpServerResponse.empty({ status: 200, headers })
       : HttpServerResponse.uint8Array(body, { headers });
+  }
+  if (
+    asset.renderIntent === "html-render" &&
+    !asset.download &&
+    headers["Content-Type"] === "text/html; charset=utf-8"
+  ) {
+    const fs = yield* FileSystem.FileSystem;
+    const info = yield* fs.stat(asset.path);
+    headers["Content-Length"] = String(info.size + BigInt(HTML_RENDER_SUFFIX.byteLength));
+    return method === "HEAD"
+      ? HttpServerResponse.empty({ status: 200, headers })
+      : HttpServerResponse.stream(
+          Stream.concat(fs.stream(asset.path), Stream.succeed(HTML_RENDER_SUFFIX)),
+          { headers },
+        );
   }
   const mediaFile = asset.file;
   const mediaInfo = mediaFile ? yield* statMediaFile(asset.path, mediaFile) : undefined;

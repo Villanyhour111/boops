@@ -1,7 +1,15 @@
-import type { Artifact, ArtifactId, EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
+import type {
+  Artifact,
+  ArtifactId,
+  ArtifactVersion,
+  EnvironmentId,
+  ProjectId,
+  ScopedThreadRef,
+} from "@t3tools/contracts";
+import type { ArtifactPointPick } from "@t3tools/shared/artifactPoint";
 import { htmlRenderFileName } from "@t3tools/shared/htmlRender";
 import { FileTextIcon, Maximize2Icon, PinIcon, PinOffIcon, Trash2Icon } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 
 import { useAssetUrlRefresh } from "~/assets/assetUrls";
 import { useTheme } from "~/hooks/useTheme";
@@ -21,6 +29,11 @@ import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../
 import { Switch } from "../ui/switch";
 import { toastManager } from "../ui/toast";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
+import {
+  ArtifactPointPanel,
+  ArtifactPointToggle,
+  useArtifactPointThread,
+} from "./ArtifactPointPanel";
 import { ArtifactSharePopover } from "./ArtifactSharePopover";
 import { ArtifactThumbnail, useArtifactThumbnailUrls } from "./ArtifactThumbnail";
 import { artifactThumbnailId } from "./artifactThumbnails";
@@ -307,6 +320,8 @@ export function ArtifactViewerPanel(props: {
       key={version?.attachmentId ?? "none"}
       artifactId={artifact.id}
       environmentId={environmentId}
+      projectId={artifact.projectId}
+      version={version}
       attachmentId={version?.attachmentId ?? null}
       title={artifact.title}
       threadRef={props.threadRef}
@@ -320,6 +335,8 @@ export function ArtifactViewerPanel(props: {
 function ArtifactPage(props: {
   readonly artifactId: ArtifactId;
   readonly environmentId: EnvironmentId;
+  readonly projectId: ProjectId;
+  readonly version: ArtifactVersion | null;
   readonly attachmentId: string | null;
   readonly title: string;
   readonly threadRef: ScopedThreadRef | undefined;
@@ -345,6 +362,21 @@ function ArtifactPage(props: {
   }
   const refresh = useAssetUrlRefresh(props.environmentId, resource);
   const [expandedSrc, setExpandedSrc] = useState<string | null>(null);
+  // Only pages served with the point script report ready; the frame remounts with each version.
+  const [pointReady, setPointReady] = useState(false);
+  const [pointing, setPointing] = useState(false);
+  const [pick, setPick] = useState<ArtifactPointPick | null>(null);
+  const pointInputRef = useRef<HTMLTextAreaElement>(null);
+  const pointThread = useArtifactPointThread({
+    environmentId: props.environmentId,
+    projectId: props.projectId,
+    threadId: props.version?.threadId ?? null,
+  });
+  const canPoint = pointReady && pointThread !== null && props.version !== null;
+  const setPointMode = (enabled: boolean) => {
+    setPointing(enabled);
+    setPick(null);
+  };
 
   const dataTarget =
     props.attachmentId === null
@@ -379,6 +411,9 @@ function ArtifactPage(props: {
       >
         {props.leading}
         <span className="min-w-0 flex-1 truncate font-medium text-xs">{props.title}</span>
+        {canPoint ? (
+          <ArtifactPointToggle pressed={pointing} onPressedChange={setPointMode} />
+        ) : null}
         {props.actions}
         <Tooltip>
           <TooltipTrigger
@@ -399,13 +434,34 @@ function ArtifactPage(props: {
         {props.trailing}
       </div>
       {loaded !== null ? (
-        <HtmlRenderDocument
-          src={loaded.src}
-          title={props.title}
-          dataTarget={dataTarget}
-          threadRef={props.threadRef}
-          className="block min-h-0 w-full flex-1"
-        />
+        <div className="relative flex min-h-0 flex-1 flex-col">
+          <HtmlRenderDocument
+            src={loaded.src}
+            title={props.title}
+            dataTarget={dataTarget}
+            threadRef={props.threadRef}
+            className="block min-h-0 w-full flex-1"
+            point={!canPoint || !pointing ? "off" : pick === null ? "picking" : "picked"}
+            onPointReady={() => setPointReady(true)}
+            onPointPick={(next) => {
+              setPick(next);
+              pointInputRef.current?.focus();
+            }}
+          />
+          {canPoint && pointing && pick !== null ? (
+            <ArtifactPointPanel
+              thread={pointThread}
+              artifactId={props.artifactId}
+              title={props.title}
+              version={props.version.version}
+              pick={pick}
+              besideThreadId={props.threadRef?.threadId}
+              inputRef={pointInputRef}
+              onClose={() => setPick(null)}
+              onSent={() => setPointMode(false)}
+            />
+          ) : null}
+        </div>
       ) : assetUrl._tag === "Failure" ? (
         <p className="flex min-h-0 flex-1 items-center justify-center text-muted-foreground text-xs">
           Unable to load {props.title}
