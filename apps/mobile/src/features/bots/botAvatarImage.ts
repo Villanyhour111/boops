@@ -8,6 +8,9 @@ import type { EnvironmentProject } from "@t3tools/client-runtime/state/models";
 import { EnvironmentId, type ProjectAvatar } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
 import { lookFor } from "@t3tools/shared/botAvatar";
+import { furBakeKey, furLookFor } from "@t3tools/shared/furAvatar";
+
+import type { EnvironmentFurBake } from "../../state/furAvatars";
 
 /** Pixels square; iOS shows a Communication Notification's sender at up to 60pt @3x. */
 export const BOT_AVATAR_IMAGE_SIZE = 180;
@@ -57,10 +60,10 @@ export function botAvatarFileName(environmentId: string, projectId: string): str
 }
 
 /** FNV-1a, enough to tell whether a bot's drawing changed since it was last written. */
-function botAvatarSignature(svg: string): string {
+function botAvatarSignature(drawing: string): string {
   let hash = 0x811c9dc5;
-  for (let i = 0; i < svg.length; i++) {
-    hash ^= svg.charCodeAt(i);
+  for (let i = 0; i < drawing.length; i++) {
+    hash ^= drawing.charCodeAt(i);
     hash = Math.imul(hash, 0x01000193);
   }
   return (hash >>> 0).toString(36);
@@ -73,11 +76,37 @@ export const BotAvatarManifest = Schema.Record(
 );
 export type BotAvatarManifest = typeof BotAvatarManifest.Type;
 
+/** The baked fur poster once the bot's look has one, else its drawn blob. */
+export type BotAvatarDrawing =
+  | {
+      readonly _tag: "poster";
+      readonly environmentId: EnvironmentId;
+      readonly attachmentId: string;
+    }
+  | { readonly _tag: "svg"; readonly svg: string };
+
 interface BotAvatarWrite {
   readonly fileName: string;
   readonly environmentId: EnvironmentId;
   readonly signature: string;
-  readonly svg: string;
+  readonly drawing: BotAvatarDrawing;
+}
+
+function botAvatarDrawing(
+  avatar: ProjectAvatar | null,
+  name: string,
+  bakes: ReadonlyMap<string, EnvironmentFurBake>,
+): { readonly drawing: BotAvatarDrawing; readonly signature: string } {
+  const fur = bakes.get(furBakeKey(furLookFor(avatar, name)));
+  if (fur !== undefined) {
+    const { environmentId, bake } = fur;
+    return {
+      drawing: { _tag: "poster", environmentId, attachmentId: bake.poster },
+      signature: botAvatarSignature(`fur:${bake.key}:${bake.poster}`),
+    };
+  }
+  const svg = botAvatarSvg(avatar, name);
+  return { drawing: { _tag: "svg", svg }, signature: botAvatarSignature(svg) };
 }
 
 /**
@@ -92,6 +121,8 @@ export function planBotAvatarExport(input: {
     >
   >;
   readonly manifest: BotAvatarManifest;
+  /** Every known bake by look key; a bot whose look has one is exported as its poster. */
+  readonly bakes: ReadonlyMap<string, EnvironmentFurBake>;
   readonly exists: (fileName: string) => boolean;
   readonly isLive: (environmentId: EnvironmentId) => boolean;
 }): { readonly write: ReadonlyArray<BotAvatarWrite>; readonly remove: ReadonlyArray<string> } {
@@ -105,10 +136,13 @@ export function planBotAvatarExport(input: {
       continue;
     }
     wanted.add(fileName);
-    const svg = botAvatarSvg(project.avatar ?? null, project.title);
-    const signature = botAvatarSignature(svg);
+    const { drawing, signature } = botAvatarDrawing(
+      project.avatar ?? null,
+      project.title,
+      input.bakes,
+    );
     if (input.manifest[fileName]?.signature === signature && input.exists(fileName)) continue;
-    write.push({ fileName, environmentId: project.environmentId, signature, svg });
+    write.push({ fileName, environmentId: project.environmentId, signature, drawing });
   }
   const remove = Object.entries(input.manifest).flatMap(([fileName, entry]) =>
     !wanted.has(fileName) && (archived.has(fileName) || input.isLive(entry.environmentId))

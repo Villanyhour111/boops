@@ -43,6 +43,38 @@ export function furSheetGrid(clip: FurClip): { readonly columns: number; readonl
   return { columns, rows: Math.ceil(frames / columns) };
 }
 
+/** Editor names for each option, in contract order. */
+export const FUR_OPTION_LABELS = {
+  shape: {
+    round: "Round",
+    flame: "Flame",
+    box: "Box",
+    pear: "Pear",
+    wild: "Wild",
+    pillow: "Pillow",
+  },
+  face: {
+    classic: "Classic",
+    wonky: "Wonky",
+    sleepy: "Sleepy",
+    button: "Button",
+    mono: "Mono",
+    specs: "Specs",
+  },
+  extra: {
+    none: "None",
+    antennae: "Antennae",
+    ears: "Ears",
+    sprout: "Sprout",
+    wings: "Wings",
+    star: "Star",
+  },
+} as const satisfies {
+  readonly shape: Readonly<Record<FurLook["shape"], string>>;
+  readonly face: Readonly<Record<FurLook["face"], string>>;
+  readonly extra: Readonly<Record<FurLook["extra"], string>>;
+};
+
 /** The coat colours the editors offer; any `#rrggbb` is valid. */
 export const FUR_PALETTE = [
   "#201e2e",

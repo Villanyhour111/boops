@@ -1,14 +1,23 @@
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/models";
+import type { AssetResource } from "@t3tools/contracts";
 import * as Base64 from "effect/encoding/Base64";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import Constants from "expo-constants";
 import { Platform } from "react-native";
 
+import { assetImageSource } from "../../lib/assetImageSource";
+import { refreshAssetUrl } from "../../state/assets";
 import { appAtomRegistry } from "../../state/atom-registry";
+import { furBakesAtom } from "../../state/furAvatars";
 import { environmentProjects } from "../../state/projects";
 import { environmentShell } from "../../state/shell";
-import { BOT_AVATAR_IMAGE_SIZE, BotAvatarManifest, planBotAvatarExport } from "./botAvatarImage";
+import {
+  BOT_AVATAR_IMAGE_SIZE,
+  type BotAvatarDrawing,
+  BotAvatarManifest,
+  planBotAvatarExport,
+} from "./botAvatarImage";
 
 const AVATAR_DIRECTORY = "avatars";
 const MANIFEST_NAME = "manifest.json";
@@ -23,16 +32,30 @@ function appGroupIdentifier(): string | null {
 
 const decodeManifest = Schema.decodeUnknownOption(Schema.fromJsonString(BotAvatarManifest));
 
-async function renderPng(svg: string): Promise<string> {
-  const [{ Image }, { ImageManipulator, SaveFormat }] = await Promise.all([
-    import("expo-image"),
-    import("expo-image-manipulator"),
-  ]);
-  // expo-image rasterizes SVG when given a pixel bound; the manipulator only encodes.
-  const source = await Image.loadAsync(
-    { uri: `data:image/svg+xml;base64,${Base64.encode(svg)}` },
-    { maxWidth: BOT_AVATAR_IMAGE_SIZE, maxHeight: BOT_AVATAR_IMAGE_SIZE },
-  );
+async function loadDrawing(drawing: BotAvatarDrawing) {
+  const { Image } = await import("expo-image");
+  const bound = { maxWidth: BOT_AVATAR_IMAGE_SIZE, maxHeight: BOT_AVATAR_IMAGE_SIZE };
+  if (drawing._tag === "svg") {
+    // expo-image rasterizes SVG when given a pixel bound; the manipulator only encodes.
+    return Image.loadAsync(
+      { uri: `data:image/svg+xml;base64,${Base64.encode(drawing.svg)}` },
+      bound,
+    );
+  }
+  // Native manipulation cannot composite, so the poster keeps its transparent surround.
+  const resource: AssetResource = {
+    _tag: "attachment",
+    attachmentId: drawing.attachmentId,
+    mimeType: "image/webp",
+  };
+  const uri = await refreshAssetUrl(drawing.environmentId, resource);
+  if (uri === null) throw new Error("The bot's poster is unavailable offline.");
+  return Image.loadAsync(assetImageSource(drawing.environmentId, resource, uri), bound);
+}
+
+async function renderPng(drawing: BotAvatarDrawing): Promise<string> {
+  const { ImageManipulator, SaveFormat } = await import("expo-image-manipulator");
+  const source = await loadDrawing(drawing);
   try {
     const rendered = await ImageManipulator.manipulate(source).renderAsync();
     try {
@@ -75,6 +98,7 @@ export function installBotAvatarExport(): () => void {
     const plan = planBotAvatarExport({
       projects,
       manifest,
+      bakes: appAtomRegistry.get(furBakesAtom),
       exists: (fileName) => new File(directory, fileName).exists,
       isLive: (environmentId) =>
         appAtomRegistry.get(environmentShell.stateValueAtom(environmentId)).status === "live",
@@ -86,7 +110,7 @@ export function installBotAvatarExport(): () => void {
       if (disposed) return;
       const file = new File(directory, avatar.fileName);
       try {
-        new File(await renderPng(avatar.svg)).moveSync(file, { overwrite: true });
+        new File(await renderPng(avatar.drawing)).moveSync(file, { overwrite: true });
         next[avatar.fileName] = {
           signature: avatar.signature,
           environmentId: avatar.environmentId,
@@ -132,12 +156,14 @@ export function installBotAvatarExport(): () => void {
     timer = setTimeout(flush, EXPORT_DEBOUNCE_MS);
   }
 
-  const unsubscribe = appAtomRegistry.subscribe(environmentProjects.projectsAtom, schedule, {
-    immediate: true,
-  });
+  const unsubscribes = [
+    appAtomRegistry.subscribe(environmentProjects.projectsAtom, schedule, { immediate: true }),
+    // A poster landing rewrites the bot's file.
+    appAtomRegistry.subscribe(furBakesAtom, schedule),
+  ];
   return () => {
     disposed = true;
     if (timer) clearTimeout(timer);
-    unsubscribe();
+    for (const unsubscribe of unsubscribes) unsubscribe();
   };
 }

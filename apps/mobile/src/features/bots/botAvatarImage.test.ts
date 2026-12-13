@@ -1,4 +1,5 @@
 import { EnvironmentId, ProjectId } from "@t3tools/contracts";
+import { furBakeKey, furLookFor } from "@t3tools/shared/furAvatar";
 import { describe, expect, it } from "vite-plus/test";
 
 import { botAvatarFileName, planBotAvatarExport } from "./botAvatarImage";
@@ -20,6 +21,7 @@ function written(projects: ReadonlyArray<ReturnType<typeof bot>>) {
   const plan = planBotAvatarExport({
     projects,
     manifest: {},
+    bakes: new Map(),
     exists: () => false,
     isLive: () => false,
   });
@@ -39,6 +41,7 @@ describe("planBotAvatarExport", () => {
     const plan = planBotAvatarExport({
       projects: [pip, renamed],
       manifest,
+      bakes: new Map(),
       exists: (fileName) => fileName !== botAvatarFileName(laptop, "pip"),
       isLive: () => true,
     });
@@ -53,6 +56,7 @@ describe("planBotAvatarExport", () => {
     const plan = planBotAvatarExport({
       projects: [bot(laptop, "shelved", { archivedAt: "2026-11-01T00:00:00.000Z" })],
       manifest,
+      bakes: new Map(),
       exists: () => true,
       isLive: (environmentId) => environmentId === laptop,
     });
@@ -60,6 +64,38 @@ describe("planBotAvatarExport", () => {
     expect([...plan.remove].sort()).toEqual(
       [botAvatarFileName(laptop, "gone"), botAvatarFileName(laptop, "shelved")].sort(),
     );
+  });
+
+  it("redraws a bot as its fur poster once its look is baked, then leaves it", () => {
+    const pip = bot(laptop, "pip");
+    const fileName = botAvatarFileName(laptop, "pip");
+    const key = furBakeKey(furLookFor(null, "pip"));
+    const bakes = new Map([
+      [key, { environmentId: vps, bake: { key, poster: "poster-pip", clips: {} } }],
+    ]);
+    const plan = planBotAvatarExport({
+      projects: [pip],
+      manifest: written([pip]),
+      bakes,
+      exists: () => true,
+      isLive: () => true,
+    });
+    expect(plan.write).toEqual([
+      {
+        fileName,
+        environmentId: laptop,
+        signature: expect.any(String),
+        drawing: { _tag: "poster", environmentId: vps, attachmentId: "poster-pip" },
+      },
+    ]);
+    const settled = planBotAvatarExport({
+      projects: [pip],
+      manifest: { [fileName]: { signature: plan.write[0]!.signature, environmentId: laptop } },
+      bakes,
+      exists: () => true,
+      isLive: () => true,
+    });
+    expect(settled.write).toEqual([]);
   });
 });
 

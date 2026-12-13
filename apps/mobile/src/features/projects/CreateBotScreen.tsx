@@ -1,23 +1,35 @@
 import { StackActions, useNavigation } from "@react-navigation/native";
-import { avatarColors, botBubbleColors } from "@t3tools/client-runtime/bot-avatar";
+import { useAtomValue } from "@effect/atom-react";
+import { botBubbleColors } from "@t3tools/client-runtime/bot-avatar";
 import {
   AuthOrchestrationOperateScope,
-  BOT_AVATAR_HUES,
-  BOT_AVATAR_SHAPES,
   type EnvironmentId,
+  FUR_EXTRAS,
+  FUR_FACES,
+  FUR_SHAPES,
+  type FurLook,
   type ModelSelection,
   type ProjectAvatar,
 } from "@t3tools/contracts";
 import { familySpec, lookFor, rerollSpec } from "@t3tools/shared/botAvatar";
+import {
+  FUR_OPTION_LABELS,
+  FUR_PALETTE,
+  furBakeKey,
+  furLookFor,
+  randomFurLook,
+} from "@t3tools/shared/furAvatar";
 import * as Cause from "effect/Cause";
 import { AsyncResult } from "effect/reactivity";
 import * as Haptics from "expo-haptics";
-import { useRef, useState } from "react";
+import { Image } from "expo-image";
+import { useEffect, useRef, useState } from "react";
 import { Platform, Pressable, View } from "react-native";
 
 import { EnvironmentMachineSymbol } from "../../components/EnvironmentMachineSymbol";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text, AppTextInput as TextInput } from "../../components/ui/AppText";
+import { Chip } from "../../components/ui/Chip";
 import { ErrorBanner } from "../../components/ui/ErrorBanner";
 import {
   buildModelOptions,
@@ -27,6 +39,7 @@ import {
 import { cn } from "../../lib/cn";
 import { useEnvironmentServerConfig, useProjects, waitForProject } from "../../state/entities";
 import { projectEnvironment } from "../../state/projects";
+import { furAvatarPreview } from "../../state/furAvatars";
 import { useEnvironmentsWithScope } from "../../state/session";
 import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
 import { BotAvatarSlot } from "../bots/BotAvatarSlot";
@@ -99,10 +112,11 @@ export function CreateBotScreen() {
   const siblings = useProjects()
     .filter((project) => project.environmentId === environmentId && !project.isScratch)
     .map((project) => lookFor(project.avatar, project.title));
-  // Seeded once, away from the siblings' looks, so typing a name never reshuffles the preview.
-  const [look, setLook] = useState<ProjectAvatar>(() =>
-    rerollSpec(familySpec("", siblings), siblings),
-  );
+  // Seeded once, the legacy look away from the siblings', so typing a name never reshuffles it.
+  const [look, setLook] = useState<ProjectAvatar>(() => ({
+    ...rerollSpec(familySpec("", siblings), siblings),
+    fur: randomFurLook(),
+  }));
 
   // State lags a render behind, so a double tap could start a second create.
   const submittingRef = useRef(false);
@@ -151,10 +165,11 @@ export function CreateBotScreen() {
     <AddProjectShell title="New bot">
       {error ? <ErrorBanner message={error} /> : null}
       <BotAvatarHero
+        environmentId={environment.environmentId}
         name={trimmedName}
         value={look}
         disabled={isSubmitting}
-        onReroll={() => setLook(rerollSpec(look, siblings))}
+        onReroll={() => setLook({ ...look, fur: randomFurLook() })}
       />
       <TextInput
         className="h-14 min-h-14 rounded-full px-5 py-0 text-center text-xl leading-snug"
@@ -243,28 +258,62 @@ export function CreateBotScreen() {
 }
 
 const HERO_SIZE = 128;
-const SHAPE_SIZE = 46;
 const SWATCH_SIZE = 30;
-
-const capitalize = (id: string) => id.charAt(0).toUpperCase() + id.slice(1);
+// Picks come in bursts; the server takes a second or more per still.
+const PREVIEW_DEBOUNCE_MS = 350;
 
 function tapHaptic() {
   void Haptics.selectionAsync();
 }
 
+/**
+ * The server's still of the current look, kept on screen while the next one renders. Before the
+ * first arrives, or without permission to ask, the bot's baked poster or its blob stands in.
+ */
+function useFurPreview(environmentId: EnvironmentId, look: FurLook) {
+  const allowed = useAtomValue(furAvatarPreview.permissionAtom(environmentId));
+  // Servers older than fur avatars reject the method; the hero keeps its fallback then.
+  const render = useAtomCommand(furAvatarPreview, { reportFailure: false, reportDefect: false });
+  const [image, setImage] = useState<string | null>(null);
+  const [settledKey, setSettledKey] = useState<string | null>(null);
+  const latest = useRef(0);
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- asks the server for a still of each settled look
+  useEffect(() => {
+    if (!allowed) return;
+    const request = ++latest.current;
+    const timer = setTimeout(() => {
+      void render({ environmentId, input: { look } }).then((result) => {
+        if (request !== latest.current) return;
+        setSettledKey(furBakeKey(look));
+        if (AsyncResult.isSuccess(result)) {
+          setImage(`data:${result.value.mimeType};base64,${result.value.base64}`);
+        }
+      });
+    }, PREVIEW_DEBOUNCE_MS);
+    return () => clearTimeout(timer);
+  }, [allowed, environmentId, look, render]);
+
+  return { image, pending: allowed && settledKey !== furBakeKey(look) };
+}
+
 /** The bot as the screen's hero; a tap shuffles its whole look. */
 function BotAvatarHero(props: {
+  readonly environmentId: EnvironmentId;
   readonly name: string;
   readonly value: ProjectAvatar;
   readonly disabled: boolean;
   readonly onReroll: () => void;
 }) {
   const { value, name } = props;
+  const fur = furLookFor(value, name);
+  const preview = useFurPreview(props.environmentId, fur);
   return (
     <View className="items-center pb-2 pt-2">
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="Shuffle look"
+        accessibilityState={{ busy: preview.pending }}
         disabled={props.disabled}
         onPress={() => {
           tapHaptic();
@@ -278,11 +327,20 @@ function BotAvatarHero(props: {
           style={{
             width: HERO_SIZE + 24,
             height: HERO_SIZE + 24,
-            backgroundColor: avatarColors(value).body,
+            backgroundColor: fur.coat,
             opacity: 0.14,
           }}
         />
-        <BotAvatarSlot avatar={value} name={name} status="idle" size={HERO_SIZE} />
+        <View style={{ opacity: preview.pending ? 0.55 : 1 }}>
+          {preview.image === null ? (
+            <BotAvatarSlot avatar={value} name={name} status="idle" size={HERO_SIZE} />
+          ) : (
+            <Image
+              source={{ uri: preview.image }}
+              style={{ width: HERO_SIZE, height: HERO_SIZE }}
+            />
+          )}
+        </View>
         <View className="absolute bottom-1 right-1 h-9 w-9 items-center justify-center rounded-full border border-border bg-grouped-card">
           <SymbolView
             name={{ ios: "dice", android: "auto_awesome" }}
@@ -296,68 +354,61 @@ function BotAvatarHero(props: {
   );
 }
 
-/** Shape and colour, the two choices that tell bots apart at a glance. */
-function BotLookPicker(props: {
-  readonly name: string;
-  readonly value: ProjectAvatar;
+function FurOptionRow<T extends string>(props: {
+  readonly title: string;
+  readonly options: ReadonlyArray<T>;
+  readonly labels: Readonly<Record<T, string>>;
+  readonly value: T;
   readonly disabled: boolean;
-  readonly onChange: (avatar: ProjectAvatar) => void;
+  readonly onPick: (option: T) => void;
 }) {
-  const { value, name } = props;
-  const pick = (next: ProjectAvatar) => {
-    tapHaptic();
-    props.onChange(next);
-  };
   return (
-    <View className="items-center gap-4 py-2">
+    <View className="items-center gap-2">
+      <Text className="text-sm text-foreground-muted">{props.title}</Text>
       <View
         accessibilityRole="radiogroup"
-        accessibilityLabel="Shape"
-        className="flex-row flex-wrap justify-center gap-1"
-        style={{ maxWidth: (SHAPE_SIZE + 14) * 4 + 12 }}
-      >
-        {BOT_AVATAR_SHAPES.map((shape) => {
-          const selected = value.shape === shape;
-          return (
-            <Pressable
-              key={shape}
-              accessibilityRole="radio"
-              accessibilityLabel={capitalize(shape)}
-              accessibilityState={{ checked: selected }}
-              disabled={props.disabled}
-              onPress={() => pick({ ...value, shape })}
-              className={cn(
-                "items-center justify-center rounded-full border-2 active:opacity-70",
-                selected ? "border-foreground" : "border-transparent",
-              )}
-              style={{ width: SHAPE_SIZE + 14, height: SHAPE_SIZE + 14 }}
-            >
-              <BotAvatarSlot
-                avatar={{ ...value, shape, accessory: "none" }}
-                name={name}
-                status="idle"
-                size={SHAPE_SIZE}
-              />
-            </Pressable>
-          );
-        })}
-      </View>
-      <View
-        accessibilityRole="radiogroup"
-        accessibilityLabel="Colour"
+        accessibilityLabel={props.title}
         className="flex-row flex-wrap justify-center gap-2"
-        style={{ maxWidth: (SWATCH_SIZE + 10) * 6 + 8 * 5 }}
       >
-        {BOT_AVATAR_HUES.map((hue) => {
-          const selected = value.hue === hue;
+        {props.options.map((option) => (
+          <Chip
+            key={option}
+            label={props.labels[option]}
+            selected={props.value === option}
+            disabled={props.disabled}
+            onPress={() => props.onPick(option)}
+          />
+        ))}
+      </View>
+    </View>
+  );
+}
+
+function FurSwatchRow(props: {
+  readonly title: string;
+  readonly value: string;
+  readonly disabled: boolean;
+  readonly onPick: (color: string) => void;
+}) {
+  return (
+    <View className="items-center gap-2">
+      <Text className="text-sm text-foreground-muted">{props.title}</Text>
+      <View
+        accessibilityRole="radiogroup"
+        accessibilityLabel={props.title}
+        className="flex-row flex-wrap justify-center gap-2"
+        style={{ maxWidth: (SWATCH_SIZE + 10) * 5 + 8 * 4 }}
+      >
+        {FUR_PALETTE.map((color, index) => {
+          const selected = props.value === color;
           return (
             <Pressable
-              key={hue}
+              key={color}
               accessibilityRole="radio"
-              accessibilityLabel={capitalize(hue)}
+              accessibilityLabel={`${props.title} ${index + 1}`}
               accessibilityState={{ checked: selected }}
               disabled={props.disabled}
-              onPress={() => pick({ ...value, hue })}
+              onPress={() => props.onPick(color)}
               hitSlop={4}
               className={cn(
                 "items-center justify-center rounded-full border-2 active:opacity-70",
@@ -366,17 +417,67 @@ function BotLookPicker(props: {
               style={{ width: SWATCH_SIZE + 10, height: SWATCH_SIZE + 10 }}
             >
               <View
-                className="rounded-full"
-                style={{
-                  width: SWATCH_SIZE,
-                  height: SWATCH_SIZE,
-                  backgroundColor: avatarColors({ ...value, hue }).body,
-                }}
+                className="rounded-full border border-border"
+                style={{ width: SWATCH_SIZE, height: SWATCH_SIZE, backgroundColor: color }}
               />
             </Pressable>
           );
         })}
       </View>
+    </View>
+  );
+}
+
+/** The fur look's parts and colours; the legacy fields ride along unchanged. */
+function BotLookPicker(props: {
+  readonly name: string;
+  readonly value: ProjectAvatar;
+  readonly disabled: boolean;
+  readonly onChange: (avatar: ProjectAvatar) => void;
+}) {
+  const fur = furLookFor(props.value, props.name);
+  const pick = (next: Partial<FurLook>) => {
+    tapHaptic();
+    props.onChange({ ...props.value, fur: { ...fur, ...next } });
+  };
+  return (
+    <View className="gap-4 py-2">
+      <FurOptionRow
+        title="Shape"
+        options={FUR_SHAPES}
+        labels={FUR_OPTION_LABELS.shape}
+        value={fur.shape}
+        disabled={props.disabled}
+        onPick={(shape) => pick({ shape })}
+      />
+      <FurOptionRow
+        title="Eyes"
+        options={FUR_FACES}
+        labels={FUR_OPTION_LABELS.face}
+        value={fur.face}
+        disabled={props.disabled}
+        onPick={(face) => pick({ face })}
+      />
+      <FurOptionRow
+        title="Accessory"
+        options={FUR_EXTRAS}
+        labels={FUR_OPTION_LABELS.extra}
+        value={fur.extra}
+        disabled={props.disabled}
+        onPick={(extra) => pick({ extra })}
+      />
+      <FurSwatchRow
+        title="Coat"
+        value={fur.coat}
+        disabled={props.disabled}
+        onPick={(coat) => pick({ coat })}
+      />
+      <FurSwatchRow
+        title="Accent"
+        value={fur.accent}
+        disabled={props.disabled}
+        onPick={(accent) => pick({ accent })}
+      />
     </View>
   );
 }

@@ -12,13 +12,23 @@ import {
   workingDotsBox,
   workingDotsDataUrl,
 } from "@t3tools/client-runtime/bot-avatar";
-import type { ProjectAvatar } from "@t3tools/contracts";
+import { furIdleGap, furPlayForStatus } from "@t3tools/client-runtime/fur-avatar-playback";
+import {
+  type AssetResource,
+  FUR_CLIPS,
+  type FurClip,
+  type ProjectAvatar,
+} from "@t3tools/contracts";
 import { lookFor } from "@t3tools/shared/botAvatar";
-import { type Ref, useEffect, useRef, useState } from "react";
+import { furBakeKey, furLookFor } from "@t3tools/shared/furAvatar";
+import { type ReactNode, type Ref, type RefObject, useEffect, useRef, useState } from "react";
 
+import { useAssetUrls } from "~/assets/assetUrls";
 import { cn } from "~/lib/utils";
+import { type FurBakeSource, useFurBake } from "~/state/furAvatars";
 
 import { watchPointer } from "./avatarGaze";
+import { FurSpritePlayer, reducedMotion } from "./furSprite";
 
 export interface BotAvatarProps {
   /** Null falls back to the look the name seeds. */
@@ -39,7 +49,7 @@ const STATUS_LABEL: Readonly<Record<BotAvatarStatus, string>> = {
   dozing: "dozing",
 };
 
-/** Eyes follow the pointer and a click squints only where they're big enough to read. */
+/** Eyes follow the pointer, and a click squints or hops, only where they're big enough to read. */
 const LIVELY_MIN_SIZE = 32;
 const HAPPY_MS = 700;
 
@@ -131,8 +141,6 @@ function transitionMotion(
   return null;
 }
 
-const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-
 function Figure({
   look,
   face,
@@ -170,14 +178,167 @@ function Figure({
   );
 }
 
-export function BotAvatar({ avatar, name, status, size, hatchStage, className }: BotAvatarProps) {
-  const look = lookFor(avatar, name);
-  const hatching = hatchStage !== undefined;
-  const working = !hatching && status === "working";
+export function BotAvatar(props: BotAvatarProps) {
+  const fur = useFurBake(
+    props.hatchStage === undefined ? furBakeKey(furLookFor(props.avatar, props.name)) : null,
+  );
+  return fur ? <FurBotAvatar {...props} {...fur} /> : <FigureBotAvatar {...props} />;
+}
+
+function AvatarFrame({
+  name,
+  status,
+  hatching,
+  size,
+  className,
+  onPointerDown,
+  children,
+}: {
+  readonly name: string;
+  readonly status: BotAvatarStatus;
+  readonly hatching: boolean;
+  readonly size: number;
+  readonly className: string | undefined;
+  readonly onPointerDown: (() => void) | undefined;
+  readonly children: ReactNode;
+}) {
   const dot =
     !hatching &&
     size < AVATAR_ACCESSORY_MIN_SIZE &&
     (status === "needs-you" || status === "working");
+  return (
+    <span
+      role="img"
+      aria-label={hatching ? `${name}, hatching` : `${name}, ${STATUS_LABEL[status]}`}
+      data-status={hatching ? "hatching" : status}
+      className={cn("relative inline-block shrink-0", className)}
+      style={{ width: size, height: size }}
+      onPointerDown={onPointerDown}
+    >
+      {children}
+      {dot ? (
+        <span
+          data-slot="bot-avatar-dot"
+          // The cutout matches the surface behind; a surface other than background sets the token.
+          className={cn(
+            "-right-[3px] -bottom-[3px] absolute size-[7px] rounded-full outline-2 outline-bot-avatar-cutout",
+            status === "needs-you" ? "bg-bot-needs-you" : "bg-bot-working",
+          )}
+        />
+      ) : null}
+    </span>
+  );
+}
+
+const attachment = (attachmentId: string): AssetResource => ({ _tag: "attachment", attachmentId });
+
+function spritePlayer(
+  playerRef: RefObject<FurSpritePlayer | null>,
+  stageRef: RefObject<HTMLSpanElement | null>,
+  sheetRef: RefObject<HTMLSpanElement | null>,
+) {
+  if (playerRef.current === null && stageRef.current && sheetRef.current) {
+    playerRef.current = new FurSpritePlayer(stageRef.current, sheetRef.current);
+  }
+  return playerRef.current;
+}
+
+/** The baked look: its poster at rest, and a clip over it when something happens. */
+function FurBotAvatar({
+  name,
+  status,
+  size,
+  className,
+  environmentId,
+  bake,
+}: BotAvatarProps & FurBakeSource) {
+  const clips = FUR_CLIPS.flatMap((clip) => {
+    const attachmentId = bake.clips[clip];
+    return attachmentId === undefined ? [] : [{ clip, attachmentId }];
+  });
+  const [posterUrl = null, ...clipUrls] = useAssetUrls(
+    environmentId,
+    [bake.poster, ...clips.map((entry) => entry.attachmentId)].map(attachment),
+  );
+  const urlOf = (clip: FurClip) =>
+    clipUrls[clips.findIndex((entry) => entry.clip === clip)] ?? null;
+  const idleUrl = urlOf("idle");
+  const workingUrl = urlOf("working");
+  const helloUrl = urlOf("hello");
+  const hopUrl = urlOf("hop");
+  const lively = size >= LIVELY_MIN_SIZE;
+
+  const stageRef = useRef<HTMLSpanElement>(null);
+  const sheetRef = useRef<HTMLSpanElement>(null);
+  const playerRef = useRef<FurSpritePlayer>(null);
+
+  const previous = useRef(status);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- drives the sprite player when the status changes, or when a clip it needs arrives mid-turn
+  useEffect(() => {
+    const before = previous.current;
+    previous.current = status;
+    const next = furPlayForStatus(before, status);
+    const url =
+      next && { idle: idleUrl, working: workingUrl, hello: helloUrl, hop: hopUrl }[next.clip];
+    const player = spritePlayer(playerRef, stageRef, sheetRef);
+    if (next && url) player?.play(next, url);
+    else if (before !== status) player?.stop();
+  }, [status, idleUrl, workingUrl, helloUrl, hopUrl]);
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- an idle bot breathes on a timer while the page is visible
+  useEffect(() => {
+    if (status !== "idle" || idleUrl === null) return;
+    let timer: ReturnType<typeof setTimeout>;
+    const breathe = () => {
+      timer = setTimeout(() => {
+        const player = spritePlayer(playerRef, stageRef, sheetRef);
+        if (document.visibilityState === "visible" && player && !player.busy) {
+          player.play({ clip: "idle", loop: false }, idleUrl);
+        }
+        breathe();
+      }, furIdleGap());
+    };
+    breathe();
+    return () => clearTimeout(timer);
+  }, [status, idleUrl]);
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- leaves the shared frame loop on unmount
+  useEffect(() => () => playerRef.current?.stop(), []);
+
+  const tap = () => {
+    if (status === "working" || hopUrl === null) return;
+    spritePlayer(playerRef, stageRef, sheetRef)?.play({ clip: "hop", loop: false }, hopUrl);
+  };
+
+  return (
+    <AvatarFrame
+      name={name}
+      status={status}
+      hatching={false}
+      size={size}
+      className={className}
+      onPointerDown={lively ? tap : undefined}
+    >
+      <span ref={stageRef} className="group absolute inset-0">
+        {posterUrl === null ? null : (
+          <img
+            alt=""
+            src={posterUrl}
+            draggable={false}
+            decoding="async"
+            className="block size-full group-data-playing:invisible"
+          />
+        )}
+        <span ref={sheetRef} aria-hidden className="absolute inset-0 bg-no-repeat" />
+      </span>
+    </AvatarFrame>
+  );
+}
+
+function FigureBotAvatar({ avatar, name, status, size, hatchStage, className }: BotAvatarProps) {
+  const look = lookFor(avatar, name);
+  const hatching = hatchStage !== undefined;
+  const working = !hatching && status === "working";
   const lively = !hatching && size >= LIVELY_MIN_SIZE;
   const [happy, setHappy] = useState(false);
   const face: BotAvatarFace = happy && status === "idle" ? "happy" : status;
@@ -218,12 +379,12 @@ export function BotAvatar({ avatar, name, status, size, hatchStage, className }:
   };
 
   return (
-    <span
-      role="img"
-      aria-label={hatching ? `${name}, hatching` : `${name}, ${STATUS_LABEL[status]}`}
-      data-status={hatching ? "hatching" : status}
-      className={cn("relative inline-block shrink-0", className)}
-      style={{ width: size, height: size }}
+    <AvatarFrame
+      name={name}
+      status={status}
+      hatching={hatching}
+      size={size}
+      className={className}
       onPointerDown={lively ? squint : undefined}
     >
       <span ref={bodyRef} className="absolute inset-0 origin-bottom">
@@ -238,16 +399,6 @@ export function BotAvatar({ avatar, name, status, size, hatchStage, className }:
           />
         ) : null}
       </span>
-      {dot ? (
-        <span
-          data-slot="bot-avatar-dot"
-          // The cutout matches the surface behind; a surface other than background sets the token.
-          className={cn(
-            "-right-[3px] -bottom-[3px] absolute size-[7px] rounded-full outline-2 outline-bot-avatar-cutout",
-            status === "needs-you" ? "bg-bot-needs-you" : "bg-bot-working",
-          )}
-        />
-      ) : null}
-    </span>
+    </AvatarFrame>
   );
 }
