@@ -76,6 +76,7 @@ export type EnvironmentSubscriptionRpcTag =
   | typeof WS_METHODS.artifactsSubscribe
   | typeof WS_METHODS.artifactsSubscribeData
   | typeof WS_METHODS.furAvatarsSubscribe
+  | typeof WS_METHODS.homeFeedSubscribe
   | typeof WS_METHODS.terminalAttach
   | typeof WS_METHODS.terminalObserve;
 

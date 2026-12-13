@@ -11,7 +11,8 @@ export function resolveWorkspaceTabOrder(saved: readonly unknown[] | undefined) 
     : NAVIGATION_TAB_ORDER;
 }
 
-export type WorkspaceTab = NavigationTab;
+/** `feed` is Home, which only the phone's menu opens; the tab bars and rails leave it out. */
+export type WorkspaceTab = NavigationTab | "feed";
 /** Lists with their own search: the searchable tabs and the Settings list. */
 export type WorkspaceSearchTab = WorkspaceTab | "settings";
 export type WorkspaceSearchMode = "resting" | "active" | "expanded";
@@ -46,6 +47,7 @@ export function initialWorkspaceTabsState(): WorkspaceTabsState {
       threads: emptyTab(),
       artifacts: emptyTab(),
       usage: emptyTab(),
+      feed: emptyTab(),
       settings: emptyTab(),
     },
   };

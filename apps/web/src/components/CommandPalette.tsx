@@ -63,6 +63,7 @@ import {
   FileSearchIcon,
   FolderGit2Icon,
   FolderIcon,
+  HouseIcon,
   LibraryIcon,
   FolderPlusIcon,
   MessageSquareDashedIcon,
@@ -1572,6 +1573,17 @@ function OpenCommandPaletteDialog(props: {
     shortcutCommand: "usage.open",
     run: async () => {
       await navigate({ to: "/usage" });
+    },
+  });
+
+  actionItems.push({
+    kind: "action",
+    value: "action:home-feed",
+    searchTerms: ["home", "feed", "cards", "updates", "check-in", "inbox", "all bots"],
+    title: "Open home feed",
+    icon: <HouseIcon className={ITEM_ICON_CLASS} />,
+    run: async () => {
+      await navigate({ to: "/" });
     },
   });
 

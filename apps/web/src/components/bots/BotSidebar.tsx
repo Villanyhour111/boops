@@ -75,7 +75,7 @@ function useActiveBotKey(): string | null {
 }
 
 /** Opens a bot's conversation, starting one when the bot has none yet. */
-function useOpenBot() {
+export function useOpenBot() {
   const router = useRouter();
   const handleNewThread = useNewThreadHandler();
   return (row: BotRow) => {

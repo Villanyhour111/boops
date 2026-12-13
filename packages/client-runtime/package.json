@@ -171,6 +171,10 @@
       "types": "./src/furAvatarPlayback.ts",
       "default": "./src/furAvatarPlayback.ts"
     },
+    "./state/homeFeed": {
+      "types": "./src/state/homeFeed.ts",
+      "default": "./src/state/homeFeed.ts"
+    },
     "./state/sidebar-sections": {
       "types": "./src/state/sidebarSections.ts",
       "default": "./src/state/sidebarSections.ts"

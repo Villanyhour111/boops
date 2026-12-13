@@ -10,6 +10,7 @@ import * as Connectors from "./connectors/Connectors.ts";
 import * as SidebarLayouts from "./sidebarLayout/SidebarLayouts.ts";
 import * as Artifacts from "./artifacts/Artifacts.ts";
 import * as FurAvatars from "./furAvatars/FurAvatars.ts";
+import * as HomeFeed from "./homeFeed/HomeFeed.ts";
 import * as NotificationDeviceKeys from "./notifications/NotificationDeviceKeys.ts";
 import * as PeerLinks from "./peer/PeerLinks.ts";
 
@@ -1571,6 +1572,7 @@ export const layerWsRpc = (
       const sidebarLayouts = yield* SidebarLayouts.SidebarLayouts;
       const artifacts = yield* Artifacts.Artifacts;
       const furAvatars = yield* FurAvatars.FurAvatars;
+      const homeFeed = yield* HomeFeed.HomeFeed;
       const notificationDeviceKeys = yield* NotificationDeviceKeys.NotificationDeviceKeys;
       const startup = yield* ServerRuntimeStartup.ServerRuntimeStartup;
       const workspaceEntries = yield* WorkspaceEntries.WorkspaceEntries;
@@ -2786,6 +2788,9 @@ export const layerWsRpc = (
         [WS_METHODS.artifactsSetPinned]: (input) => artifacts.setPinned(input),
         [WS_METHODS.furAvatarsSubscribe]: () => furAvatars.subscribe,
         [WS_METHODS.furAvatarsPreview]: ({ look }) => furAvatars.preview(look),
+        [WS_METHODS.homeFeedSubscribe]: () => homeFeed.subscribe,
+        [WS_METHODS.homeFeedUpdate]: (input) => homeFeed.update(input),
+        [WS_METHODS.homeFeedRefresh]: () => homeFeed.refresh("manual"),
         [WS_METHODS.notificationsRegisterDeviceKey]: (input) =>
           notificationDeviceKeys.register(input),
         [WS_METHODS.notificationsRemoveDeviceKey]: ({ deviceId }) =>

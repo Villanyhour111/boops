@@ -5,19 +5,22 @@ import {
   navigationCustomizationAvailable,
   resolveHiddenNavigationTabs,
   enabledNavigationTabs,
-  type NavigationTab,
 } from "./navigation-tab-order";
 import type { AppSymbolName } from "../../components/ui/AppSymbol";
 import { mobilePreferencesAtom } from "../../state/preferences";
-import { resolveWorkspaceTabOrder } from "./workspace-tabs-state";
+import { resolveWorkspaceTabOrder, type WorkspaceTab } from "./workspace-tabs-state";
 
-export const WORKSPACE_TAB_LABELS = NAVIGATION_TAB_LABELS;
+export const WORKSPACE_TAB_LABELS: Readonly<Record<WorkspaceTab, string>> = {
+  ...NAVIGATION_TAB_LABELS,
+  feed: "Home",
+};
 
 export const NAVIGATION_TAB_ICONS = {
   threads: "text.bubble",
   artifacts: "square.grid.2x2",
   usage: "chart.bar.xaxis",
-} as const satisfies Readonly<Record<NavigationTab, AppSymbolName>>;
+  feed: "house",
+} as const satisfies Readonly<Record<WorkspaceTab, AppSymbolName>>;
 
 export function useNavigationTabOrder() {
   const preferences = useAtomValue(mobilePreferencesAtom);

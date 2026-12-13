@@ -22,6 +22,7 @@ import * as ScratchThreadPromotion from "../project/ScratchThreadPromotion.ts";
 import * as BotCalls from "../bots/BotCalls.ts";
 import { upstreamWebSocketConstructor } from "../outboundWebSocket.ts";
 import * as Bots from "../bots/Bots.ts";
+import * as HomeFeed from "../homeFeed/HomeFeed.ts";
 import * as CheckpointCaptureService from "./CheckpointCaptureService.ts";
 import * as CheckpointService from "./CheckpointService.ts";
 import * as CheckpointRollbackService from "./CheckpointRollbackService.ts";
@@ -329,6 +330,9 @@ const layerBotsProvided = Bots.layer.pipe(
     Layer.mergeAll(layerProjectService, layerThreadManagementProvided, layerScheduledTaskProvided),
   ),
 );
+const layerHomeFeedProvided = HomeFeed.layer.pipe(
+  Layer.provide(Layer.mergeAll(layerProjectService, layerThreadManagementProvided)),
+);
 const layerProviderContinuationWorkerProvided = ProviderContinuationService.layer.pipe(
   Layer.provide(
     Layer.mergeAll(
@@ -409,6 +413,7 @@ export const layerProduction = Layer.mergeAll(
   layerScheduledTaskProvided,
   layerScratchThreadPromotionProvided,
   layerBotsProvided,
+  layerHomeFeedProvided,
   layerBotCallsProvided,
   layerSecretRequestsProvided,
   layerSecretVaultsProvided,

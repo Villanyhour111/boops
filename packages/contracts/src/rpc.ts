@@ -451,6 +451,12 @@ import {
   FurAvatarsError,
 } from "./furAvatar.ts";
 import {
+  HomeFeedError,
+  HomeFeedRefreshResult,
+  HomeFeedSnapshot,
+  HomeFeedUpdateInput,
+} from "./homeFeed.ts";
+import {
   NotificationKeysError,
   NotificationsRegisterDeviceKeyInput,
   NotificationsRemoveDeviceKeyInput,
@@ -612,6 +618,9 @@ export const WS_METHODS = {
   artifactsSetPinned: "artifacts.setPinned",
   furAvatarsSubscribe: "furAvatars.subscribe",
   furAvatarsPreview: "furAvatars.preview",
+  homeFeedSubscribe: "homeFeed.subscribe",
+  homeFeedUpdate: "homeFeed.update",
+  homeFeedRefresh: "homeFeed.refresh",
   notificationsRegisterDeviceKey: "notifications.registerDeviceKey",
   notificationsRemoveDeviceKey: "notifications.removeDeviceKey",
   serverUpdateSettings: "server.updateSettings",
@@ -1004,6 +1013,24 @@ const WsArtifactsDeleteRpc = Rpc.make(WS_METHODS.artifactsDelete, {
 const WsArtifactsSetPinnedRpc = Rpc.make(WS_METHODS.artifactsSetPinned, {
   payload: ArtifactsSetPinnedInput,
   error: ArtifactsRpcError,
+});
+const HomeFeedRpcError = Schema.Union([HomeFeedError, EnvironmentAuthorizationError]);
+/** The home feed now, then again whenever a card or the check-in schedule changes. */
+const WsHomeFeedSubscribeRpc = Rpc.make(WS_METHODS.homeFeedSubscribe, {
+  payload: Schema.Struct({}),
+  success: HomeFeedSnapshot,
+  stream: true,
+  error: HomeFeedRpcError,
+});
+const WsHomeFeedUpdateRpc = Rpc.make(WS_METHODS.homeFeedUpdate, {
+  payload: HomeFeedUpdateInput,
+  error: HomeFeedRpcError,
+});
+/** Asks every bot for cards now, as a scheduled check-in does. */
+const WsHomeFeedRefreshRpc = Rpc.make(WS_METHODS.homeFeedRefresh, {
+  payload: Schema.Struct({}),
+  success: HomeFeedRefreshResult,
+  error: HomeFeedRpcError,
 });
 /** Lets this environment seal bot reply previews to the calling phone. */
 const WsNotificationsRegisterDeviceKeyRpc = Rpc.make(WS_METHODS.notificationsRegisterDeviceKey, {
@@ -2480,6 +2507,9 @@ export const WsRpcGroup = RpcGroup.make(
   WsArtifactsSaveRenderRpc,
   WsArtifactsDeleteRpc,
   WsArtifactsSetPinnedRpc,
+  WsHomeFeedSubscribeRpc,
+  WsHomeFeedUpdateRpc,
+  WsHomeFeedRefreshRpc,
   WsNotificationsRegisterDeviceKeyRpc,
   WsNotificationsRemoveDeviceKeyRpc,
   WsProjectsCreateFromThreadRpc,

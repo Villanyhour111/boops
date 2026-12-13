@@ -39,6 +39,7 @@ function resolveWorkspaceTabsSelection(
   state: WorkspaceTabsState,
   preferences: MobilePreferencesResult,
 ): WorkspaceTabsState {
+  if (state.selectedTab === "feed") return state;
   const saved = AsyncResult.isSuccess(preferences) ? preferences.value : undefined;
   const order = resolveWorkspaceTabOrder(saved?.navigationTabOrder);
   const hidden = navigationCustomizationAvailable()
@@ -58,6 +59,7 @@ function createWorkspaceTabsModel() {
     threads: 0,
     artifacts: 0,
     usage: 0,
+    feed: 0,
     settings: 0,
   };
   return {

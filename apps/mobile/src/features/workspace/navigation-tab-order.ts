@@ -67,14 +67,15 @@ export function overflowNavigationTabs(saved?: readonly unknown[], hidden?: read
 
 export function selectedNavigationTab(
   saved: readonly unknown[] | undefined,
-  selected: NavigationTab,
+  selected: string,
   settingsOpen: boolean,
   hidden?: readonly unknown[],
   capacity = 4,
 ): NavigationTab | "settings" {
-  return settingsOpen || !visibleNavigationTabs(saved, hidden, capacity).includes(selected)
-    ? "settings"
-    : selected;
+  if (settingsOpen) return "settings";
+  return (
+    visibleNavigationTabs(saved, hidden, capacity).find((tab) => tab === selected) ?? "settings"
+  );
 }
 
 export function resolveSelectedNavigationTab(

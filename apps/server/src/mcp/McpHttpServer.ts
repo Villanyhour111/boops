@@ -83,6 +83,8 @@ import {
 } from "./toolkits/device/tools.ts";
 import * as HtmlHandlers from "./toolkits/html/handlers.ts";
 import * as ArtifactHandlers from "./toolkits/artifact/handlers.ts";
+import * as HomeFeedHandlers from "./toolkits/homeFeed/handlers.ts";
+import { HomeFeedToolkit } from "./toolkits/homeFeed/tools.ts";
 import { ArtifactToolkit } from "./toolkits/artifact/tools.ts";
 import { MessageToolkit } from "./toolkits/message/tools.ts";
 import * as MessageHandlers from "./toolkits/message/handlers.ts";
@@ -1141,6 +1143,8 @@ export const layerHtmlToolkit = Layer.mergeAll(
 
 export const layerArtifactToolkit = toolkitRegistration(ArtifactToolkit, ArtifactHandlers.layer);
 
+const layerHomeFeedToolkit = toolkitRegistration(HomeFeedToolkit, HomeFeedHandlers.layer);
+
 const layerPreviewStandardToolkitRegistration = toolkitRegistration(
   PreviewStandardToolkit,
   PreviewHandlers.layerStandard,
@@ -1259,6 +1263,7 @@ export const layerTools = Layer.mergeAll(
   layerDeviceToolkit,
   layerHtmlToolkit,
   layerArtifactToolkit,
+  layerHomeFeedToolkit,
   layerMessageToolkit,
 );
 

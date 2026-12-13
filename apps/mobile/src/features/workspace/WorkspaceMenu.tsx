@@ -112,7 +112,7 @@ type Pin =
   | { readonly kind: "artifact"; readonly pinnedAt: string; readonly item: EnvironmentArtifact };
 
 /**
- * The phone's navigation: home, the workspace sections, pinned bots and artifacts, then every bot.
+ * The phone's navigation: the home feed, the workspace sections, pinned bots and artifacts, then every bot.
  * Swiping right anywhere on `children`, the page it is the root of, drags it open.
  */
 export function WorkspaceMenu(props: {
@@ -297,10 +297,6 @@ function WorkspaceMenuContent(props: {
     onClose();
     action();
   };
-  const openHome = () => {
-    selectTab("threads");
-    if (mainBot) selectDetail(botRowDetail(mainBot, uuidv4(), { menuRoot: true }));
-  };
   // Each destination replaces the page under the menu, so it shows the menu instead of Back.
   const openBot = (row: BotRow) => selectDetail(botRowDetail(row, uuidv4(), { menuRoot: true }));
   const openSection = (key: Exclude<WorkspaceTab, "threads"> | "settings") => {
@@ -431,9 +427,7 @@ function WorkspaceMenuContent(props: {
               showsVerticalScrollIndicator={false}
             >
               <View accessibilityRole="menu" className="mb-6">
-                {mainBot ? (
-                  <MenuRow icon="house" label="Home" onPress={() => run(openHome)} />
-                ) : null}
+                <MenuRow icon="house" label="Home" onPress={() => run(() => openSection("feed"))} />
                 {sections.map((section) => (
                   <MenuRow
                     key={section.key}

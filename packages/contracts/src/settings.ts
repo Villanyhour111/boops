@@ -1200,6 +1200,11 @@ export const StorageCleanupSettings = Schema.Struct({
 });
 export type StorageCleanupSettings = typeof StorageCleanupSettings.Type;
 
+export const HomeFeedRefreshTimes = Schema.Array(
+  TrimmedString.check(Schema.isPattern(/^([01]\d|2[0-3]):[0-5]\d$/)),
+).check(Schema.isMaxLength(6));
+const DEFAULT_HOME_FEED_REFRESH_TIMES: ReadonlyArray<string> = ["08:00"];
+
 export const MainBotSetting = Schema.Struct({ projectId: ProjectId, setAt: IsoDateTime });
 export type MainBotSetting = typeof MainBotSetting.Type;
 
@@ -1230,6 +1235,10 @@ export const ServerSettings = Schema.Struct({
   keepAwakeWhileAgentsWork: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
   /** The bot the phone opens into. With several environments, the latest `setAt` wins. */
   mainBot: Schema.NullOr(MainBotSetting).pipe(Schema.withDecodingDefault(Effect.succeed(null))),
+  /** Local times each day the home feed asks every bot for cards. Empty turns check-ins off. */
+  homeFeedRefreshTimes: HomeFeedRefreshTimes.pipe(
+    Schema.withDecodingDefault(Effect.succeed(DEFAULT_HOME_FEED_REFRESH_TIMES)),
+  ),
 
   enableAgentBrowserAccess: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
   projectAgentBrowserAccessOverrides: Schema.Record(ProjectId, Schema.Boolean).pipe(
@@ -1644,6 +1653,7 @@ export const ServerSettingsPatch = Schema.Struct({
   continueThreadsAfterServerUpdate: Schema.optionalKey(Schema.Boolean),
   keepAwakeWhileAgentsWork: Schema.optionalKey(Schema.Boolean),
   mainBot: Schema.optionalKey(Schema.NullOr(MainBotSetting)),
+  homeFeedRefreshTimes: Schema.optionalKey(HomeFeedRefreshTimes),
   enableAgentBrowserAccess: Schema.optionalKey(Schema.Boolean),
   projectAgentBrowserAccessOverrides: Schema.optionalKey(
     Schema.Record(ProjectId, Schema.NullOr(Schema.Boolean)),

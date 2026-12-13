@@ -1,5 +1,6 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { Artifacts } from "../artifacts/Artifacts.ts";
+import { HomeFeed } from "../homeFeed/HomeFeed.ts";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, it } from "@effect/vitest";
 import { ProviderInstanceId } from "@t3tools/contracts";
@@ -54,6 +55,7 @@ import budget from "./agentContextBudget.json" with { type: "json" };
 // Registration only stores tool definitions, so the handlers' services are never called.
 const toolHandlerServices = Layer.mergeAll(
   Layer.mock(Artifacts)({}),
+  Layer.mock(HomeFeed)({}),
   Layer.mock(AssetSigner)({}),
   Layer.mock(BotCalls)({}),
   Layer.mock(Bots)({}),
