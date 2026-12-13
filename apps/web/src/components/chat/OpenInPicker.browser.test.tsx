@@ -4,6 +4,8 @@ import { Cause } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { describe, expect, it, vi } from "vite-plus/test";
 
+import { announce } from "~/lib/announce";
+
 import { act, fakeTimers, render as renderUi } from "../../../test/render";
 import type { RemoteOpenState } from "../../remoteOpen";
 
@@ -208,8 +210,14 @@ describe("open in editor announcement", () => {
     const { screen, renderPicker, pressOpenFavorite, FavoriteEditorFallback } = fixture;
     state.allowed.add(selected);
     await renderPicker();
-    using _timers = fakeTimers();
     const regions = () => [...document.querySelectorAll('body > [aria-live="polite"]')];
+    // An earlier test can leave a message waiting on a real timer; flush it before faking time.
+    announce("settled");
+    await vi.waitFor(() =>
+      expect(regions().some((region) => region.textContent?.includes("settled"))).toBe(true),
+    );
+    for (const region of regions()) region.textContent = "";
+    using _timers = fakeTimers();
     const spoken = async () => {
       await act(async () => vi.runAllTimers());
       return regions()
