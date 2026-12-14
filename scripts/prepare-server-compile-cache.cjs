@@ -63,11 +63,16 @@ module.exports = async ({ appOutDir, electronPlatformName, arch, packager }) => 
       runner,
       `require(${JSON.stringify(helper)}).generatePreparedServerCache(${JSON.stringify(resources)}).then(()=>process.exit(0),e=>{console.error(e);process.exit(1)})`,
     );
-    result = spawnSync(executable, [runner], { env, encoding: "utf8", timeout: 120000 });
+    // Rosetta translates the whole x64 Electron Framework on first launch, which
+    // takes minutes on small CI Macs.
+    const timeout = runsWithRosetta ? 900000 : 120000;
+    result = spawnSync(executable, [runner], { env, encoding: "utf8", timeout });
   } finally {
     fs.rmSync(state, { recursive: true, force: true });
   }
   if (result.status !== 0)
-    throw new Error(`Server compile cache generation failed: ${result.error || result.stderr}`);
+    throw new Error(
+      `Server compile cache generation failed: ${result.error ?? `exit ${result.status}`}\n${result.stdout ?? ""}${result.stderr ?? ""}`,
+    );
   console.log("[server-compile-cache] Prepared server bytecode with packaged Electron");
 };
