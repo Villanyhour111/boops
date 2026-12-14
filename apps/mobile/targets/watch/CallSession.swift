@@ -205,6 +205,30 @@ final class CallSession: NSObject, ObservableObject {
     startedAt = Date()
     if let callId { provider.reportOutgoingCall(with: callId, connectedAt: nil) }
     startSending(generation)
+    let current = generation
+    Task { [weak self] in
+      // CallKit normally hands over audio within a moment; start it ourselves if it did not.
+      try? await Task.sleep(for: .seconds(3))
+      guard let self, current == self.generation else { return }
+      if self.engine == nil {
+        do {
+          try AVAudioSession.sharedInstance().setActive(true)
+          try self.startAudio()
+          self.reportStatus("audio started without CallKit activation")
+        } catch {
+          self.reportStatus("audio failed to start: \(error.localizedDescription)")
+          return
+        }
+      }
+      self.reportStatus("audio running, echo cancellation \(self.echoCancelled ? "on" : "off")")
+    }
+  }
+
+  /// A line for the server's log, so a silent call can be told apart from a dead microphone.
+  private func reportStatus(_ status: String) {
+    let escaped = status.replacingOccurrences(of: "\\", with: "").replacingOccurrences(
+      of: "\"", with: "'")
+    sendControl(#"{"type":"status","status":""# + escaped + #""}"#)
   }
 
   /// Sends what the microphone gathered while the previous request was in flight, so the batch
