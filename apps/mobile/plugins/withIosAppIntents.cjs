@@ -40,6 +40,18 @@ module.exports = function withIosAppIntents(config, props = {}) {
   ]);
   return withXcodeProject(config, (cfg) => {
     const projectName = cfg.modRequest.projectName;
+    // Debug builds otherwise move app code into <App>.debug.dylib, and Shortcuts then fails with
+    // "Couldn't find AppShortcutsProvider" because it only looks in the main executable.
+    const target = IOSConfig.XcodeUtils.getApplicationNativeTarget({
+      project: cfg.modResults,
+      projectName,
+    });
+    for (const [, configuration] of IOSConfig.XcodeUtils.getBuildConfigurationsForListId(
+      cfg.modResults,
+      target.target.buildConfigurationList,
+    )) {
+      configuration.buildSettings.ENABLE_DEBUG_DYLIB = "NO";
+    }
     for (const file of SWIFT_FILES) {
       const filepath = `${projectName}/${file}`;
       if (cfg.modResults.hasFile(filepath)) continue;
