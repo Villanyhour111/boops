@@ -19,6 +19,8 @@ export interface WatchEnvironment {
   readonly label: string;
   /** The URL the phone currently reaches the environment at; null when only relay knows it. */
   readonly httpBaseUrl: string | null;
+  /** The phone reaches it through T3 Connect, so the server has a Connect URL to hand out. */
+  readonly viaConnect: boolean;
 }
 
 /** What the watch app decodes from the application context. Keep in step with the Swift side. */
@@ -40,11 +42,20 @@ export interface WatchContext {
   }>;
 }
 
+/**
+ * `expectConnectUrl` re-mints a credential that has no Connect URL, such as one minted while
+ * the server was too old to send it; without one the watch only works near the phone.
+ */
 export function needsNewWatchCredential(
   stored: StoredWatchCredential | null,
   now: number,
+  expectConnectUrl: boolean,
 ): boolean {
-  return stored === null || stored.expiresAt - now < RENEW_BEFORE_MS;
+  return (
+    stored === null ||
+    stored.expiresAt - now < RENEW_BEFORE_MS ||
+    (expectConnectUrl && stored.connectUrl === null)
+  );
 }
 
 /**
