@@ -105,6 +105,9 @@ describe("workspaceDetailLinkAction", () => {
       selectWorkspaceDetail(threadA),
     );
     expect(
+      workspaceDetailLinkAction({ routes: [{ name: "Home" }, threadA] }, { menuRoot: true }),
+    ).toEqual(selectWorkspaceDetail({ ...threadA, params: { ...threadA.params, menuRoot: "1" } }));
+    expect(
       workspaceDetailLinkAction({
         routes: [{ name: "Home" }, { name: "Settings" }, { name: "SettingsAppearance" }],
       }),

@@ -92,13 +92,18 @@ export function workspaceDetailRouter<Action extends NavigationAction>(
   };
 }
 
-/** A link to a single thread selects it, like its list row would. */
+/**
+ * A link to a single thread selects it, like its list row would. With the phone's menu
+ * (`menuRoot`), that row opens the thread as a menu root, so the link does too.
+ */
 export function workspaceDetailLinkAction(
   state: PartialState<NavigationState> | NavigationState,
+  options: { readonly menuRoot?: boolean } = {},
 ): SelectWorkspaceDetailAction | undefined {
   const pages = state.routes.filter((route) => route.name !== "Home");
   const [page] = pages;
   if (pages.length !== 1 || !page || page.state) return undefined;
   if (page.name !== "Thread") return undefined;
-  return selectWorkspaceDetail({ name: page.name, params: page.params } as WorkspaceDetail);
+  const params = options.menuRoot ? { ...page.params, menuRoot: "1" } : page.params;
+  return selectWorkspaceDetail({ name: page.name, params } as WorkspaceDetail);
 }

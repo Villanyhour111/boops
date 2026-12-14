@@ -85,6 +85,7 @@ import {
   launchWorkspaceURL,
   recordWorkspaceSelections,
   settingsLinkPage,
+  workspaceUsesMenuNavigation,
 } from "./features/workspace/workspace-selection-store";
 import { workspaceDetailLinkAction } from "./features/workspace/workspace-detail-selection";
 import { installWatchSync } from "./features/watch/watchSync";
@@ -142,7 +143,9 @@ const appLinking = {
     options: Parameters<typeof getActionFromState>[1],
   ): ReturnType<typeof getActionFromState> =>
     // Our router handles the selection; React Navigation's type only lists its own actions.
-    (workspaceDetailLinkAction(state) as ReturnType<typeof getActionFromState>) ??
+    (workspaceDetailLinkAction(state, { menuRoot: workspaceUsesMenuNavigation() }) as ReturnType<
+      typeof getActionFromState
+    >) ??
     pairingFormLinkAction(
       state,
       rootNavigationRef.isReady() ? rootNavigationRef.getRootState() : undefined,
