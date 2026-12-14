@@ -2,12 +2,16 @@
 import * as NodeCrypto from "node:crypto";
 
 import { EnvironmentId, ThreadId } from "@t3tools/contracts";
-import type { RelayAgentActivityAggregateState } from "@t3tools/contracts/relay";
+import {
+  RelayAgentActivityRequest,
+  type RelayAgentActivityAggregateState,
+} from "@t3tools/contracts/relay";
 import { describe, expect, it } from "@effect/vitest";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
+import * as Schema from "effect/Schema";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
 
@@ -18,6 +22,8 @@ import {
   sanitizeApnsNotificationPayload,
 } from "./agentActivityPayloads.ts";
 import * as ApnsProviderTokens from "./ApnsProviderTokens.ts";
+
+const decodeRequest = Schema.decodeUnknownSync(RelayAgentActivityRequest);
 
 const layerTest = ApnsClient.layer.pipe(
   Layer.provide(ApnsProviderTokens.layer),
@@ -166,40 +172,56 @@ describe("ApnsClient", () => {
     }).pipe(Effect.provide(layerTest)),
   );
 
-  it.effect("marks a bot message push mutable and hands the extension its ciphertext", () =>
-    Effect.gen(function* () {
-      const apns = yield* ApnsClient.ApnsClient;
-      const request = apns.makePushNotificationRequest({
-        token: "push-token",
-        notification: {
-          title: "Ada",
-          body: "Sent you a message",
-          environmentId: "env",
-          threadId: "thread",
-          deepLink: "/threads/env/thread",
-          phase: "completed",
-          updatedAt: DateTime.formatIso(now),
-          message: { senderId: "bot-ada", senderName: "Ada", ciphertext: "sealed-for-device-1" },
-        },
-      });
+  it.effect.each([
+    { request: undefined, category: undefined },
+    { request: { kind: "approval", requestId: "request-1" }, category: "boops_approval" },
+    {
+      request: { kind: "text", requestId: "request-1", questionId: "q1" },
+      category: "boops_reply",
+    },
+  ] as const)(
+    "marks a bot message push mutable, hands the extension its ciphertext, and categorizes $category",
+    ({ request, category }) =>
+      Effect.gen(function* () {
+        const apns = yield* ApnsClient.ApnsClient;
+        const message = {
+          senderId: "bot-ada",
+          senderName: "Ada",
+          ciphertext: "sealed-for-device-1",
+          ...(request === undefined ? {} : { request: decodeRequest(request) }),
+        };
+        const pushRequest = apns.makePushNotificationRequest({
+          token: "push-token",
+          notification: {
+            title: "Ada",
+            body: "Sent you a message",
+            environmentId: "env",
+            threadId: "thread",
+            deepLink: "/threads/env/thread",
+            phase: "completed",
+            updatedAt: DateTime.formatIso(now),
+            message,
+          },
+        });
 
-      expect(request.payload).toEqual({
-        aps: {
-          alert: { title: "Ada", body: "Sent you a message" },
-          sound: "default",
-          "thread-id": "env/thread",
-          "content-available": 1,
-          "mutable-content": 1,
-          "interruption-level": "active",
-        },
-        body: {
-          environmentId: "env",
-          threadId: "thread",
-          deepLink: "/threads/env/thread",
-          message: { senderId: "bot-ada", senderName: "Ada", ciphertext: "sealed-for-device-1" },
-        },
-      });
-    }).pipe(Effect.provide(layerTest)),
+        expect(pushRequest.payload).toEqual({
+          aps: {
+            alert: { title: "Ada", body: "Sent you a message" },
+            sound: "default",
+            "thread-id": "env/thread",
+            "content-available": 1,
+            "mutable-content": 1,
+            "interruption-level": "active",
+            ...(category === undefined ? {} : { category }),
+          },
+          body: {
+            environmentId: "env",
+            threadId: "thread",
+            deepLink: "/threads/env/thread",
+            message,
+          },
+        });
+      }).pipe(Effect.provide(layerTest)),
   );
 
   it.effect.each([
@@ -207,6 +229,19 @@ describe("ApnsClient", () => {
     {
       label: "a bot message, dropping its ciphertext",
       message: { senderId: "bot-ada", senderName: "界".repeat(200), ciphertext: "c".repeat(2_048) },
+    },
+    {
+      label: "an answerable bot question, dropping its ciphertext",
+      message: {
+        senderId: "bot-ada",
+        senderName: "界".repeat(200),
+        ciphertext: "c".repeat(2_048),
+        request: decodeRequest({
+          kind: "text",
+          requestId: "r".repeat(256),
+          questionId: "q".repeat(256),
+        }),
+      },
     },
   ])("fits long routing metadata in $label within the APNs 4096-byte limit", ({ message }) =>
     Effect.gen(function* () {

@@ -14,6 +14,7 @@ import {
   ProjectId,
   ProviderInstanceId,
   RunId,
+  RuntimeRequestId,
   ThreadId,
   TurnItemId,
 } from "@t3tools/contracts";
@@ -110,6 +111,138 @@ function shell(overrides: Partial<OrchestrationV2ThreadShell> = {}): Orchestrati
 const PublishPayload = Schema.Struct({ state: Schema.NullOr(RelayAgentActivityState) });
 const decodePublishPayload = Schema.decodeUnknownSync(Schema.fromJsonString(PublishPayload));
 const unused = () => Effect.die("Unexpected test dependency call");
+
+describe("answerableRelayRequest", () => {
+  const requestId = RuntimeRequestId.make("request-1");
+  const live = { type: "live" as const, providerSessionId: "session-1" as never };
+  const at = DateTime.makeUnsafe(0);
+  const turnItem = (
+    fields:
+      | {
+          readonly type: "approval_request";
+          readonly requestKind: "command";
+          readonly prompt?: string;
+          readonly options?: ReadonlyArray<{
+            readonly decision: "accept" | "decline" | "cancel";
+            readonly label: string;
+          }>;
+        }
+      | {
+          readonly type: "user_input_request";
+          readonly questions: ReadonlyArray<{
+            readonly id: string;
+            readonly header: string;
+            readonly question: string;
+            readonly options: ReadonlyArray<{
+              readonly label: string;
+              readonly description: string;
+            }>;
+            readonly multiSelect?: boolean;
+            readonly allowCustomAnswer?: boolean;
+          }>;
+        },
+  ) =>
+    ({
+      id: TurnItemId.make("item-1"),
+      threadId: THREAD_ID,
+      runId: null,
+      nodeId: null,
+      providerThreadId: null,
+      providerTurnId: null,
+      nativeItemRef: null,
+      parentItemId: null,
+      ordinal: 1,
+      title: null,
+      status: "running",
+      startedAt: at,
+      completedAt: null,
+      updatedAt: at,
+      requestId,
+      ...fields,
+    }) as OrchestrationV2TurnItem;
+  const question = { id: "q1", header: "Name", question: "What should I call it?", options: [] };
+  const option = { label: "Yes", description: "Go ahead" };
+
+  it.each([
+    {
+      label: "a live approval",
+      kind: "command" as const,
+      item: turnItem({ type: "approval_request", requestKind: "command", prompt: "npm test" }),
+      expected: { request: { kind: "approval" as const, requestId }, text: "npm test" },
+    },
+    {
+      label: "an approval whose options leave out decline",
+      kind: "command" as const,
+      item: turnItem({
+        type: "approval_request",
+        requestKind: "command",
+        options: [{ decision: "accept", label: "Run" }],
+      }),
+      expected: null,
+    },
+    {
+      label: "an approval answered by message",
+      kind: "command" as const,
+      capability: { type: "message" as const },
+      item: undefined,
+      expected: null,
+    },
+    {
+      label: "one free-text question",
+      kind: "user_input" as const,
+      item: turnItem({ type: "user_input_request", questions: [question] }),
+      expected: {
+        request: { kind: "text" as const, requestId, questionId: "q1" },
+        text: "What should I call it?",
+      },
+    },
+    {
+      label: "a question with choices",
+      kind: "user_input" as const,
+      item: turnItem({
+        type: "user_input_request",
+        questions: [{ ...question, options: [option] }],
+      }),
+      expected: null,
+    },
+    {
+      label: "two questions",
+      kind: "user_input" as const,
+      item: turnItem({
+        type: "user_input_request",
+        questions: [question, { ...question, id: "q2" }],
+      }),
+      expected: null,
+    },
+    {
+      label: "a question that will not resume",
+      kind: "user_input" as const,
+      capability: { type: "not_resumable" as const, reason: "gone" },
+      item: turnItem({ type: "user_input_request", questions: [question] }),
+      expected: null,
+    },
+    {
+      label: "an answered request",
+      kind: "user_input" as const,
+      status: "resolved" as const,
+      item: turnItem({ type: "user_input_request", questions: [question] }),
+      expected: null,
+    },
+  ])("offers $label the right actions", ({ kind, capability, status, item, expected }) => {
+    assert.deepEqual(
+      AgentAwarenessRelay.answerableRelayRequest({
+        request: {
+          id: requestId,
+          kind,
+          status: status ?? "pending",
+          responseCapability: capability ?? live,
+        },
+        item,
+      }),
+      expected,
+    );
+  });
+});
 
 describe("startup agent activity", () => {
   it("publishes active work and only terminal runs completed after startup", () => {

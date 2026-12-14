@@ -8,6 +8,8 @@ Enable **Live Activity Updates** on iOS, **Agent Live Updates** on Android 16 an
 
 On iPhone, a bot's reply arrives like a message from that bot, with its name, avatar, and the start of what it said. The preview is encrypted on your environment for your phone, so Boops Connect and Apple only carry text they can't read. Your phone has to connect to an environment once before its previews appear; until then you'll see "Sent you a message".
 
+On iPhone you can also answer from the notification: press and hold it, then choose **Approve** or **Deny** for an approval, or **Reply** when the bot asks one open question. Boops opens to the conversation and sends your answer; if the request was already answered on another device, it tells you. Requests with choices or several questions open the conversation instead.
+
 Ordinary alerts stay quiet while the mobile app is in the foreground. Ongoing activity continues to update. Viewing a thread on another device does not silence your phone's alerts.
 
 Android notifications require Android 7.0 or newer and Google Play services. Android 16 and newer can promote ongoing activity to a Live Update, subject to system settings and device support. Other devices show a regular ongoing notification. If Live Updates don't appear on Android 16 or newer, check **Live Update Settings** in Boops' **Settings → Notifications**. Android 7's battery-saving modes can delay removal of expired cards.

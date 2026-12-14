@@ -1,7 +1,7 @@
 import * as AgentActivityAlerts from "./agentActivityAlerts.ts";
 import { makeAggregateState } from "./agentActivityAggregate.ts";
 import { messageNotificationForState, withoutMessagePreviews } from "./agentActivityPayloads.ts";
-import { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import { EnvironmentId, RuntimeRequestId, ThreadId } from "@t3tools/contracts";
 import type {
   RelayAgentActivityAggregateState,
   RelayAgentActivityState,
@@ -1338,18 +1338,23 @@ describe("fast completion delivery", () => {
 });
 
 describe("bot message delivery", () => {
+  const botMessage = {
+    senderId: "bot-ada",
+    senderName: "Ada",
+    previews: [
+      { deviceId: "device-1", ciphertext: "sealed-for-device-1" },
+      { deviceId: "device-2", ciphertext: "sealed-for-device-2" },
+    ],
+  };
   const botState: RelayAgentActivityState = {
     ...state,
     phase: "completed",
     headline: "Done",
-    message: {
-      senderId: "bot-ada",
-      senderName: "Ada",
-      previews: [
-        { deviceId: "device-1", ciphertext: "sealed-for-device-1" },
-        { deviceId: "device-2", ciphertext: "sealed-for-device-2" },
-      ],
-    },
+    message: botMessage,
+  };
+  const approvalRequest = {
+    kind: "approval" as const,
+    requestId: RuntimeRequestId.make("request-1"),
   };
   const botAggregate = makeAggregateState({
     activeStates: [],
@@ -1416,6 +1421,22 @@ describe("bot message delivery", () => {
       ciphertext: "sealed-for-device-1",
     },
     {
+      label: "an approval it can answer",
+      state: {
+        ...botState,
+        phase: "waiting_for_approval" as const,
+        message: { ...botMessage, request: approvalRequest },
+      },
+      body: "Needs your approval",
+      ciphertext: "sealed-for-device-1",
+      request: approvalRequest,
+    },
+    {
+      label: "approval alerts turned off",
+      state: { ...botState, phase: "waiting_for_approval" as const },
+      preferences: JSON.stringify({ ...JSON.parse(enabledPreferences), notifyOnApproval: false }),
+    },
+    {
       label: "completion alerts turned off",
       preferences: JSON.stringify({ ...JSON.parse(enabledPreferences), notifyOnCompletion: false }),
     },
@@ -1436,7 +1457,14 @@ describe("bot message delivery", () => {
     { label: "a coding thread", state: { ...botState, message: undefined } },
   ])(
     "queues the right message push for $label",
-    ({ deviceId = "device-1", state: published = botState, preferences, body, ciphertext }) => {
+    ({
+      deviceId = "device-1",
+      state: published = botState,
+      preferences,
+      body,
+      ciphertext,
+      request,
+    }) => {
       const queuedJobs: SignedApnsDeliveryJob[] = [];
       return Effect.gen(function* () {
         const deliveries = yield* ApnsDeliveries.ApnsDeliveries;
@@ -1456,6 +1484,7 @@ describe("bot message delivery", () => {
           message: { senderId: "bot-ada" },
         });
         expect(notification?.message?.ciphertext).toBe(ciphertext);
+        expect(notification?.message?.request).toEqual(request);
       }).pipe(Effect.provide(layerFor({ attempts: [], queuedJobs })));
     },
   );
