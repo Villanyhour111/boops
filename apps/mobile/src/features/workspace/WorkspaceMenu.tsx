@@ -80,6 +80,10 @@ const PAGE_RECEDE = 0.06;
 const BAR_APPEARS_AT = 0.3;
 const BAR_FADE = { duration: 120, reduceMotion: ReduceMotion.System };
 const ROW_CLASS_NAME = "min-h-13 gap-3 px-3 py-1.5";
+// Every row's icon, avatar, or thumbnail is centred in this width, so all labels start at one x.
+const LEADING_SLOT = 46;
+const NAV_ICON_SIZE = 25;
+const THUMBNAIL_WIDTH = 42;
 const BAR_HEIGHT = 52;
 const OPEN_TIMING = {
   duration: 340,
@@ -361,7 +365,14 @@ function WorkspaceMenuContent(props: {
         className={ROW_CLASS_NAME}
         onPress={() => entryActions.onOpen(row)}
       >
-        <BotAvatarSlot avatar={row.avatar} name={row.name} status={row.status} size={40} />
+        <MenuLeading>
+          <BotAvatarSlot
+            avatar={row.avatar}
+            name={row.name}
+            status={row.status}
+            size={LEADING_SLOT}
+          />
+        </MenuLeading>
         <Text
           numberOfLines={1}
           className={cn(
@@ -482,14 +493,16 @@ function WorkspaceMenuContent(props: {
                       )
                     }
                   >
-                    <View className="w-9 items-center">
-                      <ArtifactThumbnail
-                        environmentId={pin.item.environmentId}
-                        thumbnails={pin.item.artifact.versions.at(-1)?.thumbnails}
-                        iconSize={16}
-                        className="w-9 rounded-md border border-border/60"
-                      />
-                    </View>
+                    <MenuLeading>
+                      <View style={{ width: THUMBNAIL_WIDTH }}>
+                        <ArtifactThumbnail
+                          environmentId={pin.item.environmentId}
+                          thumbnails={pin.item.artifact.versions.at(-1)?.thumbnails}
+                          iconSize={18}
+                          className="rounded-md border border-border/60"
+                        />
+                      </View>
+                    </MenuLeading>
                     <Text numberOfLines={1} className="shrink text-[17px] text-foreground">
                       {pin.item.artifact.title}
                     </Text>
@@ -653,17 +666,27 @@ function MenuRow(props: {
     <MenuPressable
       accessibilityRole="menuitem"
       accessibilityLabel={props.label}
-      className="min-h-14 gap-3.5 px-3"
+      className="min-h-14 gap-3 px-3"
       onPress={props.onPress}
     >
-      <SymbolView
-        name={props.icon}
-        size={22}
-        tintColorClassName="accent-foreground"
-        type="monochrome"
-      />
+      <MenuLeading>
+        <SymbolView
+          name={props.icon}
+          size={NAV_ICON_SIZE}
+          tintColorClassName="accent-foreground"
+          type="monochrome"
+        />
+      </MenuLeading>
       <Text className="font-t3-medium text-[22px] text-foreground">{props.label}</Text>
     </MenuPressable>
+  );
+}
+
+function MenuLeading(props: { readonly children: ReactNode }) {
+  return (
+    <View className="items-center justify-center" style={{ width: LEADING_SLOT }}>
+      {props.children}
+    </View>
   );
 }
 
