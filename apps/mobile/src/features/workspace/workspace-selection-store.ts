@@ -4,6 +4,7 @@ import * as Linking from "expo-linking";
 import { AppState, Dimensions, Platform } from "react-native";
 
 import { environmentCatalog } from "../../connection/catalog";
+import { deriveDeviceType } from "../../lib/device-type";
 import { deriveLayout } from "../../lib/layout";
 import {
   NATIVE_METRICS_TIMEOUT_MS,
@@ -126,6 +127,15 @@ export function workspaceHasColumns() {
     nativeMetrics: metrics,
     nativeWorkspace: nativeWorkspaceColumnsSupportedFor(metrics),
   }).usesSplitView;
+}
+
+/** `useWorkspaceMenuNavigation` outside React: an iPhone without columns opens pages from its menu. */
+export function workspaceUsesMenuNavigation() {
+  const deviceType = deriveDeviceType({
+    isPad: Platform.OS === "ios" && Platform.isPad,
+    metrics: currentNativeLayoutMetrics(),
+  });
+  return Platform.OS === "ios" && deviceType === "phone" && !workspaceHasColumns();
 }
 
 /** The Settings page a bare `settings` link opens beside the list when there are columns. */
