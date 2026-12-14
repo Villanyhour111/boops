@@ -29,6 +29,11 @@ import * as BotCalls from "./BotCalls.ts";
 const botId = ProjectId.make("wren");
 const threadId = ThreadId.make("wren-main");
 const runId = RunId.make("run-1");
+const followUpRunId = RunId.make("run-2");
+const replies: Record<string, string> = {
+  [runId]: "Booked for 3pm Tuesday. I asked a helper to find a parking spot too.",
+  [followUpRunId]: "Parking is at the Kálvin tér garage.",
+};
 
 /** OpenAI's side of the sideband socket: what the server sent, and a way to send it events. */
 class FakeLiveSocket extends EventTarget {
@@ -72,6 +77,8 @@ const harness = Effect.fn(function* (openaiApiKey: string) {
   const socket = yield* Deferred.make<FakeLiveSocket>();
   const messages = yield* Queue.unbounded<ThreadManagementService.ThreadManagementSendInput>();
   const runSettled = yield* Deferred.make<OrchestrationV2Run>();
+  // The thread's delegated work, which can outlast the run a call request started.
+  const delegatedWorkSettled = yield* Deferred.make<OrchestrationV2Run>();
   const sessions: Array<Record<string, unknown>> = [];
 
   const http = HttpClient.make((request) =>
@@ -122,19 +129,17 @@ const harness = Effect.fn(function* (openaiApiKey: string) {
       Layer.mock(ThreadManagementService.ThreadManagementService)({
         getThreadShell: () =>
           Effect.succeed({ projectId: botId, deletedAt: null, activeRunId: null } as never),
-        getThreadRecords: (_threadId, fields) =>
+        getThreadRecords: (_threadId, fields, options) =>
           Effect.succeed(
             ((fields as ReadonlyArray<string>).includes("turnItems")
               ? {
-                  messages: [
-                    {
-                      runId,
-                      role: "assistant",
-                      text: "Booked for 3pm Tuesday.",
-                      createdAt: DateTime.makeUnsafe(0),
-                      updatedAt: DateTime.makeUnsafe(0),
-                    },
-                  ],
+                  messages: (options?.messageRunIds ?? []).map((id) => ({
+                    runId: id,
+                    role: "assistant",
+                    text: replies[id],
+                    createdAt: DateTime.makeUnsafe(0),
+                    updatedAt: DateTime.makeUnsafe(0),
+                  })),
                   turnItems: [],
                 }
               : {
@@ -145,10 +150,19 @@ const harness = Effect.fn(function* (openaiApiKey: string) {
           Queue.offer(messages, input).pipe(
             Effect.as({ delivery: "started", run: run("running") } as never),
           ),
-        waitForThread: () =>
-          Deferred.await(runSettled).pipe(
-            Effect.map((settled) => ({ threadId, run: settled, timedOut: false })),
-          ),
+        waitForThread: (input) =>
+          input.untilDelegatedWorkSettled === true
+            ? Effect.all([Deferred.await(runSettled), Deferred.await(delegatedWorkSettled)]).pipe(
+                Effect.map(([settled, resultRun]) => ({
+                  threadId,
+                  run: settled,
+                  timedOut: false,
+                  resultRun,
+                })),
+              )
+            : Deferred.await(runSettled).pipe(
+                Effect.map((settled) => ({ threadId, run: settled, timedOut: false })),
+              ),
       }),
     ),
     Layer.provide(ServerSettings.layerTest({ voiceCalls: { openaiApiKey } })),
@@ -157,7 +171,7 @@ const harness = Effect.fn(function* (openaiApiKey: string) {
     // The server's own OPENAI_API_KEY is the fallback; tests must not pick up the machine's.
     Layer.provide(ConfigProvider.layer(ConfigProvider.fromEnvRecord({}))),
   );
-  return { layer, sent, socket, messages, runSettled, sessions, run };
+  return { layer, sent, socket, messages, runSettled, delegatedWorkSettled, sessions, run };
 });
 
 /** Takes what the server sent OpenAI until one event of `type` arrives. */
@@ -173,7 +187,7 @@ it.effect(
   "a call hands what the voice delegates to the conversation, speaks results, and leaves a recap",
   () =>
     Effect.gen(function* () {
-      const { layer, sent, socket, messages, runSettled, sessions, run } =
+      const { layer, sent, socket, messages, runSettled, delegatedWorkSettled, sessions, run } =
         yield* harness("sk-test");
       yield* Effect.gen(function* () {
         const calls = yield* BotCalls.BotCalls;
@@ -234,10 +248,19 @@ it.effect(
         const progress = yield* nextSent(sent, "session.thinking.append");
         assert.strictEqual(progress.delegation_id, "del_1");
 
+        // The reply is spoken once its run ends, while work it delegated is still going.
         yield* Deferred.succeed(runSettled, run("completed"));
         const result = yield* nextSent(sent, "session.commentary.append");
         assert.strictEqual(result.delegation_id, "del_1");
         assert.include(String(result.content), "Booked for 3pm Tuesday.");
+
+        yield* Deferred.succeed(delegatedWorkSettled, {
+          id: followUpRunId,
+          status: "completed",
+        } as OrchestrationV2Run);
+        const followUp = yield* nextSent(sent, "session.commentary.append");
+        assert.strictEqual(followUp.delegation_id, null);
+        assert.include(String(followUp.content), "Kálvin tér garage");
 
         // The bot hangs up from its conversation.
         assert.strictEqual(yield* calls.endForThread(threadId), true);

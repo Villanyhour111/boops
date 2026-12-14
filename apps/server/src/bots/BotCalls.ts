@@ -7,6 +7,7 @@ import {
   type BotCallStartResult,
   CommandId,
   MessageId,
+  type OrchestrationV2Run,
   type ProjectId,
   type RunId,
   type ThreadId,
@@ -429,35 +430,53 @@ const make = Effect.gen(function* () {
         { discard: true },
       );
 
-    // Tells the call when a run settles, delegated helpers included. Each run is watched once.
+    const spokenRuns = new Set<RunId>();
+    const speak = Effect.fn("BotCalls.speak")(function* (
+      run: OrchestrationV2Run,
+      delegationId: string | null,
+    ) {
+      if (spokenRuns.has(run.id)) return;
+      spokenRuns.add(run.id);
+      const records = yield* threads.getThreadRecords(call.threadId, ["messages", "turnItems"], {
+        messageRoles: ["assistant"],
+        messageRunIds: [run.id],
+        turnItemRunIds: [run.id],
+        turnItemTypes: ["assistant_message", "error"],
+      });
+      const result = subagentResultForRun(records, run);
+      yield* append(
+        "commentary",
+        delegationId,
+        spokenResult(
+          run.status === "completed" || run.status === "failed" ? run.status : "stopped",
+          result.text,
+        ),
+      );
+    });
+
+    // Speaks a run's reply as soon as it ends, then the final answer of any work it delegated.
+    // Delegated work is thread-wide, so waiting for it first would hold back a reply that is
+    // ready while unrelated helpers keep running. Each run is watched once.
     const watchRun = (runId: RunId): Effect.Effect<void> => {
       if (watchedRuns.has(runId)) return Effect.void;
       watchedRuns.add(runId);
-      return Effect.gen(function* () {
-        const waited = yield* threads.waitForThread({
+      const wait = (untilDelegatedWorkSettled: boolean) =>
+        threads.waitForThread({
           projectId: call.projectId,
           threadId: call.threadId,
           runId,
           timeoutMs: 60 * 60_000,
-          untilDelegatedWorkSettled: true,
+          untilDelegatedWorkSettled,
         });
-        const run = waited.resultRun ?? waited.run;
-        if (waited.timedOut || run === null) return;
-        const records = yield* threads.getThreadRecords(call.threadId, ["messages", "turnItems"], {
-          messageRoles: ["assistant"],
-          messageRunIds: [run.id],
-          turnItemRunIds: [run.id],
-          turnItemTypes: ["assistant_message", "error"],
-        });
-        const result = subagentResultForRun(records, run);
-        yield* append(
-          "commentary",
-          delegationOfRun.get(runId) ?? null,
-          spokenResult(
-            run.status === "completed" || run.status === "failed" ? run.status : "stopped",
-            result.text,
-          ),
-        );
+      return Effect.gen(function* () {
+        const ended = yield* wait(false);
+        if (ended.timedOut || ended.run === null) return;
+        yield* speak(ended.run, delegationOfRun.get(runId) ?? null);
+        if (ended.run.status !== "completed") return;
+        const settled = yield* wait(true);
+        const final = settled.resultRun ?? settled.run;
+        if (settled.timedOut || final === null) return;
+        yield* speak(final, null);
       }).pipe(
         Effect.catchCause((cause) =>
           Effect.logWarning("Could not follow a call's request", { cause }),
