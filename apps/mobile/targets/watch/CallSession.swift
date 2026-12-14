@@ -30,12 +30,12 @@ final class CallSession: NSObject, ObservableObject {
   private let playFormat = AVAudioFormat(
     commonFormat: .pcmFormatFloat32, sampleRate: rate, channels: 1, interleaved: false)!
 
-  private var engine: AVAudioEngine?
+  /// Microphone and speaker run on separate engines: on the watch, an engine that also
+  /// records (with or without voice processing) did not play.
+  private var micEngine: AVAudioEngine?
+  private var outputEngine: AVAudioEngine?
   private var player: AVAudioPlayerNode?
   private var queuedBuffers = 0
-  // Without the system's echo cancellation the mic would hear the bot, so it stays shut while
-  // the bot talks.
-  private var echoCancelled = false
   private var generation = 0
 
   private let provider: CXProvider
@@ -58,8 +58,9 @@ final class CallSession: NSObject, ObservableObject {
   // The engine needs both CallKit's audio session and the microphone permission.
   private var audioActivated = false
   private var micAllowed = false
-  private var configurationObserver: NSObjectProtocol?
-  private var voiceProcessing = true
+  private var configurationObservers: [NSObjectProtocol] = []
+  /// The local tone each call plays first, which shows whether output works at all.
+  private var toneStatus = "pending"
   /// Counters for the status lines the server logs.
   private var micTaps = 0
   private var framesReceived = 0
@@ -232,25 +233,8 @@ final class CallSession: NSObject, ObservableObject {
           self.reportStatus("audio session failed: \(error.localizedDescription)")
         }
       }
-      try? await Task.sleep(for: .seconds(2))
-      // Voice processing can leave the microphone silent; drop it and rebuild once.
-      if current == self.generation, self.engine != nil, self.micTaps == 0, self.voiceProcessing {
-        self.voiceProcessing = false
-        self.reportStatus("no microphone input with voice processing; restarting without it")
-        self.stopAudio()
-        self.startAudioIfReady()
-      }
       while current == self.generation {
         self.reportStatus(self.audioSummary)
-        // The bot's audio arrives but nothing plays: voice processing can leave output dead.
-        if self.framesReceived >= 25, self.buffersPlayed == 0, self.voiceProcessing {
-          self.voiceProcessing = false
-          self.reportStatus("audio arrives but does not play; restarting without voice processing")
-          self.stopAudio()
-          self.startAudioIfReady()
-          try? await Task.sleep(for: .seconds(2))
-          continue
-        }
         try? await Task.sleep(for: .seconds(5))
       }
     }
@@ -258,15 +242,18 @@ final class CallSession: NSObject, ObservableObject {
 
   private var audioSummary: String {
     let session = AVAudioSession.sharedInstance()
-    let input = engine.map { $0.inputNode.outputFormat(forBus: 0) }
+    let input = micEngine.map { $0.inputNode.outputFormat(forBus: 0) }
+    let output = outputEngine.map { $0.outputNode.outputFormat(forBus: 0) }
     let outputs = session.currentRoute.outputs.map(\.portType.rawValue).joined(separator: "+")
-    return "engine \(engine?.isRunning == true ? "running" : engine == nil ? "missing" : "stopped")"
-      + ", mic \(input.map { "\(Int($0.sampleRate))Hz/\($0.channelCount)ch" } ?? "-")"
-      + ", taps \(micTaps), frames in \(framesReceived), played \(buffersPlayed)"
-      + ", vp \(echoCancelled ? "on" : "off"), out \(outputs), muted \(muted)"
-      + ", player \(player?.isPlaying == true ? "playing" : "idle")"
-      + (player?.lastRenderTime == nil ? " not rendering" : " rendering")
-      + ", output \(engine.map { "\(Int($0.outputNode.outputFormat(forBus: 0).sampleRate))Hz/\($0.outputNode.outputFormat(forBus: 0).channelCount)ch" } ?? "-")"
+    func state(_ engine: AVAudioEngine?) -> String {
+      engine?.isRunning == true ? "running" : engine == nil ? "missing" : "stopped"
+    }
+    func format(_ format: AVAudioFormat?) -> String {
+      format.map { "\(Int($0.sampleRate))Hz/\($0.channelCount)ch" } ?? "-"
+    }
+    return "mic \(state(micEngine)) \(format(input)), speaker \(state(outputEngine)) \(format(output))"
+      + ", tone \(toneStatus), taps \(micTaps), frames in \(framesReceived), played \(buffersPlayed)"
+      + ", out \(outputs), vol \(String(format: "%.2f", session.outputVolume)), muted \(muted)"
   }
 
   /// A line for the server's log, so a silent call can be told apart from a dead microphone.
@@ -338,7 +325,7 @@ final class CallSession: NSObject, ObservableObject {
   // MARK: Audio
 
   private func startAudioIfReady() {
-    guard isActive, audioActivated, micAllowed, engine == nil else { return }
+    guard isActive, audioActivated, micAllowed, micEngine == nil else { return }
     do {
       try startAudio()
     } catch {
@@ -347,30 +334,38 @@ final class CallSession: NSObject, ObservableObject {
   }
 
   private func stopAudio() {
-    if let configurationObserver {
-      NotificationCenter.default.removeObserver(configurationObserver)
+    for observer in configurationObservers {
+      NotificationCenter.default.removeObserver(observer)
     }
-    configurationObserver = nil
-    engine?.inputNode.removeTap(onBus: 0)
+    configurationObservers = []
+    micEngine?.inputNode.removeTap(onBus: 0)
+    micEngine?.stop()
     player?.stop()
-    engine?.stop()
-    engine = nil
+    outputEngine?.stop()
+    micEngine = nil
+    outputEngine = nil
     player = nil
     queuedBuffers = 0
   }
 
   private func startAudio() throws {
-    // Voice chat mode without voice processing lowers playback volume.
-    try? AVAudioSession.sharedInstance().setMode(voiceProcessing ? .voiceChat : .default)
-    let engine = AVAudioEngine()
-    let input = engine.inputNode
-    echoCancelled = voiceProcessing && (try? input.setVoiceProcessingEnabled(true)) != nil
-    let player = AVAudioPlayerNode()
-    engine.attach(player)
-    engine.connect(player, to: engine.mainMixerNode, format: playFormat)
-    // Wired by hand: with only the implicit link, the watch ran the mic but never played.
-    engine.connect(engine.mainMixerNode, to: engine.outputNode, format: nil)
+    // No voice processing: on the watch it kept the speaker silent. Voice chat mode without it
+    // turns playback down, so the session stays in the default mode.
+    try? AVAudioSession.sharedInstance().setMode(.default)
 
+    let output = AVAudioEngine()
+    let player = AVAudioPlayerNode()
+    output.attach(player)
+    output.connect(player, to: output.mainMixerNode, format: playFormat)
+    output.connect(output.mainMixerNode, to: output.outputNode, format: nil)
+    try output.start()
+    player.play()
+    outputEngine = output
+    self.player = player
+    playTestTone()
+
+    let mic = AVAudioEngine()
+    let input = mic.inputNode
     let inputFormat = input.outputFormat(forBus: 0)
     guard let converter = AVAudioConverter(from: inputFormat, to: wireFormat) else {
       throw CallError("This watch's microphone format is not supported.")
@@ -383,30 +378,57 @@ final class CallSession: NSObject, ObservableObject {
         if let pcm { self?.capture(pcm) }
       }
     }
-    // A route or session change stops the engine without telling the call; start it again.
-    configurationObserver = NotificationCenter.default.addObserver(
-      forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main
-    ) { [weak self] _ in
-      MainActor.assumeIsolated {
-        guard let self, self.engine === engine, self.isActive else { return }
-        do {
-          try engine.start()
-          self.player?.play()
-          self.reportStatus("engine restarted after a configuration change")
-        } catch {
-          self.reportStatus("engine restart failed: \(error.localizedDescription)")
-        }
+    try mic.start()
+    micEngine = mic
+
+    // A route or session change stops an engine without telling the call; start it again.
+    for engine in [output, mic] {
+      configurationObservers.append(
+        NotificationCenter.default.addObserver(
+          forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main
+        ) { [weak self] _ in
+          MainActor.assumeIsolated {
+            guard let self, self.isActive, engine === self.outputEngine || engine === self.micEngine
+            else { return }
+            do {
+              try engine.start()
+              if engine === self.outputEngine { self.player?.play() }
+              self.reportStatus("\(engine === self.micEngine ? "mic" : "speaker") engine restarted")
+            } catch {
+              self.reportStatus("engine restart failed: \(error.localizedDescription)")
+            }
+          }
+        })
+    }
+  }
+
+  /// A short quiet beep through the speaker path; the status line says whether it played back.
+  private func playTestTone() {
+    let frames = AVAudioFrameCount(Self.rate * 0.25)
+    guard let player,
+      let tone = AVAudioPCMBuffer(pcmFormat: playFormat, frameCapacity: frames),
+      let samples = tone.floatChannelData?[0]
+    else { return }
+    tone.frameLength = frames
+    for index in 0..<Int(frames) {
+      samples[index] = 0.2 * sinf(2 * .pi * 660 * Float(index) / Float(Self.rate))
+    }
+    toneStatus = "pending"
+    let current = generation
+    player.scheduleBuffer(tone, completionCallbackType: .dataPlayedBack) { [weak self] _ in
+      Task { @MainActor in
+        guard let self, current == self.generation, self.player === player else { return }
+        self.toneStatus = "played"
+        self.reportStatus("test tone played back")
       }
     }
-    try engine.start()
-    player.play()
-    self.engine = engine
-    self.player = player
   }
 
   private func capture(_ pcm: Data) {
     guard isActive, phase != .connecting, !muted else { return }
-    if !echoCancelled && queuedBuffers > 0 { return }
+    // Without echo cancellation the mic would hear the bot, so it stays shut while it talks;
+    // only once the tone proved playback drains, or a dead speaker would mute the mic too.
+    if queuedBuffers > 0 && toneStatus == "played" { return }
     outgoing.append(pcm)
   }
 
@@ -416,9 +438,10 @@ final class CallSession: NSObject, ObservableObject {
     queuedBuffers += 1
     if phase == .listening { phase = .speaking }
     let current = generation
-    player.scheduleBuffer(buffer) { [weak self] in
+    // Played back, not just consumed: stopping a player also completes its buffers.
+    player.scheduleBuffer(buffer, completionCallbackType: .dataPlayedBack) { [weak self] _ in
       Task { @MainActor in
-        guard let self, current == self.generation else { return }
+        guard let self, current == self.generation, self.player === player else { return }
         self.queuedBuffers -= 1
         self.buffersPlayed += 1
         if self.queuedBuffers == 0 && self.phase == .speaking { self.phase = .listening }
@@ -487,7 +510,7 @@ final class CallSession: NSObject, ObservableObject {
     stopAudio()
     audioActivated = false
     micAllowed = false
-    voiceProcessing = true
+    toneStatus = "pending"
     micTaps = 0
     framesReceived = 0
     buffersPlayed = 0
