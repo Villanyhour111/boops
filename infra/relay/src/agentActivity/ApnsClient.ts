@@ -1,4 +1,7 @@
-import type { RelayAgentActivityAggregateState } from "@t3tools/contracts/relay";
+import {
+  RELAY_NOTIFICATION_CATEGORY_BY_REQUEST_KIND,
+  type RelayAgentActivityAggregateState,
+} from "@t3tools/contracts/relay";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -234,6 +237,10 @@ function buildPushNotificationRequest(input: {
         ...(input.notification.deepLink.startsWith("/threads/") ? { "content-available": 1 } : {}),
         // The Notification Service Extension decrypts the preview and makes it a communication notification.
         ...(message === undefined ? {} : { "mutable-content": 1, "interruption-level": "active" }),
+        // The category's actions answer the request from the notification.
+        ...(message?.request === undefined
+          ? {}
+          : { category: RELAY_NOTIFICATION_CATEGORY_BY_REQUEST_KIND[message.request.kind] }),
       },
       // Expo iOS exposes userInfo.body as notification.content.data for remote pushes.
       body: {
@@ -246,20 +253,28 @@ function buildPushNotificationRequest(input: {
   };
 }
 
-// An oversized preview loses its ciphertext and falls back to the plain alert text.
+// An oversized preview loses its ciphertext, then its actions, and falls back to the plain alert text.
 function makePushNotificationRequest(input: {
   readonly token: string;
   readonly notification: ApnsNotificationPayload;
 }): ApnsPushNotificationRequest {
   const request = buildPushNotificationRequest(input);
   const message = input.notification.message;
-  if (message?.ciphertext === undefined || fitsApnsPayloadLimit(request.payload)) {
+  if (message === undefined || fitsApnsPayloadLimit(request.payload)) {
     return request;
   }
-  const { ciphertext: _dropped, ...withoutCiphertext } = message;
-  return buildPushNotificationRequest({
+  const { ciphertext: _ciphertext, ...withoutCiphertext } = message;
+  const withoutPreview = buildPushNotificationRequest({
     ...input,
     notification: { ...input.notification, message: withoutCiphertext },
+  });
+  if (fitsApnsPayloadLimit(withoutPreview.payload)) {
+    return withoutPreview;
+  }
+  const { request: _request, ...withoutRequest } = withoutCiphertext;
+  return buildPushNotificationRequest({
+    ...input,
+    notification: { ...input.notification, message: withoutRequest },
   });
 }
 

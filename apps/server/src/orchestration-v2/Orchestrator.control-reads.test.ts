@@ -604,6 +604,19 @@ it.effect(
           if (response.item?.type === "user_input_request") {
             assert.deepEqual(response.item.questionAnswer?.answers, normalizedAnswers);
           }
+          const repeated = yield* orchestrator
+            .dispatch({
+              type: "runtime-request.respond",
+              commandId: CommandId.make("respond:again"),
+              threadId,
+              requestId,
+              answers,
+            })
+            .pipe(Effect.flip);
+          assert.equal(
+            repeated._tag === "OrchestratorDispatchError" ? repeated.cause : repeated,
+            "This request was already answered.",
+          );
           const effects = yield* outbox.listByCommandId(CommandId.make(`respond:${mode}`));
           assert.deepEqual(
             effects.map((effect) => effect.request),

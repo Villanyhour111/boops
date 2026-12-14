@@ -11,6 +11,7 @@ import * as OpenApi from "effect/http-api/OpenApi";
 import {
   DpopFailureReason,
   EnvironmentId,
+  RuntimeRequestId,
   ThreadId,
   TrimmedNonEmptyString,
 } from "./baseSchemas.ts";
@@ -124,11 +125,32 @@ export const RelayAgentActivityMessagePreview = Schema.Struct({
 });
 export type RelayAgentActivityMessagePreview = typeof RelayAgentActivityMessagePreview.Type;
 
+const RelayRequestId = RuntimeRequestId.check(Schema.isMaxLength(256));
+
+/** A pending request the phone can answer from the notification without opening the thread. */
+export const RelayAgentActivityRequest = Schema.Union([
+  Schema.Struct({ kind: Schema.Literal("approval"), requestId: RelayRequestId }),
+  /** One free-text question, answered with `{ [questionId]: text }`. */
+  Schema.Struct({
+    kind: Schema.Literal("text"),
+    requestId: RelayRequestId,
+    questionId: TrimmedNonEmptyString.check(Schema.isMaxLength(256)),
+  }),
+]);
+export type RelayAgentActivityRequest = typeof RelayAgentActivityRequest.Type;
+
+/** Notification category per request kind; the app registers the matching actions. */
+export const RELAY_NOTIFICATION_CATEGORY_BY_REQUEST_KIND = {
+  approval: "boops_approval",
+  text: "boops_reply",
+} as const satisfies Record<RelayAgentActivityRequest["kind"], string>;
+
 /** Present when a bot's reply should arrive like a message from that bot. */
 export const RelayAgentActivityMessage = Schema.Struct({
   senderId: TrimmedNonEmptyString.check(Schema.isMaxLength(128)),
   senderName: TrimmedNonEmptyString.check(Schema.isMaxLength(200)),
   previews: Schema.Array(RelayAgentActivityMessagePreview).check(Schema.isMaxLength(20)),
+  request: Schema.optional(RelayAgentActivityRequest),
 });
 export type RelayAgentActivityMessage = typeof RelayAgentActivityMessage.Type;
 

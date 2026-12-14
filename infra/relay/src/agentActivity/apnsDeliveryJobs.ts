@@ -1,5 +1,6 @@
 import {
   RelayAgentActivityAggregateState,
+  RelayAgentActivityRequest,
   RelayAgentAwarenessPhase,
 } from "@t3tools/contracts/relay";
 import { stableStringify } from "@t3tools/shared/relaySigning";
@@ -43,6 +44,7 @@ export const ApnsNotificationPayload = Schema.Struct({
       senderId: Schema.String,
       senderName: Schema.String,
       ciphertext: Schema.optional(Schema.String),
+      request: Schema.optional(RelayAgentActivityRequest),
     }),
   ),
 });

@@ -3,6 +3,7 @@ import {
   isBotConversationThread,
   type EnvironmentId,
   type OrchestrationV2DomainEvent,
+  type OrchestrationV2RuntimeRequest,
   type OrchestrationV2TurnItem,
   type Project,
   type ThreadId,
@@ -11,6 +12,7 @@ import {
   RelayApi,
   type RelayAgentActivityMessagePreview,
   type RelayAgentActivityPublishProofPayload,
+  type RelayAgentActivityRequest,
   type RelayAgentActivityState,
 } from "@t3tools/contracts/relay";
 import { projectThreadAwarenessV2 } from "@t3tools/shared/agentAwareness";
@@ -165,6 +167,52 @@ interface BotReply {
   readonly senderName: string;
   readonly messageId: string | null;
   readonly text: string | null;
+  readonly request?: RelayAgentActivityRequest;
+}
+
+/**
+ * The pending request a phone can answer from its notification: Approve/Deny for a live approval
+ * that offers both, or a reply to one free-text question. `text` is what the notification shows.
+ */
+export function answerableRelayRequest(input: {
+  readonly request: Pick<
+    OrchestrationV2RuntimeRequest,
+    "id" | "kind" | "status" | "responseCapability"
+  >;
+  readonly item: OrchestrationV2TurnItem | undefined;
+}): { readonly request: RelayAgentActivityRequest; readonly text: string | null } | null {
+  const { request, item } = input;
+  if (request.status !== "pending" || request.responseCapability.type === "not_resumable") {
+    return null;
+  }
+  if (request.kind === "user_input") {
+    if (item?.type !== "user_input_request" || item.questions.length !== 1) return null;
+    const question = item.questions[0]!;
+    return question.options.length === 0 &&
+      question.allowCustomAnswer !== false &&
+      question.multiSelect !== true
+      ? {
+          request: { kind: "text", requestId: request.id, questionId: question.id },
+          text: question.question,
+        }
+      : null;
+  }
+  if (
+    request.kind === "auth_refresh" ||
+    request.kind === "dynamic_tool_call" ||
+    request.responseCapability.type !== "live"
+  ) {
+    return null;
+  }
+  const approval = item?.type === "approval_request" ? item : undefined;
+  const decisions = approval?.options?.map((option) => option.decision);
+  if (decisions !== undefined && !(decisions.includes("accept") && decisions.includes("decline"))) {
+    return null;
+  }
+  return {
+    request: { kind: "approval", requestId: request.id },
+    text: approval?.prompt?.trim() || null,
+  };
 }
 
 function agentAwarenessPublishIdentity(
@@ -184,6 +232,7 @@ function agentAwarenessPublishIdentity(
             senderId: reply.senderId,
             senderName: reply.senderName,
             messageId: reply.messageId,
+            request: reply.request ?? null,
           },
         },
   );
@@ -232,13 +281,19 @@ function notifiableAwarenessState(input: {
     : state;
 }
 
-/** A conversation that finished or asks something speaks as the bot. */
+/** A conversation that finished, asks something, or wants approval speaks as the bot. */
 function resolveBotReply(
   state: RelayAgentActivityState | null,
   project: Project,
   thread: AgentAwarenessThread,
 ): BotReply | null {
-  if (state?.phase !== "completed" && state?.phase !== "waiting_for_input") return null;
+  if (
+    state?.phase !== "completed" &&
+    state?.phase !== "waiting_for_input" &&
+    state?.phase !== "waiting_for_approval"
+  ) {
+    return null;
+  }
   // The relay limits UTF-16 length; cut on a code point so no surrogate half is left.
   let senderName = "";
   for (const char of state.projectTitle) {
@@ -626,6 +681,7 @@ export const make = Effect.gen(function* () {
                 senderId: reply.senderId,
                 senderName: reply.senderName,
                 previews: reply.text === null ? [] : yield* sealPreviews(reply.text),
+                ...(reply.request === undefined ? {} : { request: reply.request }),
               },
             };
       const proof = yield* makePublishProof({
@@ -666,6 +722,56 @@ export const make = Effect.gen(function* () {
       });
     });
 
+    // Only a bot asking for something reads the request; the shell carries just its id and kind.
+    const withAnswerableRequest = Effect.fnUntraced(function* (
+      snapshot: ReturnType<typeof resolveAgentAwarenessRelayPublishSnapshot>,
+      thread: Option.Option<AgentAwarenessThread>,
+    ) {
+      const pending = Option.isSome(thread) ? thread.value.pendingRuntimeRequest : null;
+      if (
+        snapshot.reply === null ||
+        pending === null ||
+        Option.isNone(thread) ||
+        (snapshot.state?.phase !== "waiting_for_approval" &&
+          snapshot.state?.phase !== "waiting_for_input")
+      ) {
+        return snapshot;
+      }
+      const records = yield* threads
+        .getProjectThreadRecords(
+          { projectId: thread.value.projectId, threadId },
+          ["runtimeRequests", "turnItems"],
+          {
+            runtimeRequestStatuses: ["pending"],
+            turnItemTypes: ["user_input_request", "approval_request"],
+          },
+        )
+        .pipe(Effect.option);
+      const request = Option.isSome(records)
+        ? records.value.runtimeRequests.find((candidate) => candidate.id === pending.id)
+        : undefined;
+      const answerable =
+        request === undefined || Option.isNone(records)
+          ? null
+          : answerableRelayRequest({
+              request,
+              item: records.value.turnItems.findLast(
+                (item) =>
+                  (item.type === "user_input_request" || item.type === "approval_request") &&
+                  item.requestId === request.id,
+              ),
+            });
+      if (answerable === null) return snapshot;
+      return {
+        ...snapshot,
+        reply: {
+          ...snapshot.reply,
+          request: answerable.request,
+          text: answerable.text ?? snapshot.reply.text,
+        },
+      };
+    });
+
     // Read only this thread; full shell reads would make each activity event scale with all threads.
     const threadShell = (yield* threads.getAgentAwarenessSnapshot(threadId)).threads[0] ?? null;
     const shellProject =
@@ -685,11 +791,14 @@ export const make = Effect.gen(function* () {
         ? Option.none<AgentAwarenessThread>()
         : Option.some(threadShell);
     const project = Option.isSome(thread) ? shellProject : Option.none<Project>();
-    const snapshot = resolveAgentAwarenessRelayPublishSnapshot({
-      environmentId,
+    const snapshot = yield* withAnswerableRequest(
+      resolveAgentAwarenessRelayPublishSnapshot({
+        environmentId,
+        thread,
+        project,
+      }),
       thread,
-      project,
-    });
+    );
     const publishIdentity = agentAwarenessPublishIdentity(snapshot.state, snapshot.reply);
     const publishedStateByThread = yield* Ref.get(publishedStateByThreadRef);
     if (

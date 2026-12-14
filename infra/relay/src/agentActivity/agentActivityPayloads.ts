@@ -111,9 +111,20 @@ export function sanitizeApnsNotificationPayload(
   };
 }
 
-/** A bot reply that rings as its own message push instead of a Live Activity or status alert. */
+/** A bot that replies or asks rings as its own message push instead of a Live Activity or status alert. */
 export function isMessageAlertPhase(phase: RelayAgentActivityState["phase"]): boolean {
-  return phase === "completed" || phase === "waiting_for_input";
+  return phase === "completed" || phase === "waiting_for_input" || phase === "waiting_for_approval";
+}
+
+function messageFallbackBody(phase: RelayAgentActivityState["phase"]): string {
+  switch (phase) {
+    case "completed":
+      return "Sent you a message";
+    case "waiting_for_approval":
+      return "Needs your approval";
+    default:
+      return "Is waiting for your reply";
+  }
 }
 
 export function ringsAsMessage(row: RelayAgentActivityAggregateRow): boolean {
@@ -137,7 +148,7 @@ export function messageNotificationForState(
   return sanitizeApnsNotificationPayload({
     title: message.senderName,
     // Shown only when the phone cannot open the preview.
-    body: state.phase === "completed" ? "Sent you a message" : "Is waiting for your reply",
+    body: messageFallbackBody(state.phase),
     environmentId: state.environmentId,
     threadId: state.threadId,
     deepLink: state.deepLink,
@@ -147,6 +158,7 @@ export function messageNotificationForState(
       senderId: message.senderId,
       senderName: message.senderName,
       ...(ciphertext === undefined ? {} : { ciphertext }),
+      ...(message.request === undefined ? {} : { request: message.request }),
     },
   });
 }

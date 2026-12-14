@@ -10170,7 +10170,11 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         return yield* new OrchestratorDispatchError({
           commandId: command.commandId,
           commandType: command.type,
-          cause: `Runtime request ${command.requestId} is ${runtimeRequest.status}.`,
+          // Shown to the user, e.g. after answering from a notification another device beat.
+          cause:
+            runtimeRequest.status === "resolved"
+              ? "This request was already answered."
+              : "This request is no longer open.",
         });
       }
       if (runtimeRequest.responseCapability.type === "not_resumable") {
