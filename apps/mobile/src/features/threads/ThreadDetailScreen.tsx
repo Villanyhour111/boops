@@ -33,7 +33,7 @@ import {
   type CodexFeedbackSubmission,
   type EnvironmentThreadStatus,
 } from "@t3tools/client-runtime/state/threads";
-import { useKeyboardChatComposerInset, useKeyboardScrollToEnd } from "@legendapp/list/keyboard";
+import { useKeyboardChatComposerInset } from "@legendapp/list/keyboard";
 import { resolveProviderSkillsForCwd } from "@t3tools/client-runtime/providerSkills";
 import type { LegendListRef } from "@legendapp/list/react-native";
 import { HeaderHeightContext } from "@react-navigation/elements";
@@ -1186,7 +1186,6 @@ function ThreadDetailBody(
   }, [userInputMotion]);
   const userInputCardCoverage = useSharedValue(0);
   const composerPopoverHeight = useSharedValue(0);
-  const { freeze, scrollMessageToEnd } = useKeyboardScrollToEnd({ listRef });
   const reduceMotion = useReducedMotion();
   // Repin timers fire after the render that scheduled them, so they read follow
   // state from the ref the writers below keep in step with it.
@@ -1468,15 +1467,11 @@ function ThreadDetailBody(
       // Commit the optimistic row before UIKit chooses the closing scroll offset.
       requestAnimationFrame(() => {
         if (scope.aborted) return;
-        // Scrolling freezes the keyboard inset, so wait until dismissal has removed it.
-        void KeyboardController.dismiss()
-          .then(() => {
-            if (!followSubmission || scope.aborted || !endFollowEnabledRef.current) return;
-            return scrollMessageToEnd({ animated: !reduceMotion, closeKeyboard: false });
-          })
-          .catch(() => {
-            if (!scope.aborted) freeze.set(false);
-          });
+        // An end target taken while the keyboard closes lands short once its inset is gone.
+        void KeyboardController.dismiss().then(() => {
+          if (!followSubmission || scope.aborted || !endFollowEnabledRef.current) return;
+          return listRef.current?.scrollToEnd({ animated: !reduceMotion });
+        });
       });
     }
     return messageId;
@@ -1560,9 +1555,7 @@ function ThreadDetailBody(
 
   const handleScrollToEnd = () => {
     void Haptics.selectionAsync();
-    void scrollMessageToEnd({ animated: !reduceMotion, closeKeyboard: false }).catch(() => {
-      freeze.set(false);
-    });
+    void listRef.current?.scrollToEnd({ animated: !reduceMotion });
   };
 
   const showScrollToEndButton =
@@ -1700,7 +1693,6 @@ function ThreadDetailBody(
                 activeWorkStartedAt={props.activeWorkStartedAt}
                 runlessWorkActive={props.runlessWorkActive ?? false}
                 listRef={listRef}
-                freeze={freeze}
                 anchorMessageId={anchorMessageId}
                 jumpToMessageId={jumpMessageLoaded ? jumpMessageId : null}
                 onJumpedToMessage={() => finishThreadMessageJump(selectedThreadKey)}

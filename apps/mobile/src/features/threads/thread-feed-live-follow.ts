@@ -92,6 +92,30 @@ export function resolveThreadFeedLiveFollow(
   }
 }
 
+/**
+ * After a send, end maintenance trusts follow over LegendList's near-end threshold until the
+ * list rests at its end with maintenance running. That threshold is judged from the last scroll
+ * event, so rows appended while maintenance was suspended (the keyboard closing) or during the
+ * scroll to the new message would otherwise read as the reader having left the end.
+ */
+export function resolveThreadFeedEndPin(
+  pinning: boolean,
+  event: ThreadFeedLiveFollowEvent,
+  endMaintenanceActive: boolean,
+): boolean {
+  switch (event.type) {
+    case "reset":
+      return true;
+    case "user-scroll-begin":
+      return false;
+    case "scroll":
+      return pinning && !(event.isAtEnd && !event.userScrollSessionActive && endMaintenanceActive);
+    case "user-scroll-end":
+    case "disclosure-settled":
+      return pinning;
+  }
+}
+
 /** The LegendList state a width reflow reads before rows re-measure and after they settle. */
 export interface ThreadFeedReflowListState {
   readonly data: ReadonlyArray<{ readonly id: string }>;

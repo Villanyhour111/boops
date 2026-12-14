@@ -524,7 +524,6 @@ describe("ThreadInlineFilePreview playback", () => {
             latestRun: null,
             activeWorkStartedAt: null,
             listRef: { current: null },
-            freeze: { value: false } as Parameters<typeof ThreadFeed>[0]["freeze"],
             contentInsetEndAdjustment: { value: 0 } as Parameters<
               typeof ThreadFeed
             >[0]["contentInsetEndAdjustment"],
@@ -1516,7 +1515,6 @@ describe("ThreadFeed previews", () => {
           latestRun: null,
           activeWorkStartedAt: null,
           listRef: { current: null },
-          freeze: { value: false } as Parameters<typeof ThreadFeed>[0]["freeze"],
           contentInsetEndAdjustment: { value: 0 } as Parameters<
             typeof ThreadFeed
           >[0]["contentInsetEndAdjustment"],
@@ -1596,7 +1594,6 @@ describe("ThreadFeed reactions", () => {
             latestRun: null,
             activeWorkStartedAt: null,
             listRef: { current: null },
-            freeze: { value: false } as Parameters<typeof ThreadFeed>[0]["freeze"],
             contentInsetEndAdjustment: { value: 0 } as Parameters<
               typeof ThreadFeed
             >[0]["contentInsetEndAdjustment"],

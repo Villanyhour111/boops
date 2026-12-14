@@ -279,6 +279,7 @@ import {
 } from "../../lib/threadActivity";
 import type { ThreadContentPresentation } from "./threadContentPresentation";
 import {
+  resolveThreadFeedEndPin,
   resolveThreadFeedLiveFollow,
   resolveThreadFeedReflowAnchor,
   resolveThreadFeedReflowOffset,
@@ -474,7 +475,6 @@ export interface ThreadFeedProps {
     readonly parentProjectId: ProjectId | null;
   } | null;
   readonly listRef: RefObject<LegendListRef | null>;
-  readonly freeze: SharedValue<boolean>;
   readonly anchorMessageId: MessageId | null;
   /** A message to scroll to once it is in the feed; see `onJumpedToMessage`. */
   readonly jumpToMessageId?: MessageId | null;
@@ -3475,8 +3475,16 @@ export const ThreadFeed = memo(function ThreadFeed({
     setEndFollowEnabled(enabled);
     onEndFollowEnabledChange?.(enabled);
   };
+  const [endPinned, setEndPinned] = useState(false);
+  const endPinnedRef = useRef(false);
+  const endMaintenanceActive = !props.sendingWithKeyboard && !disclosureToggleSettling;
   const transitionEndFollow = (event: ThreadFeedLiveFollowEvent) => {
     setEndFollow(resolveThreadFeedLiveFollow(endFollowEnabledRef.current, event));
+    const pinned = resolveThreadFeedEndPin(endPinnedRef.current, event, endMaintenanceActive);
+    if (pinned !== endPinnedRef.current) {
+      endPinnedRef.current = pinned;
+      setEndPinned(pinned);
+    }
   };
   // Capture the reader's anchor before width reflow; LegendList thresholds see only new geometry.
   // iOS preserves it during re-measures. Android restores after because following disables MVCP.
@@ -4729,7 +4737,6 @@ export const ThreadFeed = memo(function ThreadFeed({
                 // Seed composer height until keyboard integration reports it, or Android's initial end scroll runs too early.
                 {...(initialContentInset ? { contentInset: initialContentInset } : {})}
                 adjustedInsetCompensation={usesNativeAutomaticInsets ? insets.bottom : 0}
-                freeze={props.freeze}
                 // Follow the measured end immediately; animating estimates races row measurement on acknowledgement.
                 maintainScrollAtEnd={
                   disclosureToggleSettling || props.sendingWithKeyboard || !followsEnd
@@ -4746,7 +4753,9 @@ export const ThreadFeed = memo(function ThreadFeed({
                 // A reflow grows every visible row at once, well past the near-end threshold
                 // that otherwise lets a status-bar tap leave the end.
                 maintainScrollAtEndThreshold={
-                  reflowFollowsEnd ? Number.POSITIVE_INFINITY : undefined
+                  reflowFollowsEnd || (endPinned && followsEnd)
+                    ? Number.POSITIVE_INFINITY
+                    : undefined
                 }
                 sizeChangeAnchor={reflowAnchorsSizeChanges ? holdReflowAnchor : undefined}
                 maintainVisibleContentPosition={
