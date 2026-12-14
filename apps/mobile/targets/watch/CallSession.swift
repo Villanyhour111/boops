@@ -242,6 +242,15 @@ final class CallSession: NSObject, ObservableObject {
       }
       while current == self.generation {
         self.reportStatus(self.audioSummary)
+        // The bot's audio arrives but nothing plays: voice processing can leave output dead.
+        if self.framesReceived >= 25, self.buffersPlayed == 0, self.voiceProcessing {
+          self.voiceProcessing = false
+          self.reportStatus("audio arrives but does not play; restarting without voice processing")
+          self.stopAudio()
+          self.startAudioIfReady()
+          try? await Task.sleep(for: .seconds(2))
+          continue
+        }
         try? await Task.sleep(for: .seconds(5))
       }
     }
@@ -255,6 +264,9 @@ final class CallSession: NSObject, ObservableObject {
       + ", mic \(input.map { "\(Int($0.sampleRate))Hz/\($0.channelCount)ch" } ?? "-")"
       + ", taps \(micTaps), frames in \(framesReceived), played \(buffersPlayed)"
       + ", vp \(echoCancelled ? "on" : "off"), out \(outputs), muted \(muted)"
+      + ", player \(player?.isPlaying == true ? "playing" : "idle")"
+      + (player?.lastRenderTime == nil ? " not rendering" : " rendering")
+      + ", output \(engine.map { "\(Int($0.outputNode.outputFormat(forBus: 0).sampleRate))Hz/\($0.outputNode.outputFormat(forBus: 0).channelCount)ch" } ?? "-")"
   }
 
   /// A line for the server's log, so a silent call can be told apart from a dead microphone.
@@ -348,12 +360,16 @@ final class CallSession: NSObject, ObservableObject {
   }
 
   private func startAudio() throws {
+    // Voice chat mode without voice processing lowers playback volume.
+    try? AVAudioSession.sharedInstance().setMode(voiceProcessing ? .voiceChat : .default)
     let engine = AVAudioEngine()
     let input = engine.inputNode
     echoCancelled = voiceProcessing && (try? input.setVoiceProcessingEnabled(true)) != nil
     let player = AVAudioPlayerNode()
     engine.attach(player)
     engine.connect(player, to: engine.mainMixerNode, format: playFormat)
+    // Wired by hand: with only the implicit link, the watch ran the mic but never played.
+    engine.connect(engine.mainMixerNode, to: engine.outputNode, format: nil)
 
     let inputFormat = input.outputFormat(forBus: 0)
     guard let converter = AVAudioConverter(from: inputFormat, to: wireFormat) else {
