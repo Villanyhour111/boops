@@ -71,11 +71,13 @@ describe("bot call audio route", () => {
         yield* Effect.promise(async () => {
           const started = await handler(post("/api/bots/call-audio?projectId=p&threadId=t", "a"));
           expect(started.status).toBe(200);
+          // Buffering proxies and URLSession's content sniffing would hold small frames back.
+          expect(started.headers.get("content-type")).toBe("text/event-stream");
           const reader = started.body!.getReader();
           const received: Array<number> = [];
           // Reads whole frames: [kind][u32 length][payload].
           const frames: Array<{ kind: number; payload: Array<number> }> = [];
-          while (frames.length < 2) {
+          while (frames.length < 3) {
             const chunk = await reader.read();
             if (chunk.done) break;
             received.push(...chunk.value);
@@ -91,7 +93,9 @@ describe("bot call audio route", () => {
             type: "connected",
             callId: CALL_ID,
           });
-          expect(frames[1]).toEqual({ kind: 1, payload: [7, 8] });
+          expect(frames[1]?.kind).toBe(2);
+          expect(frames[1]!.payload.length).toBeGreaterThanOrEqual(512);
+          expect(frames[2]).toEqual({ kind: 1, payload: [7, 8] });
 
           const audio = `/api/bots/call-audio/audio?callId=${encodeURIComponent(CALL_ID)}`;
           const control = `/api/bots/call-audio/control?callId=${encodeURIComponent(CALL_ID)}`;
