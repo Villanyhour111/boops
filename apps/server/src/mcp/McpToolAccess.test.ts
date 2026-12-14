@@ -1,15 +1,19 @@
 import { expect, it } from "@effect/vitest";
 import {
   EnvironmentId,
+  MessageId,
+  type OrchestrationV2Run,
   OrchestratorMcpEnvironmentTarget,
   OrchestratorMcpFailure,
   ProjectId,
   ProviderInstanceId,
   ProviderInteractionMode,
+  RunId,
   RuntimeMode,
   ThreadId,
 } from "@t3tools/contracts";
 import * as Cause from "effect/Cause";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
@@ -33,6 +37,7 @@ const backgroundThreadId = ThreadId.make("thread:background");
 const oldProviderThreadId = ThreadId.make("thread:old-provider-background");
 const archivedThreadId = ThreadId.make("thread:archived-background");
 const unknownOwnerThreadId = ThreadId.make("thread:unknown-background-owner");
+const botTurnThreadId = ThreadId.make("thread:bot-turn");
 
 const backgroundShell = (threadId: ThreadId, providerInstanceId: ProviderInstanceId) => ({
   ...liveThreadShell(threadId, { activeRunId: null }),
@@ -65,7 +70,33 @@ const shells = new Map([
       pendingBackgroundTasks: [{ taskId: "task:unknown", kind: "subagent" as const }],
     },
   ],
+  // The shell hides a run another bot's message started.
+  [botTurnThreadId, liveThreadShell(botTurnThreadId, { activeRunId: null })],
 ]);
+
+const botTurnRun: OrchestrationV2Run = {
+  id: RunId.make("run:bot-turn"),
+  threadId: botTurnThreadId,
+  ordinal: 1,
+  providerInstanceId: ProviderInstanceId.make("codex"),
+  modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5" },
+  providerThreadId: null,
+  userMessageId: MessageId.make("bot-family:message"),
+  rootNodeId: null,
+  activeAttemptId: null,
+  status: "running",
+  requestedAt: DateTime.makeUnsafe("2026-01-01T00:00:00.000Z"),
+  startedAt: null,
+  completedAt: null,
+  checkpointId: null,
+  contextHandoffId: null,
+};
+const activeRuns = new Map([[botTurnThreadId, [botTurnRun]]]);
+
+const threadsLayer = Layer.mock(ThreadManagement.ThreadManagementService)({
+  getThreadShell: (threadId) => Effect.succeed(shells.get(threadId) ?? null),
+  getThreadRecords: (threadId) => Effect.succeed({ runs: activeRuns.get(threadId) ?? [] } as never),
+});
 
 const threadCaller = (threadId: ThreadId): McpInvocationContext.McpInvocationScope => ({
   environmentId: EnvironmentId.make("environment"),
@@ -227,6 +258,11 @@ const background = threadCaller(backgroundThreadId);
 const oldProviderBackground = threadCaller(oldProviderThreadId);
 const archivedBackground = threadCaller(archivedThreadId);
 const unknownOwnerBackground = threadCaller(unknownOwnerThreadId);
+const botTurn = threadCaller(botTurnThreadId);
+const botTurnOtherProvider = {
+  ...botTurn,
+  thread: { ...botTurn.thread!, providerInstanceId: ProviderInstanceId.make("claude") },
+};
 const mismatchedProvider = {
   ...background,
   thread: { ...background.thread!, providerInstanceId: ProviderInstanceId.make("claude") },
@@ -264,6 +300,8 @@ it.effect.each([
   ["acts_as_caller", mismatchedProvider, {}, "parent_not_active"],
   ["acts_as_caller", archivedBackground, {}, "parent_not_active"],
   ["acts_as_caller", unknownOwnerBackground, {}, "parent_not_active"],
+  ["acts_as_caller", botTurn, {}, "ran"],
+  ["acts_as_caller", botTurnOtherProvider, {}, "parent_not_active"],
   ["acts_as_caller", fullAccessClient, {}, "thread_credential_required"],
 
   ["writes", supervised, {}, "ran"],
@@ -320,13 +358,7 @@ it.effect.each([
 ] as const)("%s from %o with %o: %s", ([tool, scope, args, expected]) =>
   call(tool, scope, args).pipe(
     Effect.map((outcome) => expect(outcome).toBe(expected)),
-    Effect.provide(
-      probeServer(
-        Layer.mock(ThreadManagement.ThreadManagementService)({
-          getThreadShell: (threadId) => Effect.succeed(shells.get(threadId) ?? null),
-        }),
-      ),
-    ),
+    Effect.provide(probeServer(threadsLayer)),
   ),
 );
 
@@ -395,11 +427,7 @@ const linkedProbeServer = McpHttpServer.toolkitRegistration(
   }),
 ).pipe(
   Layer.provideMerge(McpHttpServer.layerInProcessMcpServer),
-  Layer.provideMerge(
-    Layer.mock(ThreadManagement.ThreadManagementService)({
-      getThreadShell: (threadId) => Effect.succeed(shells.get(threadId) ?? null),
-    }),
-  ),
+  Layer.provideMerge(threadsLayer),
   // Stands in for the linked environment, answering with where the call went.
   Layer.provide(
     Layer.mock(PeerForwarding.PeerForwarding)({
