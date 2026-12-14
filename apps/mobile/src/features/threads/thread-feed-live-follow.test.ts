@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 
 import {
+  resolveThreadFeedEndPin,
   resolveThreadFeedLiveFollow,
   resolveThreadFeedReflowAnchor,
   resolveThreadFeedReflowOffset,
@@ -141,6 +142,40 @@ describe("resolveThreadFeedSubmissionAnchor", () => {
         queuedMessageCount: 0,
       }),
     ).toBeNull();
+  });
+});
+
+describe("resolveThreadFeedEndPin", () => {
+  it("holds a send's end pin until the list rests at its end with maintenance running", () => {
+    const pinned = resolveThreadFeedEndPin(false, { type: "reset" }, true);
+    expect(pinned).toBe(true);
+    // The keyboard closing scrolls while maintenance is suspended, so its end proves nothing.
+    expect(
+      resolveThreadFeedEndPin(
+        pinned,
+        { type: "scroll", isAtEnd: true, userScrollSessionActive: false },
+        false,
+      ),
+    ).toBe(true);
+    // Short of the end, e.g. the typing row arrived mid-scroll: keep pinning.
+    expect(
+      resolveThreadFeedEndPin(
+        pinned,
+        { type: "scroll", isAtEnd: false, userScrollSessionActive: false },
+        true,
+      ),
+    ).toBe(true);
+    expect(
+      resolveThreadFeedEndPin(
+        pinned,
+        { type: "scroll", isAtEnd: true, userScrollSessionActive: false },
+        true,
+      ),
+    ).toBe(false);
+  });
+
+  it("lets go as soon as the user scrolls", () => {
+    expect(resolveThreadFeedEndPin(true, { type: "user-scroll-begin" }, true)).toBe(false);
   });
 });
 

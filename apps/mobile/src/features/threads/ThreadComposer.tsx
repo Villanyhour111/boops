@@ -97,6 +97,7 @@ import {
   resolveComposerSendPresentation,
   type ComposerSendPresentation,
 } from "./composerSendPresentation";
+import { isCompactComposerExpanded, nextCompactWrapLength } from "./compactComposerExpansion";
 import { compactEditorInsets } from "./compactEditorInsets";
 import { ComposerCommandPopover } from "./ComposerCommandPopover";
 import { ComposerPopoverAnchor } from "./ComposerPopoverAnchor";
@@ -167,12 +168,16 @@ function useCompactComposerEditor(text: ScaledTextRole, value: string) {
     minimum,
     Math.min(text.lineHeight * 4 + 2 * inset, contentHeight + 2 * inset),
   );
-  // A line that fits the expanded editor may still overflow its compact slot.
-  // Compare its measured width too so widening cannot trigger a collapse loop.
-  const isExpanded =
-    value.length > 0 &&
-    (contentHeight > text.lineHeight * 1.5 ||
-      (compactWidth > 0 && contentSize.width > compactWidth));
+  const [compactWrapLength, setCompactWrapLength] = useState<number | null>(null);
+  if (value.length === 0 && compactWrapLength !== null) setCompactWrapLength(null);
+  const isExpanded = isCompactComposerExpanded({
+    valueLength: value.length,
+    contentWidth: contentSize.width,
+    contentHeight,
+    compactWidth,
+    lineHeight: text.lineHeight,
+    compactWrapLength,
+  });
   const compactRowHeight = Math.max(44, minimum);
   const isRTL = I18nManager.isRTL;
   const editorStyle = useAnimatedStyle(() => ({
@@ -219,6 +224,15 @@ function useCompactComposerEditor(text: ScaledTextRole, value: string) {
       contentInsetVertical: inset,
       onContentSizeChange: (size: { width: number; height: number }) => {
         setContentSize(size);
+        setCompactWrapLength(
+          nextCompactWrapLength({
+            expanded: isExpanded,
+            valueLength: value.length,
+            contentHeight: size.height,
+            lineHeight: text.lineHeight,
+            compactWrapLength,
+          }),
+        );
       },
       style: { flex: 1 },
     },
