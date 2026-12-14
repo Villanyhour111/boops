@@ -39,6 +39,7 @@ import {
 } from "../../state/use-composer-drafts";
 import { readEnvironmentScope, useEnvironmentsWithScope } from "../../state/session";
 import { useAtomCommand } from "../../state/use-atom-command";
+import { BotChatChannelsSection } from "../chatChannels/BotChatChannelsSection";
 import { BotConnectorsSection } from "../connectors/BotConnectorsSection";
 import { BotVaultsSection } from "../vaults/BotVaultsSection";
 import { SettingsScreen } from "./components/SettingsScreen";
@@ -529,6 +530,20 @@ function ProjectOverviewContent(props: {
 
       {allMembers.map((member) => (
         <BotConnectorsSection
+          key={`${member.environmentId}:${member.id}`}
+          bot={member}
+          environmentLabel={
+            allMembers.length > 1
+              ? props.environments.find(
+                  (environment) => environment.environmentId === member.environmentId,
+                )?.label
+              : null
+          }
+        />
+      ))}
+
+      {allMembers.map((member) => (
+        <BotChatChannelsSection
           key={`${member.environmentId}:${member.id}`}
           bot={member}
           environmentLabel={

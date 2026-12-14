@@ -215,6 +215,10 @@
       "types": "./src/state/connectors.ts",
       "default": "./src/state/connectors.ts"
     },
+    "./state/chat-channels": {
+      "types": "./src/state/chatChannels.ts",
+      "default": "./src/state/chatChannels.ts"
+    },
     "./state/secret-vaults": {
       "types": "./src/state/secretVaults.ts",
       "default": "./src/state/secretVaults.ts"

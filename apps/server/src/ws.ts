@@ -6,6 +6,7 @@ import * as NodeHttpServerRequest from "@effect/platform-node/NodeHttpServerRequ
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Orchestrator from "./orchestration-v2/Orchestrator.ts";
 import * as PeerLinkRequests from "./peer/PeerLinkRequests.ts";
+import * as ChatChannels from "./chatChannels/ChatChannels.ts";
 import * as Connectors from "./connectors/Connectors.ts";
 import * as SidebarLayouts from "./sidebarLayout/SidebarLayouts.ts";
 import * as Artifacts from "./artifacts/Artifacts.ts";
@@ -1570,6 +1571,7 @@ export const layerWsRpc = (
       const peerLinks = yield* PeerLinks.PeerLinks;
       const peerLinkRequests = yield* PeerLinkRequests.PeerLinkRequests;
       const connectors = yield* Connectors.Connectors;
+      const chatChannels = yield* ChatChannels.ChatChannels;
       const sidebarLayouts = yield* SidebarLayouts.SidebarLayouts;
       const artifacts = yield* Artifacts.Artifacts;
       const artifactShares = yield* ArtifactShares.ArtifactShares;
@@ -2779,6 +2781,10 @@ export const layerWsRpc = (
         [WS_METHODS.connectorsTest]: ({ connectionId }) =>
           connectors.test(connectionId).pipe(Effect.map((toolCount) => ({ toolCount }))),
         [WS_METHODS.connectorsSetBotConnection]: (input) => connectors.setBotConnection(input),
+        [WS_METHODS.connectorsSetSharing]: (input) => connectors.setSharing(input),
+        [WS_METHODS.chatChannelsSubscribe]: () => chatChannels.subscribe,
+        [WS_METHODS.chatChannelsLink]: (input) => chatChannels.link(input),
+        [WS_METHODS.chatChannelsUnlink]: (input) => chatChannels.unlink(input),
         [WS_METHODS.sidebarLayoutSubscribe]: () => sidebarLayouts.subscribe,
         [WS_METHODS.sidebarLayoutSet]: ({ layout }) => sidebarLayouts.set(layout),
         [WS_METHODS.artifactsSubscribeData]: ({ artifactId }) =>
@@ -3680,6 +3686,7 @@ export const layer = Layer.unwrap(
     const peerLinks = yield* PeerLinks.PeerLinks;
     const peerLinkRequests = yield* PeerLinkRequests.PeerLinkRequests;
     const connectors = yield* Connectors.Connectors;
+    const chatChannels = yield* ChatChannels.ChatChannels;
     const sql = yield* SqlClient.SqlClient;
     return HttpRouter.add(
       "GET",
@@ -3777,6 +3784,7 @@ export const layer = Layer.unwrap(
               Layer.provide(Layer.succeed(PeerLinks.PeerLinks, peerLinks)),
               Layer.provide(Layer.succeed(PeerLinkRequests.PeerLinkRequests, peerLinkRequests)),
               Layer.provide(Layer.succeed(Connectors.Connectors, connectors)),
+              Layer.provide(Layer.succeed(ChatChannels.ChatChannels, chatChannels)),
               Layer.provide(
                 SourceControlDiscovery.layer.pipe(
                   Layer.provide(

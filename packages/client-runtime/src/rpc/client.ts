@@ -72,6 +72,7 @@ export type EnvironmentSubscriptionRpcTag =
   | typeof WS_METHODS.subscribeProjectClones
   | typeof WS_METHODS.connectorsSubscribe
   | typeof WS_METHODS.secretVaultsSubscribe
+  | typeof WS_METHODS.chatChannelsSubscribe
   | typeof WS_METHODS.sidebarLayoutSubscribe
   | typeof WS_METHODS.artifactsSubscribe
   | typeof WS_METHODS.artifactsSubscribeData

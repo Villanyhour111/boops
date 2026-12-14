@@ -230,6 +230,23 @@ describe("resolveUserMessagePresentation", () => {
         },
       }),
     ).toEqual({ text: "Why?", attribution: "guest", routine: undefined, guestName: "Sam" });
+    // Someone in an outside chat shows like a guest, named with the chat.
+    const fromChat = (chatTitle?: string) =>
+      resolveUserMessagePresentation({
+        role: "user",
+        createdBy: "agent",
+        creationSource: "server",
+        text: "Who's driving?",
+        context: {
+          chat: { channel: "telegram", senderName: "Anna", ...(chatTitle ? { chatTitle } : {}) },
+        },
+      });
+    expect(fromChat("Ski trip")).toMatchObject({
+      text: "Who's driving?",
+      attribution: "guest",
+      guestName: "Anna · Ski trip",
+    });
+    expect(fromChat()).toMatchObject({ guestName: "Anna · Telegram" });
   });
 
   it("attributes server-sent messages to T3 Code or the system, not another agent", () => {

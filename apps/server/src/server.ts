@@ -152,6 +152,8 @@ import * as HeldHooksWaker from "./relay/HeldHooksWaker.ts";
 import * as McpOAuth from "./auth/McpOAuth.ts";
 import * as McpOAuthHttp from "./auth/mcpOAuthHttp.ts";
 import * as ConnectorCredentials from "./connectors/ConnectorCredentials.ts";
+import * as ChatChannels from "./chatChannels/ChatChannels.ts";
+import * as ChatThreadStore from "./chatChannels/ChatThreadStore.ts";
 import * as Connectors from "./connectors/Connectors.ts";
 import * as SidebarLayouts from "./sidebarLayout/SidebarLayouts.ts";
 import * as Artifacts from "./artifacts/Artifacts.ts";
@@ -852,6 +854,12 @@ const layerMakeRoutes = Layer.mergeAll(
   Layer.effectDiscard(
     RemoteDelegation.RemoteDelegation.pipe(Effect.flatMap((remote) => remote.start())),
   ),
+  // Listens on bots' outside chats once the server is active.
+  Layer.effectDiscard(
+    ChatChannels.ChatChannels.pipe(
+      Effect.flatMap((channels) => ServerActivation.forkParked(channels.start)),
+    ),
+  ),
 ).pipe(
   Layer.provide(
     PullRequestReviewGuideService.layer.pipe(Layer.provide(PullRequestReviewGuides.layer)),
@@ -862,6 +870,9 @@ const layerMakeRoutes = Layer.mergeAll(
   Layer.provide(PeerLinkRequests.layer),
   // Connectors: from /mcp (cards, the proxy), WebSocket (the user) and the OAuth callback.
   Layer.provide(Connectors.layer),
+  // Bots' outside chats: linked over WebSocket, listening in the background.
+  Layer.provide(ChatChannels.layer.pipe(Layer.provide(ChatChannels.layerDrivers))),
+  Layer.provide(ChatThreadStore.layer),
   // Share the service so HTTP/WS clients single-flight reads and invalidate each other's cached patches.
   Layer.provide(layerPullRequestService),
   // The same activity instance RunExecutionService reports to, by layer memoization.

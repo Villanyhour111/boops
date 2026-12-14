@@ -58,6 +58,8 @@ export interface ConnectionRow {
   readonly status_detail: string | null;
   readonly tool_count: number | null;
   readonly oauth_json: string | null;
+  /** `private` or `shared`. */
+  readonly sharing: string;
   readonly created_at: string;
   readonly updated_at: string;
 }

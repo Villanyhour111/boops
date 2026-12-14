@@ -91,6 +91,7 @@ export const RPC_REQUIRED_SCOPES = {
   [WS_METHODS.connectorsList]: AuthOrchestrationReadScope,
   [WS_METHODS.connectorsSubscribe]: AuthOrchestrationReadScope,
   [WS_METHODS.secretVaultsSubscribe]: AuthOrchestrationReadScope,
+  [WS_METHODS.chatChannelsSubscribe]: AuthOrchestrationReadScope,
   [WS_METHODS.serverUpdateSettings]: AuthSettingsWriteScope,
   [WS_METHODS.serverSearchAcpRegistry]: AuthOrchestrationReadScope,
   [WS_METHODS.serverPrepareAcpRegistryAgent]: AuthProvidersManageScope,

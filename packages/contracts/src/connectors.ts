@@ -82,6 +82,13 @@ export type ConnectorCatalogEntry = typeof ConnectorCatalogEntry.Type;
 export const ConnectorConnectionStatus = Schema.Literals(["connected", "needs_auth", "error"]);
 export type ConnectorConnectionStatus = typeof ConnectorConnectionStatus.Type;
 
+/**
+ * Who a connection serves: `private` connections reach only the owner's own threads, `shared`
+ * ones also reach the threads of chats a bot is in, where anyone in the chat can use them.
+ */
+export const ConnectorSharing = Schema.Literals(["private", "shared"]);
+export type ConnectorSharing = typeof ConnectorSharing.Type;
+
 export const ConnectorConnection = Schema.Struct({
   id: ConnectorConnectionId,
   /** Null for a server added by URL. */
@@ -96,6 +103,8 @@ export const ConnectorConnection = Schema.Struct({
   toolCount: Schema.NullOr(NonNegativeInt),
   /** The provider-facing MCP server name bots see this connection under, e.g. `linear_3f9a1c`. */
   serverName: TrimmedNonEmptyString,
+  /** Absent from servers before sharing; treat as `private`. */
+  sharing: Schema.optionalKey(ConnectorSharing),
   createdAt: IsoDateTime,
   updatedAt: IsoDateTime,
 });
@@ -215,6 +224,12 @@ export const ConnectorsReauthenticateResult = Schema.Struct({
 });
 export type ConnectorsReauthenticateResult = typeof ConnectorsReauthenticateResult.Type;
 
+export const ConnectorsSetSharingInput = Schema.Struct({
+  connectionId: ConnectorConnectionId,
+  sharing: ConnectorSharing,
+});
+export type ConnectorsSetSharingInput = typeof ConnectorsSetSharingInput.Type;
+
 export const ConnectorsConnectionInput = Schema.Struct({ connectionId: ConnectorConnectionId });
 export type ConnectorsConnectionInput = typeof ConnectorsConnectionInput.Type;
 
@@ -294,9 +309,15 @@ export const OrchestratorMcpListConnectorsResult = Schema.Struct({
       serverName: Schema.String.annotate({
         description: "Its tools appear under this MCP server name.",
       }),
-      status: Schema.Literals(["connected", "needs_auth", "error", "not_enabled"]).annotate({
+      status: Schema.Literals([
+        "connected",
+        "needs_auth",
+        "error",
+        "not_enabled",
+        "private",
+      ]).annotate({
         description:
-          "not_enabled: connected but off for you; needs_auth/error: the user must fix it. Use request_connection either way.",
+          "not_enabled: connected but off for you; needs_auth/error: the user must fix it. Use request_connection either way. private: the user keeps it out of chat threads like this one; it can't be requested here.",
       }),
     }),
   ),

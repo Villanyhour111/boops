@@ -33,6 +33,7 @@ import { useThreadShells, waitForProjectRemoval } from "../../state/entities";
 import { projectEnvironment } from "../../state/projects";
 import { ProjectFavicon } from "../ProjectFavicon";
 import { openDeleteBotDialog, useBotArchive } from "../bots/BotLifecycle";
+import { BotChatChannelsSection } from "../chatChannels/BotChatChannelsSection";
 import { BotConnectorsSection } from "../connectors/BotConnectorsSection";
 import { BotVaultsSection } from "../vaults/BotVaultsSection";
 import { Alert, AlertDescription } from "../ui/alert";
@@ -535,6 +536,13 @@ function ProjectDetail({
         </SettingsSection>
         {group.memberProjects.map((member) => (
           <BotConnectorsSection
+            key={`${member.environmentId}:${member.id}`}
+            bot={member}
+            environmentLabel={group.memberProjects.length > 1 ? member.environmentLabel : null}
+          />
+        ))}
+        {group.memberProjects.map((member) => (
+          <BotChatChannelsSection
             key={`${member.environmentId}:${member.id}`}
             bot={member}
             environmentLabel={group.memberProjects.length > 1 ? member.environmentLabel : null}

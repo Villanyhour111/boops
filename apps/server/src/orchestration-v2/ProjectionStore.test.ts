@@ -7526,239 +7526,245 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
       }),
   );
 
-  it.effect("keeps a turn another bot started out of the shell until the bot calls tell_user", () =>
-    Effect.gen(function* () {
-      const projectionStore = yield* ProjectionStore.ProjectionStoreV2;
-      const now = yield* DateTime.now;
-      const answeredAt = DateTime.add(now, { seconds: 1 });
-      const later = DateTime.add(now, { seconds: 2 });
-      const threadId = ThreadId.make("thread:projection-shell-bot-turn");
-      const userRunId = RunId.make("run:projection-shell-bot-turn:user");
-      const botRunId = RunId.make("run:projection-shell-bot-turn:bot");
-      yield* projectionStore.apply({
-        id: EventId.make("event:projection-shell-bot-turn:thread"),
-        type: "thread.created",
-        threadId,
-        occurredAt: now,
-        payload: {
-          createdBy: "user",
-          creationSource: "web",
-          id: threadId,
-          projectId: ProjectId.make("project:projection-shell-bot-turn"),
-          title: "Jarvis",
-          providerInstanceId,
-          modelSelection,
-          runtimeMode: "full-access",
-          interactionMode: "default",
-          branch: null,
-          worktreePath: null,
-          activeProviderThreadId: null,
-          lineage: { parentThreadId: null, relationshipToParent: null, rootThreadId: threadId },
-          forkedFrom: null,
-          createdAt: now,
-          updatedAt: now,
-          archivedAt: null,
-          settledOverride: null,
-          settledAt: null,
-          lastVisitedAt: null,
-          deletedAt: null,
-        },
-      });
-      const message = (
-        id: string,
-        runId: RunId,
-        role: "user" | "assistant",
-        text: string,
-        at: DateTime.Utc,
-        bot?: { readonly relation: "child" | "background" },
-      ) =>
-        projectionStore.apply({
-          id: EventId.make(`event:projection-shell-bot-turn:message:${id}`),
-          type: "message.updated",
+  it.effect.each(["another bot", "an outside chat"] as const)(
+    "keeps a turn %s started out of the shell until the bot calls tell_user",
+    (origin) =>
+      Effect.gen(function* () {
+        const projectionStore = yield* ProjectionStore.ProjectionStoreV2;
+        const now = yield* DateTime.now;
+        const answeredAt = DateTime.add(now, { seconds: 1 });
+        const later = DateTime.add(now, { seconds: 2 });
+        const threadId = ThreadId.make(`thread:projection-shell-bot-turn-${origin}`);
+        const userRunId = RunId.make(`run:projection-shell-bot-turn-${origin}:user`);
+        const botRunId = RunId.make(`run:projection-shell-bot-turn-${origin}:bot`);
+        yield* projectionStore.apply({
+          id: EventId.make(`event:projection-shell-bot-turn-${origin}:thread`),
+          type: "thread.created",
           threadId,
-          occurredAt: at,
+          occurredAt: now,
           payload: {
-            createdBy: role === "user" && bot === undefined ? "user" : "agent",
-            creationSource: role === "user" && bot === undefined ? "web" : "server",
-            ...(bot === undefined
-              ? {}
-              : {
-                  context: {
-                    version: 1 as const,
-                    records: [],
-                    bot: {
-                      projectId: ProjectId.make("project:domino"),
-                      name: "Domino Chief",
-                      relation: bot.relation,
-                    },
-                  },
-                }),
-            id: MessageId.make(`message:projection-shell-bot-turn:${id}`),
-            threadId,
-            runId,
-            nodeId: null,
-            role,
-            text,
-            attachments: [],
-            streaming: false,
-            createdAt: at,
-            updatedAt: at,
+            createdBy: "user",
+            creationSource: "web",
+            id: threadId,
+            projectId: ProjectId.make(`project:projection-shell-bot-turn-${origin}`),
+            title: "Jarvis",
+            providerInstanceId,
+            modelSelection,
+            runtimeMode: "full-access",
+            interactionMode: "default",
+            branch: null,
+            worktreePath: null,
+            activeProviderThreadId: null,
+            lineage: { parentThreadId: null, relationshipToParent: null, rootThreadId: threadId },
+            forkedFrom: null,
+            createdAt: now,
+            updatedAt: now,
+            archivedAt: null,
+            settledOverride: null,
+            settledAt: null,
+            lastVisitedAt: null,
+            deletedAt: null,
           },
         });
-      const runPayload = (
-        runId: RunId,
-        ordinal: number,
-        prompt: string,
-        status: "running" | "waiting" | "completed",
-        at: DateTime.Utc,
-      ) => ({
-        id: runId,
-        threadId,
-        ordinal,
-        providerInstanceId,
-        modelSelection,
-        providerThreadId: null,
-        userMessageId: MessageId.make(`message:projection-shell-bot-turn:${prompt}`),
-        rootNodeId: null,
-        activeAttemptId: null,
-        status,
-        requestedAt: at,
-        startedAt: at,
-        completedAt: status === "completed" ? at : null,
-        checkpointId: null,
-        contextHandoffId: null,
-      });
-      yield* message("ask", userRunId, "user", "Pay OVH tonight?", now);
-      yield* projectionStore.apply({
-        id: EventId.make("event:projection-shell-bot-turn:user-run"),
-        type: "run.created",
-        threadId,
-        runId: userRunId,
-        nodeId: NodeId.make("node:projection-shell-bot-turn:user"),
-        driver,
-        occurredAt: now,
-        payload: runPayload(userRunId, 1, "ask", "completed", now),
-      });
-      yield* message("answer", userRunId, "assistant", "Yes, pay it tonight.", answeredAt);
-
-      // Domino Chief's thanks starts a turn whose reply would only narrate the bots' talk.
-      yield* message("thanks", botRunId, "user", "Thanks, tell me once he pays.", later, {
-        relation: "child",
-      });
-      yield* projectionStore.apply({
-        id: EventId.make("event:projection-shell-bot-turn:bot-run"),
-        type: "run.created",
-        threadId,
-        runId: botRunId,
-        nodeId: NodeId.make("node:projection-shell-bot-turn:bot"),
-        driver,
-        occurredAt: later,
-        payload: runPayload(botRunId, 2, "thanks", "running", later),
-      });
-      yield* message(
-        "chatter",
-        botRunId,
-        "assistant",
-        "I'll tell Domino Chief.",
-        DateTime.add(later, { seconds: 1 }),
-      );
-      const setBotRun = (status: "waiting" | "completed") =>
-        projectionStore.apply({
-          id: EventId.make(`event:projection-shell-bot-turn:bot-run:${status}`),
-          type: "run.updated",
+        const message = (
+          id: string,
+          runId: RunId,
+          role: "user" | "assistant",
+          text: string,
+          at: DateTime.Utc,
+          bot?: { readonly relation: "child" | "background" },
+        ) =>
+          projectionStore.apply({
+            id: EventId.make(`event:projection-shell-bot-turn-${origin}:message:${id}`),
+            type: "message.updated",
+            threadId,
+            occurredAt: at,
+            payload: {
+              createdBy: role === "user" && bot === undefined ? "user" : "agent",
+              creationSource: role === "user" && bot === undefined ? "web" : "server",
+              ...(bot === undefined
+                ? {}
+                : {
+                    context: {
+                      version: 1 as const,
+                      records: [],
+                      ...(origin === "an outside chat" && bot.relation === "child"
+                        ? { chat: { channel: "telegram", senderName: "Domino Chief" } }
+                        : {
+                            bot: {
+                              projectId: ProjectId.make("project:domino"),
+                              name: "Domino Chief",
+                              relation: bot.relation,
+                            },
+                          }),
+                    },
+                  }),
+              id: MessageId.make(`message:projection-shell-bot-turn-${origin}:${id}`),
+              threadId,
+              runId,
+              nodeId: null,
+              role,
+              text,
+              attachments: [],
+              streaming: false,
+              createdAt: at,
+              updatedAt: at,
+            },
+          });
+        const runPayload = (
+          runId: RunId,
+          ordinal: number,
+          prompt: string,
+          status: "running" | "waiting" | "completed",
+          at: DateTime.Utc,
+        ) => ({
+          id: runId,
           threadId,
-          occurredAt: later,
-          payload: runPayload(botRunId, 2, "thanks", status, later),
+          ordinal,
+          providerInstanceId,
+          modelSelection,
+          providerThreadId: null,
+          userMessageId: MessageId.make(`message:projection-shell-bot-turn-${origin}:${prompt}`),
+          rootNodeId: null,
+          activeAttemptId: null,
+          status,
+          requestedAt: at,
+          startedAt: at,
+          completedAt: status === "completed" ? at : null,
+          checkpointId: null,
+          contextHandoffId: null,
         });
+        yield* message("ask", userRunId, "user", "Pay OVH tonight?", now);
+        yield* projectionStore.apply({
+          id: EventId.make(`event:projection-shell-bot-turn-${origin}:user-run`),
+          type: "run.created",
+          threadId,
+          runId: userRunId,
+          nodeId: NodeId.make(`node:projection-shell-bot-turn-${origin}:user`),
+          driver,
+          occurredAt: now,
+          payload: runPayload(userRunId, 1, "ask", "completed", now),
+        });
+        yield* message("answer", userRunId, "assistant", "Yes, pay it tonight.", answeredAt);
 
-      const presented = Effect.gen(function* () {
-        const sqlShell = (yield* projectionStore.getShellSnapshot()).threads.find(
-          (thread) => thread.id === threadId,
-        );
-        const memoryShell = ProjectionStore.threadShellFromProjection(
-          yield* projectionStore.getThreadProjection(threadId),
-        );
-        return [sqlShell, memoryShell].map((shell) => ({
-          latestRunId: shell?.latestRunId ?? null,
-          activeRunId: shell?.activeRunId ?? null,
-          latestVisibleMessage: shell?.latestVisibleMessage?.text ?? null,
-        }));
-      });
-      const userTurn = {
-        latestRunId: userRunId,
-        activeRunId: null,
-        latestVisibleMessage: "Yes, pay it tonight.",
-      };
-      assert.deepStrictEqual(yield* presented, [userTurn, userTurn]);
-      // A finished turn waits on its checkpoint before it completes.
-      yield* setBotRun("waiting");
-      assert.deepStrictEqual(yield* presented, [userTurn, userTurn]);
-      yield* setBotRun("completed");
-      assert.deepStrictEqual(yield* presented, [userTurn, userTurn]);
-
-      yield* projectionStore.apply({
-        id: EventId.make("event:projection-shell-bot-turn:tell-user"),
-        type: "turn-item.updated",
-        threadId,
-        runId: botRunId,
-        driver,
-        occurredAt: later,
-        payload: {
-          id: TurnItemId.make("item:projection-shell-bot-turn:tell-user"),
+        // Domino Chief's thanks starts a turn whose reply would only narrate the bots' talk.
+        yield* message("thanks", botRunId, "user", "Thanks, tell me once he pays.", later, {
+          relation: "child",
+        });
+        yield* projectionStore.apply({
+          id: EventId.make(`event:projection-shell-bot-turn-${origin}:bot-run`),
+          type: "run.created",
           threadId,
           runId: botRunId,
-          nodeId: null,
-          providerThreadId: null,
-          providerTurnId: null,
-          nativeItemRef: null,
-          parentItemId: null,
-          ordinal: 1,
-          type: "dynamic_tool",
-          status: "completed",
-          title: "Tell the user",
-          toolName: "mcp__boops__tell_user",
-          input: {},
-          startedAt: later,
-          completedAt: later,
-          updatedAt: later,
-        },
-      });
-      const toldUser = {
-        latestRunId: botRunId,
-        activeRunId: null,
-        latestVisibleMessage: "I'll tell Domino Chief.",
-      };
-      assert.deepStrictEqual(yield* presented, [toldUser, toldUser]);
+          nodeId: NodeId.make(`node:projection-shell-bot-turn-${origin}:bot`),
+          driver,
+          occurredAt: later,
+          payload: runPayload(botRunId, 2, "thanks", "running", later),
+        });
+        yield* message(
+          "chatter",
+          botRunId,
+          "assistant",
+          "I'll tell Domino Chief.",
+          DateTime.add(later, { seconds: 1 }),
+        );
+        const setBotRun = (status: "waiting" | "completed") =>
+          projectionStore.apply({
+            id: EventId.make(`event:projection-shell-bot-turn-${origin}:bot-run:${status}`),
+            type: "run.updated",
+            threadId,
+            occurredAt: later,
+            payload: runPayload(botRunId, 2, "thanks", status, later),
+          });
 
-      // The user writing into a bot's turn while it runs gets that turn's answer.
-      const steeredRunId = RunId.make("run:projection-shell-bot-turn:steered");
-      const steeredAt = DateTime.add(later, { seconds: 2 });
-      yield* message("paid", steeredRunId, "user", "He paid.", steeredAt, { relation: "child" });
-      yield* projectionStore.apply({
-        id: EventId.make("event:projection-shell-bot-turn:steered-run"),
-        type: "run.created",
-        threadId,
-        runId: steeredRunId,
-        nodeId: NodeId.make("node:projection-shell-bot-turn:steered"),
-        driver,
-        occurredAt: steeredAt,
-        payload: runPayload(steeredRunId, 3, "paid", "completed", steeredAt),
-      });
-      yield* message("check", steeredRunId, "user", "Did Domino get it?", steeredAt);
-      yield* message(
-        "check-answer",
-        steeredRunId,
-        "assistant",
-        "Yes, Domino has it.",
-        DateTime.add(steeredAt, { seconds: 1 }),
-      );
-      const steered = {
-        latestRunId: steeredRunId,
-        activeRunId: null,
-        latestVisibleMessage: "Yes, Domino has it.",
-      };
-      assert.deepStrictEqual(yield* presented, [steered, steered]);
-    }),
+        const presented = Effect.gen(function* () {
+          const sqlShell = (yield* projectionStore.getShellSnapshot()).threads.find(
+            (thread) => thread.id === threadId,
+          );
+          const memoryShell = ProjectionStore.threadShellFromProjection(
+            yield* projectionStore.getThreadProjection(threadId),
+          );
+          return [sqlShell, memoryShell].map((shell) => ({
+            latestRunId: shell?.latestRunId ?? null,
+            activeRunId: shell?.activeRunId ?? null,
+            latestVisibleMessage: shell?.latestVisibleMessage?.text ?? null,
+          }));
+        });
+        const userTurn = {
+          latestRunId: userRunId,
+          activeRunId: null,
+          latestVisibleMessage: "Yes, pay it tonight.",
+        };
+        assert.deepStrictEqual(yield* presented, [userTurn, userTurn]);
+        // A finished turn waits on its checkpoint before it completes.
+        yield* setBotRun("waiting");
+        assert.deepStrictEqual(yield* presented, [userTurn, userTurn]);
+        yield* setBotRun("completed");
+        assert.deepStrictEqual(yield* presented, [userTurn, userTurn]);
+
+        yield* projectionStore.apply({
+          id: EventId.make(`event:projection-shell-bot-turn-${origin}:tell-user`),
+          type: "turn-item.updated",
+          threadId,
+          runId: botRunId,
+          driver,
+          occurredAt: later,
+          payload: {
+            id: TurnItemId.make(`item:projection-shell-bot-turn-${origin}:tell-user`),
+            threadId,
+            runId: botRunId,
+            nodeId: null,
+            providerThreadId: null,
+            providerTurnId: null,
+            nativeItemRef: null,
+            parentItemId: null,
+            ordinal: 1,
+            type: "dynamic_tool",
+            status: "completed",
+            title: "Tell the user",
+            toolName: "mcp__boops__tell_user",
+            input: {},
+            startedAt: later,
+            completedAt: later,
+            updatedAt: later,
+          },
+        });
+        const toldUser = {
+          latestRunId: botRunId,
+          activeRunId: null,
+          latestVisibleMessage: "I'll tell Domino Chief.",
+        };
+        assert.deepStrictEqual(yield* presented, [toldUser, toldUser]);
+
+        // The user writing into a bot's turn while it runs gets that turn's answer.
+        const steeredRunId = RunId.make(`run:projection-shell-bot-turn-${origin}:steered`);
+        const steeredAt = DateTime.add(later, { seconds: 2 });
+        yield* message("paid", steeredRunId, "user", "He paid.", steeredAt, { relation: "child" });
+        yield* projectionStore.apply({
+          id: EventId.make(`event:projection-shell-bot-turn-${origin}:steered-run`),
+          type: "run.created",
+          threadId,
+          runId: steeredRunId,
+          nodeId: NodeId.make(`node:projection-shell-bot-turn-${origin}:steered`),
+          driver,
+          occurredAt: steeredAt,
+          payload: runPayload(steeredRunId, 3, "paid", "completed", steeredAt),
+        });
+        yield* message("check", steeredRunId, "user", "Did Domino get it?", steeredAt);
+        yield* message(
+          "check-answer",
+          steeredRunId,
+          "assistant",
+          "Yes, Domino has it.",
+          DateTime.add(steeredAt, { seconds: 1 }),
+        );
+        const steered = {
+          latestRunId: steeredRunId,
+          activeRunId: null,
+          latestVisibleMessage: "Yes, Domino has it.",
+        };
+        assert.deepStrictEqual(yield* presented, [steered, steered]);
+      }),
   );
 
   it.effect("only exposes interruptible runs through the shell activeRunId", () =>

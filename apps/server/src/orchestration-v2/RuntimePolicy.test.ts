@@ -19,6 +19,7 @@ import type { ProviderInstance } from "@t3tools/provider-core/server/driver";
 import { acpPermissionDisposition } from "@t3tools/provider-acp/server/clientPolicy";
 import * as ServerSettings from "../serverSettings.ts";
 import * as ProviderInstanceRegistry from "../provider/ProviderInstanceRegistry.ts";
+import * as ChatThreadStore from "../chatChannels/ChatThreadStore.ts";
 import * as ProjectStore from "./ProjectStore.ts";
 import * as RuntimePolicy from "./RuntimePolicy.ts";
 
@@ -79,9 +80,21 @@ const providerInstanceFor = (instanceId: ProviderInstanceId) =>
     },
   }) as ProviderInstance;
 
-const layerWithPolicy = (policy?: ManagedPolicySummary, autonomy: BotAutonomy = "full") =>
+const layerWithPolicy = (
+  policy?: ManagedPolicySummary,
+  autonomy: BotAutonomy = "full",
+  options: { readonly inChat?: boolean } = {},
+) =>
   RuntimePolicy.layerFromProjectStore.pipe(
     Layer.provide(ServerSettings.layerTest({}, policy)),
+    Layer.provide(
+      options.inChat === true
+        ? Layer.mock(ChatThreadStore.ChatThreadStore)({
+            chatOf: () =>
+              Effect.succeedSome({ projectId, channel: "telegram" as const, chatId: "-100" }),
+          })
+        : ChatThreadStore.layerNone,
+    ),
     Layer.provide(
       Layer.succeed(ProviderInstanceRegistry.ProviderInstanceRegistry, {
         getInstance: (instanceId) => Effect.succeed(providerInstanceFor(instanceId)),
@@ -197,6 +210,29 @@ it.layer(
     }),
   );
 });
+
+it.layer(layerWithPolicy(undefined, "full", { inChat: true }))(
+  "RuntimePolicyV2 for an outside chat's thread",
+  (it) => {
+    it.effect("confines a full-access bot to its home folder", () =>
+      Effect.gen(function* () {
+        const policy = yield* RuntimePolicy.RuntimePolicyV2;
+        const now = yield* DateTime.now;
+        assert.deepInclude(
+          yield* policy.resolve({
+            thread: makeThread({ now, worktreePath: null, runtimeMode: "full-access" }),
+            modelSelection,
+          }),
+          {
+            runtimeMode: "full-access",
+            approvalPolicy: "never",
+            sandboxPolicy: RuntimePolicy.HOME_FOLDER_SANDBOX_POLICY,
+          },
+        );
+      }),
+    );
+  },
+);
 
 it.layer(layerWithPolicy(undefined, "home-folder"))(
   "RuntimePolicyV2 for a home-folder bot",

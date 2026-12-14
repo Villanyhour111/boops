@@ -351,12 +351,27 @@ export const BotCallMessageOrigin = Schema.Struct({
 });
 export type BotCallMessageOrigin = typeof BotCallMessageOrigin.Type;
 
+/**
+ * Marks a message someone wrote to the bot in an outside chat, such as a Telegram group. The
+ * message `text` is their words; the server adds a routing line from this when it hands the text
+ * to the agent. Only the server sets it.
+ */
+export const ChatMessageOrigin = Schema.Struct({
+  /** A `ChatChannelKind`, kept open so clients still read channels added after them. */
+  channel: TrimmedNonEmptyString,
+  /** The group's title; absent in a direct chat. */
+  chatTitle: Schema.optional(TrimmedNonEmptyString),
+  senderName: TrimmedNonEmptyString,
+});
+export type ChatMessageOrigin = typeof ChatMessageOrigin.Type;
+
 /** Structured context riding on a user message. Undecodable records are dropped, not fatal. */
 export const OrchestrationMessageContext = Schema.Struct({
   version: Schema.Literal(1),
   guest: Schema.optional(GuestMessageAttribution),
   bot: Schema.optional(BotMessageOrigin),
   call: Schema.optional(BotCallMessageOrigin),
+  chat: Schema.optional(ChatMessageOrigin),
   records: Schema.Array(Schema.Unknown)
     .check(
       Schema.isMaxLength(COMPOSER_CONTEXT_MAX_RECORDS),

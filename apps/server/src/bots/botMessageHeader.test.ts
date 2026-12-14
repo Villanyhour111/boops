@@ -49,6 +49,18 @@ describe("withBotMessageHeader", () => {
     );
   });
 
+  it("names who wrote in an outside chat and where the reply goes", () => {
+    const chat = (chatTitle?: string) => ({
+      version: 1 as const,
+      records: [],
+      chat: { channel: "telegram", senderName: "Anna", ...(chatTitle ? { chatTitle } : {}) },
+    });
+    expect(withBotMessageHeader("Who's driving?", chat("Ski trip"))).toMatch(
+      /^\[From Anna in the Telegram group "Ski trip"\.[^\n]*tell_main_conversation[^\n]*\]\n\nWho's driving\?$/,
+    );
+    expect(withBotMessageHeader("hi", chat())).toMatch(/^\[From Anna in a direct Telegram chat\./);
+  });
+
   it("leaves other messages alone", () => {
     expect(withBotMessageHeader("hi", undefined)).toBe("hi");
     expect(withBotMessageHeader("hi", { version: 1, records: [] })).toBe("hi");

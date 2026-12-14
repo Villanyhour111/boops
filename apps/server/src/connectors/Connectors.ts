@@ -19,6 +19,7 @@ import {
   type ConnectorsReauthenticateInput,
   type ConnectorsReauthenticateResult,
   type ConnectorsRenameInput,
+  type ConnectorsSetSharingInput,
   type ConnectorsSetBotConnectionInput,
   type ConnectorsSnapshot,
   type ConnectorsStartOAuthInput,
@@ -54,6 +55,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import * as Stream from "effect/Stream";
 import * as HttpClient from "effect/http/HttpClient";
 
+import * as ChatThreadStore from "../chatChannels/ChatThreadStore.ts";
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
 import {
   type ConnectionRow,
@@ -89,6 +91,7 @@ const toConnection = (row: ConnectionRow): ConnectorConnection => ({
   statusDetail: row.status_detail,
   toolCount: row.tool_count,
   serverName: row.server_name,
+  sharing: row.sharing === "shared" ? "shared" : "private",
   createdAt: row.created_at,
   updatedAt: row.updated_at,
 });
@@ -231,6 +234,10 @@ export class Connectors extends Context.Service<
     readonly setBotConnection: (
       input: ConnectorsSetBotConnectionInput,
     ) => Effect.Effect<void, ConnectorError>;
+    /** Shared connections also reach bots' outside chats; private ones only the owner's threads. */
+    readonly setSharing: (
+      input: ConnectorsSetSharingInput,
+    ) => Effect.Effect<ConnectorConnection, ConnectorError>;
     readonly answerRequest: (
       input: ConnectorsAnswerRequestInput,
     ) => Effect.Effect<void, ConnectorError>;
@@ -274,6 +281,7 @@ const make = Effect.gen(function* () {
   const digest = yield* Digest.Digest;
   const projects = yield* ProjectService.ProjectService;
   const threadManagement = yield* ThreadManagementService.ThreadManagementService;
+  const chatThreads = yield* ChatThreadStore.ChatThreadStore;
 
   const credentials = yield* ConnectorCredentials;
   const published = credentials.publish;
@@ -315,7 +323,7 @@ const make = Effect.gen(function* () {
   const setStatus = credentials.setStatus;
 
   const insertRow = Effect.fn("Connectors.insertRow")(function* (
-    row: Omit<ConnectionRow, "created_at" | "updated_at">,
+    row: Omit<ConnectionRow, "created_at" | "updated_at" | "sharing">,
   ) {
     const now = yield* nowIso;
     yield* sql`
@@ -610,6 +618,7 @@ const make = Effect.gen(function* () {
       status_detail: null,
       tool_count: null,
       oauth_json: null,
+      sharing: "private",
       created_at: "",
       updated_at: "",
     };
@@ -637,6 +646,19 @@ const make = Effect.gen(function* () {
     yield* published;
     return toConnection(yield* requireRow(input.connectionId));
   });
+
+  const setSharing: Connectors["Service"]["setSharing"] = Effect.fn("Connectors.setSharing")(
+    function* (input) {
+      yield* requireRow(input.connectionId);
+      const now = yield* nowIso;
+      yield* sql`
+        UPDATE connector_connections SET sharing = ${input.sharing}, updated_at = ${now}
+        WHERE connection_id = ${input.connectionId}
+      `.pipe(Effect.mapError(storage));
+      yield* published;
+      return toConnection(yield* requireRow(input.connectionId));
+    },
+  );
 
   const reauthenticate: Connectors["Service"]["reauthenticate"] = Effect.fn(
     "Connectors.reauthenticate",
@@ -760,11 +782,21 @@ const make = Effect.gen(function* () {
       .getThreadRecords(threadId, [], { messageRoles: [] })
       .pipe(Effect.map((records) => records.thread.projectId));
 
-  const botConnectionsForThread = (threadId: ThreadId) =>
-    projectOfThread(threadId).pipe(
-      Effect.flatMap((projectId) => projects.getById(projectId)),
-      Effect.map((project) => Option.getOrUndefined(project)?.connectionIds ?? []),
-    );
+  const isChatThread = (threadId: ThreadId) =>
+    chatThreads.chatOf(threadId).pipe(Effect.map(Option.isSome));
+
+  /** The connections on for the thread's bot that this thread may use: only shared ones in a chat. */
+  const botConnectionsForThread = Effect.fnUntraced(function* (threadId: ThreadId) {
+    const projectId = yield* projectOfThread(threadId);
+    const ids = Option.getOrUndefined(yield* projects.getById(projectId))?.connectionIds ?? [];
+    if (ids.length === 0 || !(yield* isChatThread(threadId))) return ids;
+    const shared = yield* sql<{ readonly connection_id: string }>`
+      SELECT connection_id FROM connector_connections
+      WHERE sharing = 'shared' AND connection_id IN ${sql.in(ids)}
+    `;
+    const sharedIds = new Set(shared.map((row) => row.connection_id));
+    return ids.filter((id) => sharedIds.has(id));
+  });
 
   const readCard = (threadId: ThreadId, turnItemId: TurnItemId) =>
     threadManagement
@@ -910,16 +942,22 @@ const make = Effect.gen(function* () {
   ) {
     const threadScope = yield* McpInvocationContext.requireThreadScope(scope, operation);
     const threadId = threadScope.thread.threadId;
-    const connectionIds = yield* botConnectionsForThread(threadId).pipe(
-      Effect.mapError(() => mcpFailure("thread_not_found", "This thread no longer exists.")),
-    );
-    return { threadScope, threadId, enabled: new Set<string>(connectionIds) };
+    const gone = () => mcpFailure("thread_not_found", "This thread no longer exists.");
+    const projectId = yield* projectOfThread(threadId).pipe(Effect.mapError(gone));
+    const project = yield* projects.getById(projectId).pipe(Effect.mapError(gone));
+    const inChat = yield* isChatThread(threadId).pipe(Effect.mapError(gone));
+    return {
+      threadScope,
+      threadId,
+      enabled: new Set<string>(Option.getOrUndefined(project)?.connectionIds ?? []),
+      inChat,
+    };
   });
 
   const listForCaller: Connectors["Service"]["listForCaller"] = Effect.fn(
     "Connectors.listForCaller",
   )(function* (scope) {
-    const { enabled } = yield* callerBot(scope, "list_connectors");
+    const { enabled, inChat } = yield* callerBot(scope, "list_connectors");
     const rows = yield* readRows.pipe(
       Effect.mapError((error) => mcpFailure("orchestration_error", error.message)),
     );
@@ -937,9 +975,11 @@ const make = Effect.gen(function* () {
         catalogId: row.catalog_id,
         url: row.url,
         serverName: row.server_name,
-        status: enabled.has(row.connection_id)
-          ? (row.status as ConnectorConnection["status"])
-          : ("not_enabled" as const),
+        status: !enabled.has(row.connection_id)
+          ? ("not_enabled" as const)
+          : inChat && row.sharing !== "shared"
+            ? ("private" as const)
+            : (row.status as ConnectorConnection["status"]),
       })),
     };
   });
@@ -958,7 +998,17 @@ const make = Effect.gen(function* () {
       );
     }
     const url = entry?.url ?? input.url!;
-    const { threadScope, threadId, enabled } = yield* callerBot(scope, "request_connection");
+    const { threadScope, threadId, enabled, inChat } = yield* callerBot(
+      scope,
+      "request_connection",
+    );
+    // The owner may not watch a chat's thread, and its people must not grant themselves access.
+    if (inChat) {
+      return yield* mcpFailure(
+        "invalid_request",
+        "Connections can't be requested from an outside chat. The owner manages them in Boops.",
+      );
+    }
     const rows = yield* readRows.pipe(
       Effect.mapError((error) => mcpFailure("orchestration_error", error.message)),
     );
@@ -1083,6 +1133,7 @@ const make = Effect.gen(function* () {
     remove,
     test,
     setBotConnection,
+    setSharing,
     answerRequest,
     listForCaller,
     requestConnection,

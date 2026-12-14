@@ -160,6 +160,7 @@ import {
   WS_RPC_SERVER_OPTIONS,
   withLateConfigDiscovery,
 } from "./ws.ts";
+import * as ChatChannels from "./chatChannels/ChatChannels.ts";
 import * as Connectors from "./connectors/Connectors.ts";
 import * as SidebarLayouts from "./sidebarLayout/SidebarLayouts.ts";
 import * as Artifacts from "./artifacts/Artifacts.ts";
@@ -819,6 +820,7 @@ const layerUnusedConfigRpcServices = Layer.mergeAll(
   Layer.mock(PeerLinks.PeerLinks)({}),
   Layer.mock(PeerLinkRequests.PeerLinkRequests)({}),
   Layer.mock(Connectors.Connectors)({ catalog: [] }),
+  Layer.mock(ChatChannels.ChatChannels)({}),
   Layer.mock(SidebarLayouts.SidebarLayouts)({}),
   Layer.mock(Artifacts.Artifacts)({}),
   Layer.mock(ArtifactShares.ArtifactShares)({}),

@@ -7,6 +7,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 
 import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
 import * as ProjectStore from "../orchestration-v2/ProjectStore.ts";
+import * as ChatThreadStore from "../chatChannels/ChatThreadStore.ts";
 import * as ConnectorCredentials from "./ConnectorCredentials.ts";
 
 /** The T3 server's proxy path for one connection; see ConnectorProxyHttp.ts. */
@@ -31,6 +32,7 @@ const make = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
   const projectionStore = yield* ProjectionStore.ProjectionStoreV2;
   const projects = yield* ProjectStore.ProjectStoreV2;
+  const chatThreads = yield* ChatThreadStore.ChatThreadStore;
   // Optional so the orchestration runtime builds without HTTP or secrets, as tests do.
   const credentials = yield* Effect.serviceOption(ConnectorCredentials.ConnectorCredentials);
 
@@ -46,9 +48,12 @@ const make = Effect.gen(function* () {
       });
       if (ids.length === 0) return [];
       if (Option.isSome(credentials)) yield* credentials.value.refreshDue(ids);
+      // An outside chat's thread gets only the connections the user shared.
+      const sharedOnly = Option.isSome(yield* chatThreads.chatOf(threadId));
       const rows = yield* sql<{ readonly server_name: string }>`
         SELECT server_name FROM connector_connections
         WHERE status = 'connected' AND connection_id IN ${sql.in(ids)}
+          AND (${sharedOnly ? 0 : 1} = 1 OR sharing = 'shared')
         ORDER BY server_name
       `;
       return rows.map((row) => row.server_name);
