@@ -5,13 +5,15 @@ import { useAndroidControlSizing } from "../../components/ui/useAndroidControlSi
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { Menu } from "../../components/ui/Menu";
 import type { ComposerMediaSource } from "../../lib/composerImages";
+import { isDocumentScannerSupported } from "../../native/documentScanner";
 
 const CAMERA: MenuAction = { id: "camera", title: "Camera", image: "camera" };
 const PHOTOS: MenuAction = { id: "photos", title: "Photos", image: "photo" };
+const SCAN: MenuAction = { id: "scan", title: "Scan document", image: "doc.viewfinder" };
 const FILES: MenuAction = { id: "files", title: "Files", image: "folder" };
 
-const MEDIA_ACTIONS = [CAMERA, PHOTOS];
-const ALL_ACTIONS = [CAMERA, PHOTOS, FILES];
+const MEDIA_ACTIONS = isDocumentScannerSupported() ? [CAMERA, PHOTOS, SCAN] : [CAMERA, PHOTOS];
+const ALL_ACTIONS = [...MEDIA_ACTIONS, FILES];
 
 export function ComposerAttachmentButton(props: {
   readonly disabled?: boolean;
@@ -52,6 +54,8 @@ export function ComposerAttachmentButton(props: {
       onPressAction={({ nativeEvent }) => {
         if (nativeEvent.event === "camera") {
           void props.onPickMedia("camera");
+        } else if (nativeEvent.event === "scan") {
+          void props.onPickMedia("scan");
         } else if (nativeEvent.event === "photos") {
           void props.onPickMedia("library");
         } else if (nativeEvent.event === "files") {
