@@ -1,42 +1,53 @@
 import { describe, expect, it } from "vite-plus/test";
-import type { NavigationState } from "@react-navigation/native";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 
-import type { RecentThreadShortcut } from "../../persistence/imperative";
-import {
-  activeThreadRef,
-  buildShortcutActions,
-  shortcutHref,
-  withRecentThreadShortcut,
-} from "./appShortcuts";
+import { buildShortcutActions, shortcutHref } from "./appShortcuts";
 
-function navState(route: { name: string; params?: unknown }): NavigationState {
-  return { index: 0, routes: [route] } as unknown as NavigationState;
+function bot(
+  suffix: string,
+  overrides: { pinnedAt?: string | null; mainThreadId?: string | null } = {},
+) {
+  const mainThreadId =
+    overrides.mainThreadId === undefined ? `thread-${suffix}` : overrides.mainThreadId;
+  return {
+    environmentId: EnvironmentId.make(`env-${suffix}`),
+    name: `Bot ${suffix}`,
+    mainThreadId: mainThreadId === null ? null : ThreadId.make(mainThreadId),
+    pinnedAt: overrides.pinnedAt ?? null,
+  };
 }
 
-function thread(suffix: string, title = `Thread ${suffix}`): RecentThreadShortcut {
-  return { environmentId: `env-${suffix}`, threadId: `thread-${suffix}`, title };
-}
-
-describe("withRecentThreadShortcut", () => {
-  it("moves a reopened thread to the front without duplicating it", () => {
-    const next = withRecentThreadShortcut([thread("a"), thread("b")], thread("b"));
-    expect(next.map((entry) => entry.threadId)).toEqual(["thread-b", "thread-a"]);
-  });
-
-  it("keeps the known title when a reopen records an empty one", () => {
-    const current = [thread("a", "Fix the build")];
-    const next = withRecentThreadShortcut(current, thread("a", ""));
-    expect(next).toBe(current);
-  });
-});
+const titles = (actions: ReturnType<typeof buildShortcutActions>) =>
+  actions.slice(1).map((action) => action.title);
 
 describe("buildShortcutActions", () => {
-  it("deep-links threads with encoded route params", () => {
+  it("lists pinned bots in pin order ahead of activity", () => {
     const actions = buildShortcutActions([
-      { environmentId: "env 1", threadId: "thread/2", title: "Spaced out" },
+      bot("a"),
+      bot("b", { pinnedAt: "2026-02-01T00:00:00.000Z" }),
+      bot("c", { pinnedAt: "2026-01-01T00:00:00.000Z" }),
+    ]);
+    expect(titles(actions)).toEqual(["Bot c", "Bot b"]);
+  });
+
+  it("falls back to the most recent bots with a conversation", () => {
+    const actions = buildShortcutActions([
+      bot("a"),
+      bot("b", { mainThreadId: null }),
+      bot("c"),
+      bot("d"),
+      bot("e"),
+    ]);
+    expect(actions[0]?.params?.href).toBe("/new");
+    expect(titles(actions)).toEqual(["Bot a", "Bot c", "Bot d"]);
+  });
+
+  it("deep-links the main thread with encoded route params", () => {
+    const actions = buildShortcutActions([
+      { ...bot("x", { mainThreadId: "thread/2" }), environmentId: EnvironmentId.make("env 1") },
     ]);
     expect(actions[1]?.params?.href).toBe("/threads/env%201/thread%2F2");
-    expect(actions[1]?.title).toBe("Spaced out");
+    expect(shortcutHref(actions[1]!)).toBe("/threads/env%201/thread%2F2");
   });
 });
 
@@ -70,29 +81,14 @@ describe("shortcutHref", () => {
   });
 });
 
-describe("activeThreadRef", () => {
-  it("returns null instead of throwing for malformed params", () => {
-    const malformed: unknown[] = [
-      undefined,
-      {},
-      { environmentId: "env-1" },
-      { environmentId: "", threadId: "thread-2" },
-      { environmentId: "   ", threadId: "thread-2" },
-      { environmentId: "env-1", threadId: "  " },
-      { environmentId: 42, threadId: "thread-2" },
-      { environmentId: { nested: true }, threadId: "thread-2" },
-      { environmentId: [], threadId: [] },
-    ];
-    for (const params of malformed) {
-      expect(activeThreadRef(navState({ name: "Thread", params }))).toBe(null);
-    }
-  });
-});
-
 describe("launcher shortcut ids", () => {
   it("cannot collide across different env/thread pairs", () => {
-    const a = buildShortcutActions([{ environmentId: "a-b", threadId: "c", title: "x" }]);
-    const b = buildShortcutActions([{ environmentId: "a", threadId: "b-c", title: "x" }]);
+    const a = buildShortcutActions([
+      { ...bot("x", { mainThreadId: "c" }), environmentId: EnvironmentId.make("a-b") },
+    ]);
+    const b = buildShortcutActions([
+      { ...bot("x", { mainThreadId: "b-c" }), environmentId: EnvironmentId.make("a") },
+    ]);
     expect(a[1]?.id).not.toBe(b[1]?.id);
   });
 });

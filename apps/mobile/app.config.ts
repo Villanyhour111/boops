@@ -450,6 +450,11 @@ const config: ExpoConfig = {
     ],
     "./plugins/withIosCocoaPodsUuidCache.cjs",
     "./plugins/withIosCallKit.cjs",
+    // Siri and Shortcuts "Message a bot"; the intents read the bot list from the App Group.
+    [
+      "./plugins/withIosAppIntents.cjs",
+      isIosPersonalTeamBuild ? {} : { appGroupId: appGroupIdentifier },
+    ],
     // The watch app in targets/watch, embedded in the iPhone app.
     ["@bacons/apple-targets", { appleTeamId }],
     ...(isIosPersonalTeamBuild ? [] : [notificationServicePlugin]),

@@ -1,7 +1,5 @@
-import * as Arr from "effect/Array";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
-import { pipe } from "effect/Function";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
@@ -10,7 +8,6 @@ import * as MobileSecureStorage from "./mobile-secure-storage";
 
 const AGENT_AWARENESS_DEVICE_ID_KEY = "t3code.agent-awareness.device-id";
 const AGENT_AWARENESS_REGISTRATION_KEY = "t3code.agent-awareness.registration";
-const RECENT_THREAD_SHORTCUTS_KEY = "t3code.recent-thread-shortcuts";
 const encodeJson = Schema.encodeUnknownEffect(Schema.fromJsonString(Schema.Unknown));
 
 export class MobileStorageDecodeError extends Schema.TaggedError<MobileStorageDecodeError>()(
@@ -52,12 +49,6 @@ export interface AgentAwarenessRegistrationRecord {
   readonly pushToStartToken?: string;
 }
 
-export interface RecentThreadShortcut {
-  readonly environmentId: string;
-  readonly threadId: string;
-  readonly title: string;
-}
-
 export class MobileStorage extends Context.Service<
   MobileStorage,
   {
@@ -82,16 +73,6 @@ export class MobileStorage extends Context.Service<
     readonly clearAgentAwarenessRegistrationRecord: Effect.Effect<
       void,
       MobileSecureStorage.MobileSecureStorageError
-    >;
-    readonly loadRecentThreadShortcuts: Effect.Effect<
-      ReadonlyArray<RecentThreadShortcut>,
-      MobileSecureStorage.MobileSecureStorageError
-    >;
-    readonly saveRecentThreadShortcuts: (
-      threads: ReadonlyArray<RecentThreadShortcut>,
-    ) => Effect.Effect<
-      void,
-      MobileSecureStorage.MobileSecureStorageError | MobileStorageEncodeError
     >;
   }
 >()("@t3tools/mobile/persistence/mobile-storage/MobileStorage") {}
@@ -162,24 +143,6 @@ export const make = Effect.fn("MobileStorage.make")(function* () {
     }),
   );
 
-  const loadRecentThreadShortcuts = readJson<{
-    readonly threads?: ReadonlyArray<RecentThreadShortcut>;
-  }>(RECENT_THREAD_SHORTCUTS_KEY).pipe(
-    Effect.map((parsed) =>
-      pipe(
-        parsed?.threads ?? [],
-        Arr.filter(
-          (thread) =>
-            typeof thread?.environmentId === "string" &&
-            thread.environmentId.length > 0 &&
-            typeof thread.threadId === "string" &&
-            thread.threadId.length > 0 &&
-            typeof thread.title === "string",
-        ),
-      ),
-    ),
-  );
-
   return MobileStorage.of({
     loadOrCreateAgentAwarenessDeviceId,
     loadAgentAwarenessDeviceId,
@@ -190,10 +153,6 @@ export const make = Effect.fn("MobileStorage.make")(function* () {
     clearAgentAwarenessRegistrationRecord: secureStorage.setItem(
       AGENT_AWARENESS_REGISTRATION_KEY,
       "",
-    ),
-    loadRecentThreadShortcuts,
-    saveRecentThreadShortcuts: Effect.fn("MobileStorage.saveRecentThreadShortcuts")((threads) =>
-      writeJson(RECENT_THREAD_SHORTCUTS_KEY, { threads }),
     ),
   });
 });
