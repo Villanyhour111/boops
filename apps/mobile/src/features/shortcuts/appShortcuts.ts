@@ -1,10 +1,7 @@
 import type { Action } from "expo-quick-actions";
-import type { NavigationState } from "@react-navigation/native";
-import { EnvironmentId, ThreadId, type ScopedThreadRef } from "@t3tools/contracts";
+import type { BotRow } from "@t3tools/client-runtime/state/bot-list";
 
-import type { RecentThreadShortcut } from "../../persistence/imperative";
-
-const MAX_RECENT_THREAD_SHORTCUTS = 3;
+const MAX_BOT_SHORTCUTS = 3;
 
 const NEW_TASK_SHORTCUT_ID = "new-task";
 const NEW_TASK_SHORTCUT_HREF = "/new";
@@ -13,51 +10,7 @@ const SHORTCUT_ICON = "shortcut_icon";
 
 const THREAD_SHORTCUT_HREF_PATTERN = /^\/threads\/[^/?#]+\/[^/?#]+$/;
 
-function threadShortcutHref(thread: RecentThreadShortcut): string {
-  return `/threads/${encodeURIComponent(thread.environmentId)}/${encodeURIComponent(thread.threadId)}`;
-}
-
-function firstRouteParam(value: string | string[] | undefined): string | null {
-  if (Array.isArray(value)) {
-    return value[0] ?? null;
-  }
-
-  return value ?? null;
-}
-
-/** Never throw: malformed deep-link or restored ids can fail schema constructors during root-stack render. */
-export function activeThreadRef(state: NavigationState): ScopedThreadRef | null {
-  const route = state.routes[state.index];
-  if (route?.name !== "Thread") {
-    return null;
-  }
-
-  try {
-    const params = route.params as
-      | {
-          readonly environmentId?: string | string[];
-          readonly threadId?: string | string[];
-        }
-      | undefined;
-    const environmentId = firstRouteParam(params?.environmentId)?.trim();
-    const threadId = firstRouteParam(params?.threadId)?.trim();
-    if (!environmentId || !threadId) {
-      return null;
-    }
-
-    return {
-      environmentId: EnvironmentId.make(environmentId),
-      threadId: ThreadId.make(threadId),
-    };
-  } catch {
-    return null;
-  }
-}
-
-function threadShortcutLabel(thread: RecentThreadShortcut): string {
-  const title = thread.title.trim();
-  return title.length > 0 ? title : "Thread";
-}
+type ShortcutBot = Pick<BotRow, "environmentId" | "name" | "mainThreadId" | "pinnedAt">;
 
 /** Launcher shortcuts survive updates; allowlist destinations so malformed or stale paths cannot navigate. */
 export function shortcutHref(action: Action): string | null {
@@ -69,26 +22,17 @@ export function shortcutHref(action: Action): string | null {
   return href === NEW_TASK_SHORTCUT_HREF || THREAD_SHORTCUT_HREF_PATTERN.test(href) ? href : null;
 }
 
-export function withRecentThreadShortcut(
-  current: ReadonlyArray<RecentThreadShortcut>,
-  opened: RecentThreadShortcut,
-): ReadonlyArray<RecentThreadShortcut> {
-  const existing = current.find(
-    (thread) =>
-      thread.environmentId === opened.environmentId && thread.threadId === opened.threadId,
+/**
+ * "New task", then pinned bots in pin order, or the most recently active when none is pinned.
+ * `bots` arrives sorted by activity; a bot without a conversation yet has no thread to open.
+ */
+export function buildShortcutActions(bots: ReadonlyArray<ShortcutBot>): Action[] {
+  const reachable = bots.flatMap((bot) =>
+    bot.mainThreadId === null ? [] : [{ ...bot, mainThreadId: bot.mainThreadId }],
   );
-  const title = opened.title.trim().length > 0 ? opened.title : (existing?.title ?? opened.title);
-  if (current[0] === existing && existing !== undefined && existing.title === title) {
-    return current;
-  }
-
-  return [
-    { environmentId: opened.environmentId, threadId: opened.threadId, title },
-    ...current.filter((thread) => thread !== existing),
-  ].slice(0, MAX_RECENT_THREAD_SHORTCUTS);
-}
-
-export function buildShortcutActions(recents: ReadonlyArray<RecentThreadShortcut>): Action[] {
+  const pinned = reachable
+    .filter((bot) => bot.pinnedAt !== null)
+    .sort((a, b) => (a.pinnedAt ?? "").localeCompare(b.pinnedAt ?? ""));
   return [
     {
       id: NEW_TASK_SHORTCUT_ID,
@@ -96,12 +40,15 @@ export function buildShortcutActions(recents: ReadonlyArray<RecentThreadShortcut
       icon: SHORTCUT_ICON,
       params: { href: NEW_TASK_SHORTCUT_HREF },
     },
-    ...recents.slice(0, MAX_RECENT_THREAD_SHORTCUTS).map((thread): Action => ({
+    ...(pinned.length > 0 ? pinned : reachable).slice(0, MAX_BOT_SHORTCUTS).map((bot): Action => {
+      const href = `/threads/${encodeURIComponent(bot.environmentId)}/${encodeURIComponent(bot.mainThreadId)}`;
       // URI-encoded hrefs avoid env/thread id collisions that plain hyphen joins allow.
-      id: `thread:${threadShortcutHref(thread)}`,
-      title: threadShortcutLabel(thread),
-      icon: SHORTCUT_ICON,
-      params: { href: threadShortcutHref(thread) },
-    })),
+      return {
+        id: `thread:${href}`,
+        title: bot.name.trim() || "Bot",
+        icon: SHORTCUT_ICON,
+        params: { href },
+      };
+    }),
   ];
 }

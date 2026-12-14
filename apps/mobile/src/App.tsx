@@ -39,10 +39,8 @@ import {
   installAgentNotificationNavigation,
   setAgentNotificationPathname,
 } from "./features/agent-awareness/notificationNavigation";
-import {
-  installAppShortcuts,
-  recordAppShortcutNavigationState,
-} from "./features/shortcuts/appShortcutsRuntime";
+import { installAppShortcuts } from "./features/shortcuts/appShortcutsRuntime";
+import { installBotMessageIntents } from "./features/shortcuts/botMessageIntentsRuntime";
 import {
   AppearancePreferencesProvider,
   installAppearanceRuntime,
@@ -172,7 +170,6 @@ function handleNavigationStateChange(state: NavigationState | undefined): void {
   resolvePendingThreadPromptLink(state);
   if (!state) return;
   setAgentNotificationPathname(workspaceLocationFromState(state).pathname);
-  recordAppShortcutNavigationState(state);
   pruneNewTaskFlowStates(state);
   pruneNewTaskBranchCheckouts(state);
   pruneIncomingShareImports(state);
@@ -204,6 +201,7 @@ const appServiceDisposers = [
   installBotAvatarExport(),
   installWatchSync(),
   installAppShortcuts(linkToAppPath),
+  installBotMessageIntents(linkToAppPath),
   installAppUpdateChecks(),
   installShowcaseCapture(rootPathnameFromState),
 ];
