@@ -46,21 +46,6 @@ for an independent server.
 To try Boops once without installing it, run `npx boops-cli@latest` instead (needs
 Node.js for `npx`).
 
-### Intel Macs
-
-There is no `boops` executable for Intel Macs (the desktop app is available). To
-run a server there, build it from source with `vp`, which provides the Node version it needs
-([Install vp](../../README.md#install-vp)):
-
-```bash
-git clone https://github.com/szokeptr/boops
-cd boops && vp i && vp run build:desktop
-node apps/server/dist/bin.mjs
-```
-
-`boops update` and the background service do not apply to a server run this way;
-update it with `git pull` and a rebuild.
-
 ## Desktop app
 
 Download the desktop app from [getboops.com/download](https://getboops.com/download)
