@@ -7,5 +7,5 @@ module.exports = () => ({
   bundleIdentifier: ".watchkitapp",
   deploymentTarget: "11.0",
   icon: "../../../../assets/prod/black-ios-1024.png",
-  frameworks: ["SwiftUI", "AVFAudio", "WatchConnectivity"],
+  frameworks: ["SwiftUI", "AVFAudio", "CallKit", "WatchConnectivity"],
 });

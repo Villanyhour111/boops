@@ -76,6 +76,14 @@ function connectedEnvironments(): ReadonlyArray<WatchEnvironment> {
               onSome: (profile) =>
                 profile._tag === "BearerConnectionProfile" ? profile.httpBaseUrl : null,
             }),
+            viaConnect:
+              presentation.entry.target._tag === "RelayConnectionTarget" ||
+              Option.exists(
+                presentation.entry.profile,
+                (profile) =>
+                  profile._tag === "BearerConnectionProfile" &&
+                  profile.authorization === "t3-connect",
+              ),
           },
         ]
       : [],
@@ -95,16 +103,21 @@ export function installWatchSync(): () => void {
   let lastSent: string | null = null;
   // Each credential is probed once per launch; a revoked one is re-minted.
   const probed = new Set<EnvironmentId>();
+  // A tunnel that is down at mint time gives no Connect URL either; ask once per launch.
+  const askedForConnectUrl = new Set<EnvironmentId>();
 
-  const credentialFor = async (
-    environmentId: EnvironmentId,
-  ): Promise<StoredWatchCredential | null> => {
+  const credentialFor = async ({
+    environmentId,
+    viaConnect,
+  }: WatchEnvironment): Promise<StoredWatchCredential | null> => {
     let stored = await readCredential(environmentId);
     if (stored !== null && !probed.has(environmentId)) {
       probed.add(environmentId);
       if (!(await stillAccepted(stored))) stored = null;
     }
-    if (!needsNewWatchCredential(stored, Date.now())) return stored;
+    const expectConnectUrl = viaConnect && !askedForConnectUrl.has(environmentId);
+    if (!needsNewWatchCredential(stored, Date.now(), expectConnectUrl)) return stored;
+    askedForConnectUrl.add(environmentId);
     const minted = await mintWatchCredential.run(appAtomRegistry, {
       environmentId,
       input: undefined,
@@ -124,7 +137,7 @@ export function installWatchSync(): () => void {
     const environments = connectedEnvironments();
     const credentials = new Map<EnvironmentId, StoredWatchCredential>();
     for (const environment of environments) {
-      const credential = await credentialFor(environment.environmentId);
+      const credential = await credentialFor(environment);
       if (credential !== null) credentials.set(environment.environmentId, credential);
     }
     if (disposed) return;

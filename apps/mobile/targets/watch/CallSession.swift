@@ -1,10 +1,14 @@
 import AVFAudio
+import CallKit
 import Foundation
 
 /// One voice call with a bot. Audio runs through the Boops server, which holds the GPT-Live
 /// session: watchOS has no WebRTC. Both directions carry 24 kHz mono 16-bit PCM.
+///
+/// Each call is a CallKit call: watchOS blocks WebSockets (low-level networking, TN3135) except
+/// during a CallKit call or long-form audio playback.
 @MainActor
-final class CallSession: ObservableObject {
+final class CallSession: NSObject, ObservableObject {
   enum Phase: Equatable {
     case idle
     case connecting
@@ -34,6 +38,24 @@ final class CallSession: ObservableObject {
   private var echoCancelled = false
   private var generation = 0
 
+  private let provider: CXProvider
+  private let controller = CXCallController()
+  private var callId: UUID?
+  /// What the socket needs once CallKit has started the call.
+  private var pending: (target: CallTarget, baseUrl: String, ticket: String, generation: Int)?
+
+  override init() {
+    let configuration = CXProviderConfiguration()
+    configuration.supportsVideo = false
+    configuration.maximumCallGroups = 1
+    configuration.maximumCallsPerCallGroup = 1
+    configuration.supportedHandleTypes = [.generic]
+    configuration.includesCallsInRecents = false
+    provider = CXProvider(configuration: configuration)
+    super.init()
+    provider.setDelegate(self, queue: nil)
+  }
+
   var isActive: Bool {
     switch phase {
     case .connecting, .listening, .speaking: true
@@ -53,9 +75,17 @@ final class CallSession: ObservableObject {
       do {
         let (baseUrl, ticket) = try await Self.mediaTicket(target)
         guard current == generation else { return }
-        try await startAudio()
+        guard await AVAudioApplication.requestRecordPermission() else {
+          throw CallError("Allow microphone access for Boops in Settings.")
+        }
+        // CallKit activates the session; the engine starts in `didActivate`.
+        try AVAudioSession.sharedInstance().setCategory(.playAndRecord, mode: .voiceChat)
         guard current == generation else { return }
-        try connect(target, baseUrl: baseUrl, ticket: ticket, generation: current)
+        let id = UUID()
+        callId = id
+        pending = (target, baseUrl, ticket, current)
+        let handle = CXHandle(type: .generic, value: target.bot.name)
+        try await controller.request(CXTransaction(action: CXStartCallAction(call: id, handle: handle)))
       } catch {
         finish(current, failure: Self.describe(error))
       }
@@ -65,7 +95,11 @@ final class CallSession: ObservableObject {
   func hangUp() {
     guard isActive else { return }
     send(text: #"{"type":"end"}"#)
-    finish(generation, failure: nil)
+    let id = callId
+    finish(generation, failure: nil, endedBySystem: true)
+    if let id {
+      controller.request(CXTransaction(action: CXEndCallAction(call: id))) { _ in }
+    }
   }
 
   func toggleMute() {
@@ -147,6 +181,7 @@ final class CallSession: ObservableObject {
           if text.contains(#""connected""#), self.phase == .connecting {
             self.phase = .listening
             self.startedAt = Date()
+            if let id = self.callId { self.provider.reportOutgoingCall(with: id, connectedAt: nil) }
           }
           self.receive(socket, generation: current)
         case .success:
@@ -168,14 +203,7 @@ final class CallSession: ObservableObject {
 
   // MARK: Audio
 
-  private func startAudio() async throws {
-    let session = AVAudioSession.sharedInstance()
-    try session.setCategory(.playAndRecord, mode: .voiceChat, options: [])
-    try session.setActive(true)
-    guard await AVAudioApplication.requestRecordPermission() else {
-      throw CallError("Allow microphone access for Boops in Settings.")
-    }
-
+  private func startAudio() throws {
     let engine = AVAudioEngine()
     let input = engine.inputNode
     echoCancelled = (try? input.setVoiceProcessingEnabled(true)) != nil
@@ -261,9 +289,16 @@ final class CallSession: ObservableObject {
 
   // MARK: Teardown
 
-  private func finish(_ current: Int, failure: String?) {
+  /// `endedBySystem` is false when the call ended on this side of CallKit (the server, a
+  /// failure), so CallKit hears about it here.
+  private func finish(_ current: Int, failure: String?, endedBySystem: Bool = false) {
     guard current == generation, isActive else { return }
     generation += 1
+    if let id = callId, !endedBySystem {
+      provider.reportCall(with: id, endedAt: nil, reason: failure == nil ? .remoteEnded : .failed)
+    }
+    callId = nil
+    pending = nil
     socket?.cancel(with: .normalClosure, reason: nil)
     socket = nil
     engine?.inputNode.removeTap(onBus: 0)
@@ -272,7 +307,6 @@ final class CallSession: ObservableObject {
     engine = nil
     player = nil
     queuedBuffers = 0
-    try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     phase = failure.map(Phase.failed) ?? .ended
   }
 
@@ -296,5 +330,56 @@ private struct CallError: Error {
   init(_ message: String, isFinal: Bool = false) {
     self.message = message
     self.isFinal = isFinal
+  }
+}
+
+extension CallSession: CXProviderDelegate {
+  nonisolated func providerDidReset(_ provider: CXProvider) {
+    MainActor.assumeIsolated { finish(generation, failure: nil, endedBySystem: true) }
+  }
+
+  nonisolated func provider(_ provider: CXProvider, perform action: CXStartCallAction) {
+    MainActor.assumeIsolated {
+      guard let pending, pending.generation == generation, action.callUUID == callId else {
+        action.fail()
+        return
+      }
+      action.fulfill()
+      provider.reportOutgoingCall(with: action.callUUID, startedConnectingAt: nil)
+      do {
+        try connect(
+          pending.target, baseUrl: pending.baseUrl, ticket: pending.ticket,
+          generation: pending.generation)
+      } catch {
+        finish(pending.generation, failure: Self.describe(error))
+      }
+    }
+  }
+
+  nonisolated func provider(_ provider: CXProvider, perform action: CXEndCallAction) {
+    MainActor.assumeIsolated {
+      action.fulfill()
+      guard action.callUUID == callId else { return }
+      send(text: #"{"type":"end"}"#)
+      finish(generation, failure: nil, endedBySystem: true)
+    }
+  }
+
+  nonisolated func provider(_ provider: CXProvider, perform action: CXSetMutedCallAction) {
+    MainActor.assumeIsolated {
+      action.fulfill()
+      if action.callUUID == callId, muted != action.isMuted { toggleMute() }
+    }
+  }
+
+  nonisolated func provider(_ provider: CXProvider, didActivate audioSession: AVAudioSession) {
+    MainActor.assumeIsolated {
+      guard isActive, engine == nil else { return }
+      do {
+        try startAudio()
+      } catch {
+        finish(generation, failure: Self.describe(error))
+      }
+    }
   }
 }
