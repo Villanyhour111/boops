@@ -48,6 +48,7 @@ it.effect("refuses a preferences update when the caller's turn ends while it wai
       Layer.mock(ThreadManagement.ThreadManagementService)({
         getThreadShell: () =>
           Ref.get(caller).pipe(Effect.tap(() => Deferred.succeed(checked, undefined))),
+        getThreadRecords: () => Effect.succeed({ runs: [] } as never),
       }),
       Layer.mock(Environment.ServerEnvironment)({
         getDescriptor: Effect.succeed({
