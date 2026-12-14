@@ -36,6 +36,13 @@ final class CallSession: NSObject, ObservableObject {
   private var outputEngine: AVAudioEngine?
   private var player: AVAudioPlayerNode?
   private var queuedBuffers = 0
+  /// Queued bot buffers with sound in them. The model streams silence between replies, so
+  /// queued audio alone does not mean the bot is talking.
+  private var queuedLoud = 0
+  private var loudUntil = Date.distantPast
+  private var loudFrames = 0
+  private var botPeak: Float = 0
+  private var botRms: Float = 0
   private var generation = 0
 
   private let provider: CXProvider
@@ -253,6 +260,7 @@ final class CallSession: NSObject, ObservableObject {
     }
     return "mic \(state(micEngine)) \(format(input)), speaker \(state(outputEngine)) \(format(output))"
       + ", tone \(toneStatus), taps \(micTaps), frames in \(framesReceived), played \(buffersPlayed)"
+      + ", loud \(loudFrames), peak \(String(format: "%.3f", botPeak)), rms \(String(format: "%.3f", botRms))"
       + ", out \(outputs), vol \(String(format: "%.2f", session.outputVolume)), muted \(muted)"
   }
 
@@ -346,6 +354,8 @@ final class CallSession: NSObject, ObservableObject {
     outputEngine = nil
     player = nil
     queuedBuffers = 0
+    queuedLoud = 0
+    loudUntil = .distantPast
   }
 
   private func startAudio() throws {
@@ -414,6 +424,9 @@ final class CallSession: NSObject, ObservableObject {
       samples[index] = 0.2 * sinf(2 * .pi * 660 * Float(index) / Float(Self.rate))
     }
     toneStatus = "pending"
+    loudFrames = 0
+    botPeak = 0
+    botRms = 0
     let current = generation
     player.scheduleBuffer(tone, completionCallbackType: .dataPlayedBack) { [weak self] _ in
       Task { @MainActor in
@@ -426,17 +439,26 @@ final class CallSession: NSObject, ObservableObject {
 
   private func capture(_ pcm: Data) {
     guard isActive, phase != .connecting, !muted else { return }
-    // Without echo cancellation the mic would hear the bot, so it stays shut while it talks;
-    // only once the tone proved playback drains, or a dead speaker would mute the mic too.
-    if queuedBuffers > 0 && toneStatus == "played" { return }
+    // Without echo cancellation the mic would hear the bot, so it stays shut while the bot is
+    // audible, and a moment after; only once the tone proved playback drains.
+    if toneStatus == "played" && (queuedLoud > 0 || Date() < loudUntil) { return }
     outgoing.append(pcm)
   }
 
   private func play(_ pcm: Data) {
     framesReceived += 1
     guard let player, let buffer = floatBuffer(pcm) else { return }
+    let (peak, rms) = Self.level(buffer)
+    botPeak = max(botPeak, peak)
+    botRms = max(botRms, rms)
+    // About -40 dBFS: quieter than speech, louder than the model's silence.
+    let loud = rms > 0.01
     queuedBuffers += 1
-    if phase == .listening { phase = .speaking }
+    if loud {
+      loudFrames += 1
+      queuedLoud += 1
+      if phase == .listening { phase = .speaking }
+    }
     let current = generation
     // Played back, not just consumed: stopping a player also completes its buffers.
     player.scheduleBuffer(buffer, completionCallbackType: .dataPlayedBack) { [weak self] _ in
@@ -444,9 +466,25 @@ final class CallSession: NSObject, ObservableObject {
         guard let self, current == self.generation, self.player === player else { return }
         self.queuedBuffers -= 1
         self.buffersPlayed += 1
-        if self.queuedBuffers == 0 && self.phase == .speaking { self.phase = .listening }
+        if loud {
+          self.queuedLoud -= 1
+          self.loudUntil = Date().addingTimeInterval(0.4)
+        }
+        if self.queuedLoud == 0 && self.phase == .speaking { self.phase = .listening }
       }
     }
+  }
+
+  private static func level(_ buffer: AVAudioPCMBuffer) -> (peak: Float, rms: Float) {
+    guard let samples = buffer.floatChannelData?[0], buffer.frameLength > 0 else { return (0, 0) }
+    var peak: Float = 0
+    var sum: Float = 0
+    for index in 0..<Int(buffer.frameLength) {
+      let sample = samples[index]
+      peak = max(peak, abs(sample))
+      sum += sample * sample
+    }
+    return (peak, (sum / Float(buffer.frameLength)).squareRoot())
   }
 
   private func floatBuffer(_ pcm: Data) -> AVAudioPCMBuffer? {
