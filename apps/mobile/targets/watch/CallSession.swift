@@ -5,8 +5,9 @@ import Foundation
 /// One voice call with a bot. Audio runs through the Boops server, which holds the GPT-Live
 /// session: watchOS has no WebRTC. Both directions carry 24 kHz mono 16-bit PCM.
 ///
-/// Each call is a CallKit call: watchOS blocks WebSockets (low-level networking, TN3135) except
-/// during a CallKit call or long-form audio playback.
+/// Everything goes over plain HTTP: watchOS blocks WebSockets and other low-level networking
+/// (TN3135). One streamed POST carries the bot's audio down; short POSTs carry the microphone
+/// up. Each call is a CallKit call, which keeps audio and networking alive with the wrist down.
 @MainActor
 final class CallSession: NSObject, ObservableObject {
   enum Phase: Equatable {
@@ -31,7 +32,6 @@ final class CallSession: NSObject, ObservableObject {
 
   private var engine: AVAudioEngine?
   private var player: AVAudioPlayerNode?
-  private var socket: URLSessionWebSocketTask?
   private var queuedBuffers = 0
   // Without the system's echo cancellation the mic would hear the bot, so it stays shut while
   // the bot talks.
@@ -41,8 +41,19 @@ final class CallSession: NSObject, ObservableObject {
   private let provider: CXProvider
   private let controller = CXCallController()
   private var callId: UUID?
-  /// What the socket needs once CallKit has started the call.
-  private var pending: (target: CallTarget, baseUrl: String, ticket: String, generation: Int)?
+
+  /// The streamed response that carries the call; one session per call, so cancelling it ends
+  /// everything.
+  private var stream: URLSession?
+  private var baseUrl: String?
+  private var untriedUrls: [String] = []
+  /// The server's id for the call, from its first frame; the microphone waits for it.
+  private var serverCallId: String?
+  private var received = Data()
+  private var errorBody = Data()
+  private var responseStatus = 0
+  private var outgoing = Data()
+  private var sender: Task<Void, Never>?
 
   override init() {
     let configuration = CXProviderConfiguration()
@@ -63,6 +74,8 @@ final class CallSession: NSObject, ObservableObject {
     }
   }
 
+  /// Hands the call to CallKit at once, so the system call screen shows on tap; the network
+  /// work starts when CallKit performs the start action.
   func start(_ target: CallTarget) {
     if isActive { hangUp() }
     generation += 1
@@ -71,30 +84,28 @@ final class CallSession: NSObject, ObservableObject {
     muted = false
     startedAt = nil
     phase = .connecting
-    Task {
-      do {
-        let (baseUrl, ticket) = try await Self.mediaTicket(target)
-        guard current == generation else { return }
-        guard await AVAudioApplication.requestRecordPermission() else {
-          throw CallError("Allow microphone access for Boops in Settings.")
-        }
-        // CallKit activates the session; the engine starts in `didActivate`.
-        try AVAudioSession.sharedInstance().setCategory(.playAndRecord, mode: .voiceChat)
-        guard current == generation else { return }
-        let id = UUID()
-        callId = id
-        pending = (target, baseUrl, ticket, current)
-        let handle = CXHandle(type: .generic, value: target.bot.name)
-        try await controller.request(CXTransaction(action: CXStartCallAction(call: id, handle: handle)))
-      } catch {
-        finish(current, failure: Self.describe(error))
+    do {
+      // CallKit activates the session; the engine starts in `didActivate`.
+      try AVAudioSession.sharedInstance().setCategory(.playAndRecord, mode: .voiceChat)
+    } catch {
+      finish(current, failure: "The watch could not set up audio.")
+      return
+    }
+    let id = UUID()
+    callId = id
+    let handle = CXHandle(type: .generic, value: target.bot.name)
+    controller.request(CXTransaction(action: CXStartCallAction(call: id, handle: handle))) {
+      [weak self] error in
+      guard let error else { return }
+      Task { @MainActor in
+        self?.finish(current, failure: "The call could not start: \(error.localizedDescription)")
       }
     }
   }
 
   func hangUp() {
     guard isActive else { return }
-    send(text: #"{"type":"end"}"#)
+    sendControl(#"{"type":"end"}"#)
     let id = callId
     finish(generation, failure: nil, endedBySystem: true)
     if let id {
@@ -105,7 +116,7 @@ final class CallSession: NSObject, ObservableObject {
   func toggleMute() {
     guard isActive else { return }
     muted.toggle()
-    send(text: muted ? #"{"type":"mute","muted":true}"# : #"{"type":"mute","muted":false}"#)
+    sendControl(muted ? #"{"type":"mute","muted":true}"# : #"{"type":"mute","muted":false}"#)
   }
 
   /// Back to the bot list once the ended or failed call has been seen.
@@ -117,88 +128,142 @@ final class CallSession: NSObject, ObservableObject {
 
   // MARK: Server
 
-  private struct TicketResponse: Decodable { let ticket: String }
-
-  /// A media ticket from the first address that answers, and that address.
-  private static func mediaTicket(_ target: CallTarget) async throws -> (String, String) {
-    var lastError: Error = CallError("The server address is not valid.")
-    for baseUrl in target.baseUrls {
-      do {
-        return (baseUrl, try await mediaTicket(baseUrl: baseUrl, token: target.token))
-      } catch let error as CallError where error.isFinal {
-        throw error
-      } catch {
-        lastError = error
+  /// Runs once CallKit has started the call.
+  private func beginCall(_ current: Int) {
+    Task {
+      guard await AVAudioApplication.requestRecordPermission() else {
+        finish(current, failure: "Allow microphone access for Boops in Settings.")
+        return
       }
+      guard current == generation, let target else { return }
+      untriedUrls = target.baseUrls
+      openStream(current)
     }
-    throw lastError
   }
 
-  private static func mediaTicket(baseUrl: String, token: String) async throws -> String {
-    guard let url = URL(string: "\(trimmed(baseUrl))/api/auth/websocket-ticket/media")
-    else { throw CallError("The server address is not valid.") }
-    var request = URLRequest(url: url, timeoutInterval: 10)
-    request.httpMethod = "POST"
-    request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-    let (data, response) = try await URLSession.shared.data(for: request)
-    let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-    if status == 401 || status == 403 {
-      throw CallError("Open Boops on your iPhone to reconnect the watch.", isFinal: true)
+  /// Opens the call at the next address; T3 Connect comes first.
+  private func openStream(_ current: Int) {
+    guard let target, !untriedUrls.isEmpty else {
+      finish(current, failure: "Could not reach Boops.")
+      return
     }
-    guard (200..<300).contains(status) else { throw CallError("Could not reach Boops (\(status)).") }
-    return try JSONDecoder().decode(TicketResponse.self, from: data).ticket
-  }
-
-  private func connect(
-    _ target: CallTarget, baseUrl: String, ticket: String, generation current: Int
-  ) throws {
-    guard var components = URLComponents(string: Self.trimmed(baseUrl)) else {
-      throw CallError("The server address is not valid.")
-    }
-    components.scheme = components.scheme == "http" ? "ws" : "wss"
-    components.path += "/api/bots/call-audio"
-    components.queryItems = [
+    let base = Self.trimmed(untriedUrls.removeFirst())
+    var components = URLComponents(string: "\(base)/api/bots/call-audio")
+    components?.queryItems = [
       URLQueryItem(name: "projectId", value: target.bot.projectId),
       URLQueryItem(name: "threadId", value: target.bot.threadId),
-      URLQueryItem(name: "wsTicket", value: ticket),
     ]
-    guard let url = components.url else { throw CallError("The server address is not valid.") }
-    let socket = URLSession.shared.webSocketTask(with: url)
-    self.socket = socket
-    socket.resume()
-    receive(socket, generation: current)
+    guard let url = components?.url else {
+      openStream(current)
+      return
+    }
+    var request = URLRequest(url: url)
+    request.httpMethod = "POST"
+    request.setValue("Bearer \(target.token)", forHTTPHeaderField: "Authorization")
+    let configuration = URLSessionConfiguration.default
+    // The server sends a keepalive every 15 seconds while the line is quiet.
+    configuration.timeoutIntervalForRequest = 45
+    let session = URLSession(configuration: configuration, delegate: self, delegateQueue: .main)
+    stream?.invalidateAndCancel()
+    stream = session
+    baseUrl = base
+    received = Data()
+    errorBody = Data()
+    responseStatus = 0
+    session.dataTask(with: request).resume()
   }
 
-  private func receive(_ socket: URLSessionWebSocketTask, generation current: Int) {
-    socket.receive { [weak self] result in
-      Task { @MainActor in
-        guard let self, current == self.generation else { return }
-        switch result {
-        case .success(.data(let pcm)):
-          self.play(pcm)
-          self.receive(socket, generation: current)
-        case .success(.string(let text)):
-          if text.contains(#""connected""#), self.phase == .connecting {
-            self.phase = .listening
-            self.startedAt = Date()
-            if let id = self.callId { self.provider.reportOutgoingCall(with: id, connectedAt: nil) }
-          }
-          self.receive(socket, generation: current)
-        case .success:
-          self.receive(socket, generation: current)
-        case .failure:
-          let reason = socket.closeReason.flatMap { String(data: $0, encoding: .utf8) }
-          let failed = socket.closeCode.rawValue >= 4000 || self.phase == .connecting
-          self.finish(
-            current,
-            failure: failed ? (reason?.isEmpty == false ? reason! : "The call dropped.") : nil)
-        }
+  /// Splits the stream into `[kind: u8][length: u32 big-endian][payload]` frames.
+  private func consume(_ data: Data) {
+    received.append(data)
+    while received.count >= 5 {
+      let bytes = [UInt8](received.prefix(5))
+      let length =
+        Int(bytes[1]) << 24 | Int(bytes[2]) << 16 | Int(bytes[3]) << 8 | Int(bytes[4])
+      guard received.count >= 5 + length else { return }
+      let payload = received.subdata(in: received.startIndex + 5..<received.startIndex + 5 + length)
+      received.removeSubrange(received.startIndex..<received.startIndex + 5 + length)
+      if bytes[0] == 1 {
+        play(payload)
+      } else {
+        control(payload)
       }
     }
   }
 
-  private func send(text: String) {
-    socket?.send(.string(text)) { _ in }
+  private struct Control: Decodable {
+    let type: String
+    let callId: String?
+  }
+
+  private func control(_ payload: Data) {
+    guard let message = try? JSONDecoder().decode(Control.self, from: payload),
+      message.type == "connected", let id = message.callId, phase == .connecting
+    else { return }
+    serverCallId = id
+    phase = .listening
+    startedAt = Date()
+    if let callId { provider.reportOutgoingCall(with: callId, connectedAt: nil) }
+    startSending(generation)
+  }
+
+  /// Sends what the microphone gathered while the previous request was in flight, so the batch
+  /// grows with latency instead of requests piling up.
+  private func startSending(_ current: Int) {
+    sender = Task { [weak self] in
+      while let self, current == self.generation {
+        guard !self.outgoing.isEmpty, let request = self.request("audio") else {
+          try? await Task.sleep(for: .milliseconds(40))
+          continue
+        }
+        var upload = request
+        upload.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
+        let body = self.outgoing
+        self.outgoing = Data()
+        _ = try? await URLSession.shared.upload(for: upload, from: body)
+      }
+    }
+  }
+
+  private func sendControl(_ json: String) {
+    guard var request = request("control") else { return }
+    request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+    Task { _ = try? await URLSession.shared.upload(for: request, from: Data(json.utf8)) }
+  }
+
+  private func request(_ path: String) -> URLRequest? {
+    guard let baseUrl, let serverCallId, let target,
+      var components = URLComponents(string: "\(baseUrl)/api/bots/call-audio/\(path)")
+    else { return nil }
+    components.queryItems = [URLQueryItem(name: "callId", value: serverCallId)]
+    guard let url = components.url else { return nil }
+    var request = URLRequest(url: url, timeoutInterval: 10)
+    request.httpMethod = "POST"
+    request.setValue("Bearer \(target.token)", forHTTPHeaderField: "Authorization")
+    return request
+  }
+
+  /// The stream ended or never opened. Before the call connects, a network failure moves on
+  /// to the next address.
+  private func streamEnded(_ current: Int, error: Error?) {
+    guard current == generation, isActive else { return }
+    if phase == .connecting {
+      if responseStatus == 401 || responseStatus == 403 {
+        finish(current, failure: "Open Boops on your iPhone to reconnect the watch.")
+      } else if responseStatus != 0 {
+        let message = String(data: errorBody, encoding: .utf8) ?? ""
+        finish(
+          current,
+          failure: message.isEmpty || message.count > 200
+            ? "Could not reach Boops (\(responseStatus))." : message)
+      } else if !untriedUrls.isEmpty {
+        openStream(current)
+      } else {
+        finish(current, failure: Self.describe(error))
+      }
+      return
+    }
+    finish(current, failure: error == nil ? nil : "The call dropped.")
   }
 
   // MARK: Audio
@@ -229,7 +294,7 @@ final class CallSession: NSObject, ObservableObject {
   private func capture(_ pcm: Data) {
     guard isActive, phase != .connecting, !muted else { return }
     if !echoCancelled && queuedBuffers > 0 { return }
-    socket?.send(.data(pcm)) { _ in }
+    outgoing.append(pcm)
   }
 
   private func play(_ pcm: Data) {
@@ -298,9 +363,12 @@ final class CallSession: NSObject, ObservableObject {
       provider.reportCall(with: id, endedAt: nil, reason: failure == nil ? .remoteEnded : .failed)
     }
     callId = nil
-    pending = nil
-    socket?.cancel(with: .normalClosure, reason: nil)
-    socket = nil
+    sender?.cancel()
+    sender = nil
+    stream?.invalidateAndCancel()
+    stream = nil
+    serverCallId = nil
+    outgoing = Data()
     engine?.inputNode.removeTap(onBus: 0)
     player?.stop()
     engine?.stop()
@@ -314,8 +382,7 @@ final class CallSession: NSObject, ObservableObject {
     base.hasSuffix("/") ? String(base.dropLast()) : base
   }
 
-  private static func describe(_ error: Error) -> String {
-    if let error = error as? CallError { return error.message }
+  private static func describe(_ error: Error?) -> String {
     if (error as? URLError)?.code == .notConnectedToInternet {
       return "The watch is offline."
     }
@@ -323,13 +390,39 @@ final class CallSession: NSObject, ObservableObject {
   }
 }
 
-private struct CallError: Error {
-  let message: String
-  /// Another address would give the same answer, such as a revoked credential.
-  let isFinal: Bool
-  init(_ message: String, isFinal: Bool = false) {
-    self.message = message
-    self.isFinal = isFinal
+extension CallSession: URLSessionDataDelegate {
+  nonisolated func urlSession(
+    _ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse,
+    completionHandler: @escaping (URLSession.ResponseDisposition) -> Void
+  ) {
+    MainActor.assumeIsolated {
+      guard session === stream else { return }
+      let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+      responseStatus = status == 200 ? 0 : status
+    }
+    completionHandler(.allow)
+  }
+
+  nonisolated func urlSession(
+    _ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data
+  ) {
+    MainActor.assumeIsolated {
+      guard session === stream else { return }
+      if responseStatus == 0 {
+        consume(data)
+      } else {
+        errorBody.append(data)
+      }
+    }
+  }
+
+  nonisolated func urlSession(
+    _ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?
+  ) {
+    MainActor.assumeIsolated {
+      guard session === stream else { return }
+      streamEnded(generation, error: error)
+    }
   }
 }
 
@@ -340,19 +433,13 @@ extension CallSession: CXProviderDelegate {
 
   nonisolated func provider(_ provider: CXProvider, perform action: CXStartCallAction) {
     MainActor.assumeIsolated {
-      guard let pending, pending.generation == generation, action.callUUID == callId else {
+      guard action.callUUID == callId, isActive else {
         action.fail()
         return
       }
       action.fulfill()
       provider.reportOutgoingCall(with: action.callUUID, startedConnectingAt: nil)
-      do {
-        try connect(
-          pending.target, baseUrl: pending.baseUrl, ticket: pending.ticket,
-          generation: pending.generation)
-      } catch {
-        finish(pending.generation, failure: Self.describe(error))
-      }
+      beginCall(generation)
     }
   }
 
@@ -360,7 +447,7 @@ extension CallSession: CXProviderDelegate {
     MainActor.assumeIsolated {
       action.fulfill()
       guard action.callUUID == callId else { return }
-      send(text: #"{"type":"end"}"#)
+      sendControl(#"{"type":"end"}"#)
       finish(generation, failure: nil, endedBySystem: true)
     }
   }
@@ -378,8 +465,13 @@ extension CallSession: CXProviderDelegate {
       do {
         try startAudio()
       } catch {
-        finish(generation, failure: Self.describe(error))
+        finish(generation, failure: (error as? CallError)?.message ?? "The watch could not start audio.")
       }
     }
   }
+}
+
+private struct CallError: Error {
+  let message: String
+  init(_ message: String) { self.message = message }
 }
