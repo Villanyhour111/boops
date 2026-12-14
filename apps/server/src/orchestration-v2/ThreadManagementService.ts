@@ -11,6 +11,7 @@ import type {
 } from "./ProjectionStore.ts";
 import {
   type BotCallMessageOrigin,
+  type ChatMessageOrigin,
   type BotMessageOrigin,
   type ChatAttachment,
   CommandId,
@@ -151,6 +152,8 @@ export interface ThreadManagementSendInput {
   readonly bot?: BotMessageOrigin;
   /** Set when a voice call put the message in the conversation. */
   readonly call?: BotCallMessageOrigin;
+  /** Set when someone wrote the message to the bot in an outside chat. */
+  readonly chat?: ChatMessageOrigin;
   /** Ends the provider session when this message's run ends. */
   readonly sessionRollover?: OrchestrationV2SessionRollover;
   readonly text: string;
@@ -909,7 +912,7 @@ const make = Effect.gen(function* () {
       ...(input.senderThreadId === undefined ? {} : { senderThreadId: input.senderThreadId }),
       ...(input.sessionRollover === undefined ? {} : { sessionRollover: input.sessionRollover }),
       text: input.text,
-      ...(input.bot === undefined && input.call === undefined
+      ...(input.bot === undefined && input.call === undefined && input.chat === undefined
         ? {}
         : {
             context: {
@@ -917,6 +920,7 @@ const make = Effect.gen(function* () {
               records: [],
               ...(input.bot === undefined ? {} : { bot: input.bot }),
               ...(input.call === undefined ? {} : { call: input.call }),
+              ...(input.chat === undefined ? {} : { chat: input.chat }),
             },
           }),
       attachments: input.attachments,

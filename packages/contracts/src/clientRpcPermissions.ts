@@ -97,6 +97,10 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   [WS_METHODS.connectorsRemove]: AuthSettingsWriteScope,
   [WS_METHODS.connectorsTest]: AuthSettingsWriteScope,
   [WS_METHODS.connectorsSetBotConnection]: AuthSettingsWriteScope,
+  [WS_METHODS.connectorsSetSharing]: AuthSettingsWriteScope,
+  // A chat channel holds a token and lets people outside reach a bot.
+  [WS_METHODS.chatChannelsLink]: AuthSettingsWriteScope,
+  [WS_METHODS.chatChannelsUnlink]: AuthSettingsWriteScope,
   [WS_METHODS.secretVaultsCreate]: AuthSettingsWriteScope,
   [WS_METHODS.secretVaultsRename]: AuthSettingsWriteScope,
   [WS_METHODS.secretVaultsRemove]: AuthSettingsWriteScope,

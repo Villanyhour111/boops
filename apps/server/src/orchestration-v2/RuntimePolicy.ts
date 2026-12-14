@@ -19,6 +19,7 @@ import * as Schema from "effect/Schema";
 import * as ProviderInstanceRegistry from "../provider/ProviderInstanceRegistry.ts";
 import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import * as ServerSettings from "../serverSettings.ts";
+import * as ChatThreadStore from "../chatChannels/ChatThreadStore.ts";
 import * as ProjectStore from "./ProjectStore.ts";
 
 export class RuntimePolicyResolveError extends Schema.TaggedError<RuntimePolicyResolveError>()(
@@ -170,6 +171,7 @@ export const layerEnforcingCeiling: Layer.Layer<
 export const layerFromProjectStore: Layer.Layer<
   RuntimePolicyV2,
   never,
+  | ChatThreadStore.ChatThreadStore
   | ProjectStore.ProjectStoreV2
   | ProviderInstanceRegistry.ProviderInstanceRegistry
   | ServerSettings.ServerSettingsService
@@ -177,6 +179,7 @@ export const layerFromProjectStore: Layer.Layer<
   RuntimePolicyV2,
   Effect.gen(function* () {
     const projects = yield* ProjectStore.ProjectStoreV2;
+    const chatThreads = yield* ChatThreadStore.ChatThreadStore;
     const providerInstances = yield* ProviderInstanceRegistry.ProviderInstanceRegistry;
     // The same ceiling the orchestrator enforces, fixed for the server's life.
     const { managedPolicy } = yield* ServerSettings.ServerSettingsService;
@@ -200,6 +203,10 @@ export const layerFromProjectStore: Layer.Layer<
         );
         const cwd = input.thread.worktreePath ?? project?.workspaceRoot;
         if (cwd === undefined) return yield* resolveError("Project not found.");
+        // Anyone in an outside chat drives its thread, so it never acts outside the home folder.
+        const inChat = Option.isSome(
+          yield* chatThreads.chatOf(input.thread.id).pipe(Effect.mapError(resolveError)),
+        );
         return ProviderAdapter.ProviderAdapterV2RuntimePolicy.make(
           applyBotAutonomy(
             {
@@ -208,7 +215,7 @@ export const layerFromProjectStore: Layer.Layer<
               cwd,
               ...(maxRuntimeMode === undefined ? {} : { maxRuntimeMode }),
             },
-            project?.autonomy ?? DEFAULT_BOT_AUTONOMY,
+            inChat ? "home-folder" : (project?.autonomy ?? DEFAULT_BOT_AUTONOMY),
           ),
         );
       }),

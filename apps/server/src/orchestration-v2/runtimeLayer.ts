@@ -54,6 +54,7 @@ import * as ProviderTurnStartService from "./ProviderTurnStartService.ts";
 import * as RunExecutionService from "./RunExecutionService.ts";
 import * as RunFinalizationService from "./RunFinalizationService.ts";
 import * as ResourceCleanupService from "./ResourceCleanupService.ts";
+import * as ChatThreadStore from "../chatChannels/ChatThreadStore.ts";
 import * as RuntimePolicy from "./RuntimePolicy.ts";
 import * as RuntimeRequestService from "./RuntimeRequestService.ts";
 import * as ThreadManagementService from "./ThreadManagementService.ts";
@@ -71,6 +72,7 @@ export const layerEventInfrastructure = Layer.mergeAll(
 
 const layerRuntimePolicyProvided = RuntimePolicy.layerFromProjectStore.pipe(
   Layer.provide(ProjectStore.layer),
+  Layer.provide(ChatThreadStore.layer),
 );
 
 const layerEventStoreProvided = EventStore.layerFromOrchestrationEventStore.pipe(
@@ -148,7 +150,9 @@ const layerProviderSessionManagerProvided = ProviderSessionManager.layer.pipe(
       ProjectionStore.layer,
       // Optional in the session manager; tests without it run with no connectors.
       ConnectorServers.layer.pipe(
-        Layer.provide(Layer.merge(ProjectionStore.layer, ProjectStore.layer)),
+        Layer.provide(
+          Layer.mergeAll(ProjectionStore.layer, ProjectStore.layer, ChatThreadStore.layer),
+        ),
       ),
       ProviderInstallationGate.layer,
     ),

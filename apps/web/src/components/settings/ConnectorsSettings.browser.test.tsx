@@ -49,6 +49,7 @@ vi.mock(import("~/state/connectors"), async () => {
         "addConnection",
         "reauthenticate",
         "setBotConnection",
+        "setSharing",
       ].map((name) => [name, command(name)]),
     ) as never,
     useConnectorConnections: () => ({ connections: [linear], loaded: true, error: null }),

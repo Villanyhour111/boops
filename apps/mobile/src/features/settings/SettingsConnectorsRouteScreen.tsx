@@ -319,6 +319,8 @@ function ConnectionRow(props: {
   const disconnect = useAtomCommand(connectorEnvironment.disconnect, quiet);
   const remove = useAtomCommand(connectorEnvironment.remove, quiet);
   const rename = useAtomCommand(connectorEnvironment.rename, quiet);
+  const setSharing = useAtomCommand(connectorEnvironment.setSharing, quiet);
+  const shared = connection.sharing === "shared";
   const input = { connectionId: connection.id };
 
   const act = async <A, E>(
@@ -374,6 +376,14 @@ function ConnectionRow(props: {
       case "bots":
         props.onChooseBots();
         return;
+      case "sharing":
+        void act(shared ? "Could not make it private" : "Could not share it", () =>
+          setSharing({
+            environmentId,
+            input: { ...input, sharing: shared ? "private" : "shared" },
+          }),
+        );
+        return;
       case "disconnect":
         void act("Could not disconnect", () => disconnect({ environmentId, input }));
         return;
@@ -417,7 +427,7 @@ function ConnectionRow(props: {
           {connectionStatusLabel(connection)}
         </Text>
         <Text className="text-sm text-foreground-muted" numberOfLines={2}>
-          {[tools, usedBy].filter(Boolean).join(" · ")}
+          {[tools, usedBy, shared ? "Shared with chats" : null].filter(Boolean).join(" · ")}
         </Text>
       </View>
       {connection.status !== "connected" ? (
@@ -435,6 +445,7 @@ function ConnectionRow(props: {
         title={connection.displayName}
         actions={[
           { id: "bots", title: "Bot access" },
+          { id: "sharing", title: shared ? "Keep out of chats" : "Share with chats" },
           { id: "rename", title: "Rename" },
           { id: "test", title: "Test" },
           ...(canSignIn ? [{ id: "sign-in", title: "Sign in again" }] : []),

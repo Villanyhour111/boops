@@ -60,6 +60,15 @@ for bots in that environment. On mobile, open the connection's menu to find **Bo
 You can also change one bot's permissions under **Settings → Bots → Connector access**.
 Changes apply on the bot's next turn. Revoking access leaves the connection available to other bots.
 
+## Share a connection with chats
+
+A bot you put in a [chat app](./chat-apps.md) takes requests from anyone in the chat. Connections
+are private by default: a bot uses them only in your own conversations with it. To let people in
+its chats use one too, choose **Share with chats** in the connection's menu. **Keep out of chats**
+makes it private again. Both apply from the bot's next turn.
+
+A bot can't ask for a connection from a chat; manage them here.
+
 ## When a bot asks
 
 A bot can ask for a service it needs. Approving the request grants access to that bot in its

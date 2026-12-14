@@ -232,6 +232,8 @@ function ConnectionRow(props: {
   const test = useAtomCommand(connectorEnvironment.test, quiet);
   const disconnect = useAtomCommand(connectorEnvironment.disconnect, quiet);
   const remove = useAtomCommand(connectorEnvironment.remove, quiet);
+  const setSharing = useAtomCommand(connectorEnvironment.setSharing, quiet);
+  const shared = connection.sharing === "shared";
   const input = { connectionId: connection.id };
 
   const act = async <A, E>(
@@ -281,6 +283,7 @@ function ConnectionRow(props: {
           connection.status === "error" ? connectionStatusLabel(connection) : null,
           tools,
           usedBy,
+          shared ? "Shared with chats" : null,
         ]
           .filter(Boolean)
           .join(" · ")}
@@ -325,6 +328,24 @@ function ConnectionRow(props: {
                   <MenuItem onClick={props.onSignIn}>Sign in again</MenuItem>
                 ) : null}
                 <MenuItem onClick={props.onChooseBots}>Bot access</MenuItem>
+                <MenuItem
+                  onClick={() =>
+                    void act(
+                      shared ? "Could not make it private" : "Could not share it",
+                      () =>
+                        setSharing({
+                          environmentId,
+                          input: { ...input, sharing: shared ? "private" : "shared" },
+                        }),
+                      () =>
+                        shared
+                          ? `${connection.displayName} is private again`
+                          : `People in your bots' chats can now use ${connection.displayName}`,
+                    )
+                  }
+                >
+                  {shared ? "Keep out of chats" : "Share with chats"}
+                </MenuItem>
                 <MenuSeparator />
                 {connection.authKind !== "none" && connection.status !== "needs_auth" ? (
                   <MenuItem

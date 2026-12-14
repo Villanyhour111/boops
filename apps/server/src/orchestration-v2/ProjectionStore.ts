@@ -1937,9 +1937,10 @@ function isSilentRunForShell(
       (item) => item.runId === run.id && item.type === "compaction" && item.status === "failed",
     );
   }
-  // A turn another bot started stays background unless the user wrote into it or it called tell_user.
+  // A turn another bot or an outside chat started stays background unless the user wrote into it
+  // or it called tell_user.
   return (
-    isFromAnotherBot(prompt) &&
+    (isFromAnotherBot(prompt) || prompt.context?.chat !== undefined) &&
     !projection.messages.some(
       (message) =>
         message.runId === run.id && message.role === "user" && message.createdBy === "user",
@@ -7752,8 +7753,11 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, SqlClient.SqlClient> =
           EXISTS (
             SELECT 1 FROM orchestration_v2_projection_messages prompt
             WHERE prompt.message_id = json_extract(${run}.payload_json, '$.userMessageId')
-              AND json_extract(prompt.payload_json, '$.context.bot.relation')
-                IN ('parent', 'child', 'peer')
+              AND (
+                json_extract(prompt.payload_json, '$.context.bot.relation')
+                  IN ('parent', 'child', 'peer')
+                OR json_extract(prompt.payload_json, '$.context.chat') IS NOT NULL
+              )
           ) AND NOT EXISTS (
             SELECT 1 FROM orchestration_v2_projection_messages steered
             WHERE steered.thread_id = ${run}.thread_id AND steered.run_id = ${run}.run_id

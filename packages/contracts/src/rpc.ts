@@ -30,10 +30,18 @@ import {
   ConnectorsReauthenticateResult,
   ConnectorsRenameInput,
   ConnectorsSetBotConnectionInput,
+  ConnectorsSetSharingInput,
   ConnectorsSnapshot,
   ConnectorsStartOAuthInput,
   ConnectorsTestResult,
 } from "./connectors.ts";
+import {
+  ChatChannelError,
+  ChatChannelLink,
+  ChatChannelsLinkInput,
+  ChatChannelsSnapshot,
+  ChatChannelsUnlinkInput,
+} from "./chatChannels.ts";
 import {
   PeerLink,
   PeerLinkCreateInput,
@@ -604,7 +612,11 @@ export const WS_METHODS = {
   connectorsRemove: "connectors.remove",
   connectorsTest: "connectors.test",
   connectorsSetBotConnection: "connectors.setBotConnection",
+  connectorsSetSharing: "connectors.setSharing",
   connectorsAnswerRequest: "connectors.answerRequest",
+  chatChannelsSubscribe: "chatChannels.subscribe",
+  chatChannelsLink: "chatChannels.link",
+  chatChannelsUnlink: "chatChannels.unlink",
   secretVaultsSubscribe: "secretVaults.subscribe",
   secretVaultsCreate: "secretVaults.create",
   secretVaultsRename: "secretVaults.rename",
@@ -1113,6 +1125,30 @@ const WsConnectorsSetBotConnectionRpc = Rpc.make(WS_METHODS.connectorsSetBotConn
 const WsConnectorsAnswerRequestRpc = Rpc.make(WS_METHODS.connectorsAnswerRequest, {
   payload: ConnectorsAnswerRequestInput,
   error: ConnectorRpcError,
+});
+const WsConnectorsSetSharingRpc = Rpc.make(WS_METHODS.connectorsSetSharing, {
+  payload: ConnectorsSetSharingInput,
+  success: ConnectorConnection,
+  error: ConnectorRpcError,
+});
+
+const ChatChannelRpcError = Schema.Union([ChatChannelError, EnvironmentAuthorizationError]);
+/** The links, then the list again after every change. Never carries tokens. */
+const WsChatChannelsSubscribeRpc = Rpc.make(WS_METHODS.chatChannelsSubscribe, {
+  payload: Schema.Struct({}),
+  success: ChatChannelsSnapshot,
+  stream: true,
+  error: ChatChannelRpcError,
+});
+/** Checks the token with the channel, then starts listening; replaces the bot's earlier link. */
+const WsChatChannelsLinkRpc = Rpc.make(WS_METHODS.chatChannelsLink, {
+  payload: ChatChannelsLinkInput,
+  success: ChatChannelLink,
+  error: ChatChannelRpcError,
+});
+const WsChatChannelsUnlinkRpc = Rpc.make(WS_METHODS.chatChannelsUnlink, {
+  payload: ChatChannelsUnlinkInput,
+  error: ChatChannelRpcError,
 });
 
 const WsServerUpdateSettingsRpc = Rpc.make(WS_METHODS.serverUpdateSettings, {
@@ -2409,7 +2445,11 @@ export const WsRpcGroup = RpcGroup.make(
   WsConnectorsRemoveRpc,
   WsConnectorsTestRpc,
   WsConnectorsSetBotConnectionRpc,
+  WsConnectorsSetSharingRpc,
   WsConnectorsAnswerRequestRpc,
+  WsChatChannelsSubscribeRpc,
+  WsChatChannelsLinkRpc,
+  WsChatChannelsUnlinkRpc,
   WsSecretVaultsSubscribeRpc,
   WsSecretVaultsCreateRpc,
   WsSecretVaultsRenameRpc,

@@ -41,6 +41,15 @@ Agents cannot turn connections on. `connectionIds` is not in `ProjectUpdatePaylo
 `boops_project_update` and `projects.mutate` cannot set it; only the `Connectors` service writes it,
 behind `settings:write` RPCs or the user's answer to a connection card.
 
+## Chat threads see only shared connections
+
+A thread in `chat_channel_threads` answers an outside chat, where anyone can steer the bot. Each
+connection is `private` (the default) or `shared`, and such a thread gets only shared ones.
+`ConnectorServers.forThread`, the proxy's `Connectors.upstream` and `list_connectors` all apply the
+rule, and `request_connection` refuses there, because a card would let the chat's people grant
+themselves access. The same threads always run with the home-folder sandbox
+(`RuntimePolicy.layerFromProjectStore`), whatever the bot's autonomy.
+
 ## Redirect origins
 
 The client passes the environment's HTTP origin as it reaches it, and the server registers

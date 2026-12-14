@@ -46,6 +46,7 @@ import * as ProviderReplayHarness from "../orchestration-v2/testkit/ProviderRepl
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as ProjectService from "../project/ProjectService.ts";
 import * as ServerSettings from "../serverSettings.ts";
+import * as ChatThreadStore from "../chatChannels/ChatThreadStore.ts";
 import * as Connectors from "./Connectors.ts";
 
 const instanceId = ProviderInstanceId.make("codex");
@@ -299,6 +300,7 @@ const makeHarness = Effect.gen(function* () {
   );
   const context = yield* Connectors.layer.pipe(
     Layer.provideMerge(layerThreads),
+    Layer.provideMerge(ChatThreadStore.layer.pipe(Layer.provide(layerDatabase))),
     Layer.provide(Layer.succeed(HttpClient.HttpClient, http)),
     Layer.provide(
       Layer.mock(ServerSecretStore.ServerSecretStore)({
@@ -343,6 +345,7 @@ const makeHarness = Effect.gen(function* () {
     connectors: Context.get(context, Connectors.Connectors),
     orchestrator: Context.get(context, Orchestrator.OrchestratorV2),
     sink: Context.get(context, EventSink.EventSinkV2),
+    chatThreads: Context.get(context, ChatThreadStore.ChatThreadStore),
   };
 });
 type Harness = Effect.Success<typeof makeHarness>;
@@ -701,6 +704,42 @@ it.effect("a refresh outlives a caller that gave up, so a retry gets the rotated
       expect((yield* upstream).headers).toEqual({ authorization: "Bearer at-2" });
       expect(harness.world.refreshes).toBe(1);
       expect(yield* statusOf(harness, connection.id)).toMatchObject({ status: "connected" });
+    }),
+  ),
+);
+
+it.effect("an outside chat's thread uses only shared connections and can't ask for more", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const harness = yield* makeHarness;
+      const { connection, upstream } = yield* connectAcmeForBot(harness);
+      expect(connection.sharing).toBe("private");
+      expect((yield* upstream).url).toBe(ACME);
+      yield* harness.chatThreads.record({
+        projectId: botId,
+        channel: "telegram",
+        chatId: "-100",
+        threadId,
+      });
+      expect((yield* upstream.pipe(Effect.flip)).reason).toBe("not_enabled");
+      expect((yield* harness.connectors.listForCaller(scope)).connections).toMatchObject([
+        { serverName: connection.serverName, status: "private" },
+      ]);
+      expect(
+        (yield* harness.connectors
+          .requestConnection(scope, { url: ACME, reason: "Need it" })
+          .pipe(Effect.flip)).code,
+      ).toBe("invalid_request");
+
+      const shared = yield* harness.connectors.setSharing({
+        connectionId: connection.id,
+        sharing: "shared",
+      });
+      expect(shared.sharing).toBe("shared");
+      expect((yield* upstream).url).toBe(ACME);
+      expect((yield* harness.connectors.listForCaller(scope)).connections).toMatchObject([
+        { status: "connected" },
+      ]);
     }),
   ),
 );

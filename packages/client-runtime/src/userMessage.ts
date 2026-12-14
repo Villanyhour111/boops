@@ -3,6 +3,7 @@ import {
   type BotMessageOrigin,
   type ChatAttachment,
   type ChatFileAttachment,
+  type ChatMessageOrigin,
   type GuestMessageAttribution,
   type OrchestrationMessageContext,
   type OrchestrationV2Actor,
@@ -11,6 +12,7 @@ import {
   type OrchestrationV2RoutineLabel,
   type OrchestrationV2RoutineTrigger,
   type OrchestrationV2UserMessageInputIntent,
+  chatChannelLabel,
 } from "@t3tools/contracts";
 import {
   isAttachmentOnlyBootstrapPrompt,
@@ -110,6 +112,7 @@ export function resolveUserMessagePresentation(message: {
         readonly guest?: GuestMessageAttribution | undefined;
         readonly bot?: BotMessageOrigin | undefined;
         readonly call?: BotCallMessageOrigin | undefined;
+        readonly chat?: ChatMessageOrigin | undefined;
       }
     | undefined;
 }): {
@@ -151,6 +154,16 @@ export function resolveUserMessagePresentation(message: {
       attribution: call.kind === "recap" ? "call" : null,
       routine: undefined,
       call,
+    };
+  }
+  // Shown like a guest: someone outside the environment, named with the chat they wrote in.
+  const chat = message.context?.chat;
+  if (chat !== undefined) {
+    return {
+      text: message.text,
+      attribution: "guest",
+      routine: undefined,
+      guestName: `${chat.senderName} · ${chat.chatTitle ?? chatChannelLabel(chat.channel)}`,
     };
   }
   // The stored text names the guest for the agent; people see the guest's own words.

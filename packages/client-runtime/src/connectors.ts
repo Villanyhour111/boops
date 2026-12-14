@@ -302,7 +302,11 @@ export function connectorMonogram(name: string): string {
 }
 
 /** Failures whose message is written for the user. Others get generic copy. */
-const USER_FACING_FAILURE_TAGS = new Set(["ConnectorError", "EnvironmentAuthorizationError"]);
+const USER_FACING_FAILURE_TAGS = new Set([
+  "ConnectorError",
+  "ChatChannelError",
+  "EnvironmentAuthorizationError",
+]);
 
 export function connectorFailureMessage(
   failure: unknown,

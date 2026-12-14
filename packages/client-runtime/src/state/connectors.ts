@@ -64,6 +64,10 @@ export function createConnectorEnvironmentAtoms<R, E>(
       label: "environment-data:connectors:set-bot-connection",
       tag: WS_METHODS.connectorsSetBotConnection,
     }),
+    setSharing: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:connectors:set-sharing",
+      tag: WS_METHODS.connectorsSetSharing,
+    }),
     // One answer per card at a time.
     answerRequest: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:connectors:answer-request",

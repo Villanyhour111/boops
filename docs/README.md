@@ -24,6 +24,7 @@
 - [Messaging a bot from Siri and Shortcuts](./user/siri-shortcuts.md)
 - [T3 Connect troubleshooting](./user/t3-connect-troubleshooting.md)
 - [Connectors](./user/connectors.md)
+- [Chat apps](./user/chat-apps.md)
 - [Vaults](./user/vaults.md)
 - [Outside agents (MCP)](./user/outside-agents.md)
 - [Running in the background](./user/background-service.md)
