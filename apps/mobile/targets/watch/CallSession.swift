@@ -55,6 +55,16 @@ final class CallSession: NSObject, ObservableObject {
   private var outgoing = Data()
   private var sender: Task<Void, Never>?
 
+  // The engine needs both CallKit's audio session and the microphone permission.
+  private var audioActivated = false
+  private var micAllowed = false
+  private var configurationObserver: NSObjectProtocol?
+  private var voiceProcessing = true
+  /// Counters for the status lines the server logs.
+  private var micTaps = 0
+  private var framesReceived = 0
+  private var buffersPlayed = 0
+
   override init() {
     let configuration = CXProviderConfiguration()
     configuration.supportsVideo = false
@@ -136,6 +146,8 @@ final class CallSession: NSObject, ObservableObject {
         return
       }
       guard current == generation, let target else { return }
+      micAllowed = true
+      startAudioIfReady()
       untriedUrls = target.baseUrls
       openStream(current)
     }
@@ -207,21 +219,42 @@ final class CallSession: NSObject, ObservableObject {
     startSending(generation)
     let current = generation
     Task { [weak self] in
-      // CallKit normally hands over audio within a moment; start it ourselves if it did not.
-      try? await Task.sleep(for: .seconds(3))
+      // CallKit normally hands over audio within a moment; activate it ourselves if it did not.
+      try? await Task.sleep(for: .seconds(2))
       guard let self, current == self.generation else { return }
-      if self.engine == nil {
+      if !self.audioActivated {
         do {
           try AVAudioSession.sharedInstance().setActive(true)
-          try self.startAudio()
-          self.reportStatus("audio started without CallKit activation")
+          self.audioActivated = true
+          self.reportStatus("activated audio without CallKit")
+          self.startAudioIfReady()
         } catch {
-          self.reportStatus("audio failed to start: \(error.localizedDescription)")
-          return
+          self.reportStatus("audio session failed: \(error.localizedDescription)")
         }
       }
-      self.reportStatus("audio running, echo cancellation \(self.echoCancelled ? "on" : "off")")
+      try? await Task.sleep(for: .seconds(2))
+      // Voice processing can leave the microphone silent; drop it and rebuild once.
+      if current == self.generation, self.engine != nil, self.micTaps == 0, self.voiceProcessing {
+        self.voiceProcessing = false
+        self.reportStatus("no microphone input with voice processing; restarting without it")
+        self.stopAudio()
+        self.startAudioIfReady()
+      }
+      while current == self.generation {
+        self.reportStatus(self.audioSummary)
+        try? await Task.sleep(for: .seconds(5))
+      }
     }
+  }
+
+  private var audioSummary: String {
+    let session = AVAudioSession.sharedInstance()
+    let input = engine.map { $0.inputNode.outputFormat(forBus: 0) }
+    let outputs = session.currentRoute.outputs.map(\.portType.rawValue).joined(separator: "+")
+    return "engine \(engine?.isRunning == true ? "running" : engine == nil ? "missing" : "stopped")"
+      + ", mic \(input.map { "\(Int($0.sampleRate))Hz/\($0.channelCount)ch" } ?? "-")"
+      + ", taps \(micTaps), frames in \(framesReceived), played \(buffersPlayed)"
+      + ", vp \(echoCancelled ? "on" : "off"), out \(outputs), muted \(muted)"
   }
 
   /// A line for the server's log, so a silent call can be told apart from a dead microphone.
@@ -292,10 +325,32 @@ final class CallSession: NSObject, ObservableObject {
 
   // MARK: Audio
 
+  private func startAudioIfReady() {
+    guard isActive, audioActivated, micAllowed, engine == nil else { return }
+    do {
+      try startAudio()
+    } catch {
+      finish(generation, failure: (error as? CallError)?.message ?? "The watch could not start audio.")
+    }
+  }
+
+  private func stopAudio() {
+    if let configurationObserver {
+      NotificationCenter.default.removeObserver(configurationObserver)
+    }
+    configurationObserver = nil
+    engine?.inputNode.removeTap(onBus: 0)
+    player?.stop()
+    engine?.stop()
+    engine = nil
+    player = nil
+    queuedBuffers = 0
+  }
+
   private func startAudio() throws {
     let engine = AVAudioEngine()
     let input = engine.inputNode
-    echoCancelled = (try? input.setVoiceProcessingEnabled(true)) != nil
+    echoCancelled = voiceProcessing && (try? input.setVoiceProcessingEnabled(true)) != nil
     let player = AVAudioPlayerNode()
     engine.attach(player)
     engine.connect(player, to: engine.mainMixerNode, format: playFormat)
@@ -306,8 +361,26 @@ final class CallSession: NSObject, ObservableObject {
     }
     let wireFormat = self.wireFormat
     input.installTap(onBus: 0, bufferSize: 2_400, format: inputFormat) { [weak self] buffer, _ in
-      guard let pcm = Self.convert(buffer, with: converter, to: wireFormat) else { return }
-      Task { @MainActor in self?.capture(pcm) }
+      let pcm = Self.convert(buffer, with: converter, to: wireFormat)
+      Task { @MainActor in
+        self?.micTaps += 1
+        if let pcm { self?.capture(pcm) }
+      }
+    }
+    // A route or session change stops the engine without telling the call; start it again.
+    configurationObserver = NotificationCenter.default.addObserver(
+      forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main
+    ) { [weak self] _ in
+      MainActor.assumeIsolated {
+        guard let self, self.engine === engine, self.isActive else { return }
+        do {
+          try engine.start()
+          self.player?.play()
+          self.reportStatus("engine restarted after a configuration change")
+        } catch {
+          self.reportStatus("engine restart failed: \(error.localizedDescription)")
+        }
+      }
     }
     try engine.start()
     player.play()
@@ -322,6 +395,7 @@ final class CallSession: NSObject, ObservableObject {
   }
 
   private func play(_ pcm: Data) {
+    framesReceived += 1
     guard let player, let buffer = floatBuffer(pcm) else { return }
     queuedBuffers += 1
     if phase == .listening { phase = .speaking }
@@ -330,6 +404,7 @@ final class CallSession: NSObject, ObservableObject {
       Task { @MainActor in
         guard let self, current == self.generation else { return }
         self.queuedBuffers -= 1
+        self.buffersPlayed += 1
         if self.queuedBuffers == 0 && self.phase == .speaking { self.phase = .listening }
       }
     }
@@ -393,12 +468,13 @@ final class CallSession: NSObject, ObservableObject {
     stream = nil
     serverCallId = nil
     outgoing = Data()
-    engine?.inputNode.removeTap(onBus: 0)
-    player?.stop()
-    engine?.stop()
-    engine = nil
-    player = nil
-    queuedBuffers = 0
+    stopAudio()
+    audioActivated = false
+    micAllowed = false
+    voiceProcessing = true
+    micTaps = 0
+    framesReceived = 0
+    buffersPlayed = 0
     phase = failure.map(Phase.failed) ?? .ended
   }
 
@@ -485,12 +561,9 @@ extension CallSession: CXProviderDelegate {
 
   nonisolated func provider(_ provider: CXProvider, didActivate audioSession: AVAudioSession) {
     MainActor.assumeIsolated {
-      guard isActive, engine == nil else { return }
-      do {
-        try startAudio()
-      } catch {
-        finish(generation, failure: (error as? CallError)?.message ?? "The watch could not start audio.")
-      }
+      guard isActive else { return }
+      audioActivated = true
+      startAudioIfReady()
     }
   }
 }
