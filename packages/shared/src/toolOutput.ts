@@ -1,6 +1,7 @@
 import {
   ARTIFACT_TOOL_NAME,
   ArtifactReference,
+  BOT_WIDGET_TOOL_NAME,
   BotWidgetReference,
   isProviderSendTurnSupportedImageMimeType,
   PROVIDER_SEND_TURN_MAX_IMAGE_BYTES,
@@ -230,6 +231,16 @@ export function artifactFromToolItem(item: {
   if (resolveT3McpToolId(item.toolName) !== ARTIFACT_TOOL_NAME) return undefined;
   const output = compactDynamicToolOutput(item.output);
   return output?.isError ? undefined : output?.artifact;
+}
+
+/** The widget card a `widget` publish shows in its thread. */
+export function widgetFromToolItem(item: {
+  readonly toolName: string | null | undefined;
+  readonly output?: unknown;
+}): BotWidgetReference | undefined {
+  if (resolveT3McpToolId(item.toolName) !== BOT_WIDGET_TOOL_NAME) return undefined;
+  const output = compactDynamicToolOutput(item.output);
+  return output?.isError ? undefined : output?.widget;
 }
 
 /** The text `send_to_user` showed the user, which clients render as the agent's own words. */

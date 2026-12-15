@@ -134,6 +134,7 @@ import {
   AssistantMetaTimelineRow,
   ProposedPlanTimelineRow,
   ArtifactTimelineRow,
+  WidgetTimelineRow,
   HtmlRenderTimelineRow,
   SentMessageTimelineRow,
   McpAppTimelineRow,
@@ -1581,6 +1582,7 @@ const TimelineRowContent = memo(function TimelineRowContent({ row }: { row: Time
                     row.kind === "attempt-fold" ||
                     row.kind === "html-render" ||
                     row.kind === "artifact" ||
+                    row.kind === "widget" ||
                     row.kind === "sent-message" ||
                     row.kind === "mcp-app"
                   ? "pb-2"
@@ -1632,6 +1634,7 @@ const TimelineRowContent = memo(function TimelineRowContent({ row }: { row: Time
       {row.kind === "proposed-plan" ? <ProposedPlanTimelineRow row={row} /> : null}
       {row.kind === "html-render" ? <HtmlRenderTimelineRow row={row} /> : null}
       {row.kind === "artifact" ? <ArtifactTimelineRow row={row} /> : null}
+      {row.kind === "widget" ? <WidgetTimelineRow row={row} /> : null}
       {row.kind === "sent-message" ? <SentMessageTimelineRow row={row} /> : null}
       {row.kind === "mcp-app" ? <McpAppTimelineRow row={row} /> : null}
       {row.kind === "bot-exchange" ? <BotExchangeTimelineRow row={row} /> : null}

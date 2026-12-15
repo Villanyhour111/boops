@@ -41,6 +41,7 @@ import {
 } from "@t3tools/shared/t3McpToolPresentation";
 import type {
   ArtifactReference,
+  BotWidgetReference,
   ChatAttachment,
   MessageId,
   OrchestrationV2Actor,
@@ -81,6 +82,7 @@ import type { HtmlRenderReference } from "@t3tools/shared/htmlRender";
 import type { McpAppReference } from "@t3tools/shared/mcpApp";
 import {
   artifactFromToolItem,
+  widgetFromToolItem,
   compactDynamicToolOutput,
   htmlRenderFromToolItem,
   sentMessageFromToolItem,
@@ -214,6 +216,13 @@ type RawThreadFeedEntry =
       readonly artifact: ArtifactReference;
     }
   | {
+      readonly type: "widget";
+      readonly id: string;
+      readonly createdAt: string;
+      readonly runId: RunId | null;
+      readonly widget: BotWidgetReference;
+    }
+  | {
       readonly type: "sent-message";
       readonly id: string;
       readonly createdAt: string;
@@ -240,7 +249,7 @@ export type ThreadFeedEntry = ThreadFeedEntryContent & {
 type ThreadFeedEntryContent =
   | Extract<
       RawThreadFeedEntry,
-      { type: "message" | "html-render" | "artifact" | "sent-message" | "mcp-app" }
+      { type: "message" | "html-render" | "artifact" | "widget" | "sent-message" | "mcp-app" }
     >
   | {
       readonly type: "activity-group";
@@ -1211,6 +1220,7 @@ function feedEntryFoldRunId(entry: ThreadFeedEntry, runlessKey: RunId | null): R
   return entry.type === "activity-group" ||
     entry.type === "html-render" ||
     entry.type === "artifact" ||
+    entry.type === "widget" ||
     entry.type === "sent-message" ||
     entry.type === "mcp-app"
     ? (entry.runId ?? runlessKey)
@@ -1328,6 +1338,7 @@ function deriveThreadFeedRunFolds(
             entry.id !== terminalAssistantId &&
             entry.type !== "html-render" &&
             entry.type !== "artifact" &&
+            entry.type !== "widget" &&
             entry.type !== "sent-message" &&
             entry.type !== "mcp-app" &&
             !(entry.type === "activity-group" && isContextCompactionActivityGroup(entry)) &&
@@ -1862,6 +1873,7 @@ export function deriveDirectMessageFeed(
           : entry.activities.flatMap(answeredQuestionMessages);
       case "html-render":
       case "artifact":
+      case "widget":
       case "sent-message":
       case "mcp-app":
         return [entry];
@@ -2758,6 +2770,23 @@ export function buildThreadFeed(
         createdAt,
         runId: item.runId,
         artifact,
+      };
+      projectedEntriesCache.set(row, { attemptId, entries: [entry] });
+      entries.push(entry);
+      entryRows.push(index);
+      continue;
+    }
+    const widget =
+      item.type === "dynamic_tool" && item.status === "completed"
+        ? widgetFromToolItem(item)
+        : undefined;
+    if (widget) {
+      const entry: RawThreadFeedEntry = {
+        type: "widget",
+        id: `widget:${row.visibility}:${row.sourceThreadId}:${row.sourceItemId}`,
+        createdAt,
+        runId: item.runId,
+        widget,
       };
       projectedEntriesCache.set(row, { attemptId, entries: [entry] });
       entries.push(entry);
