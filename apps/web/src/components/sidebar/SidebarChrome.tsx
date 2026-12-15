@@ -8,7 +8,7 @@ import {
 } from "lucide-react";
 import { BoopsWord } from "../BoopsWordmark";
 import type { ReactNode } from "react";
-import { memo } from "react";
+import { lazy, memo, Suspense } from "react";
 import { Link, useLocation, useNavigate } from "@tanstack/react-router";
 
 import { useEnvironmentIdentificationMode } from "../../hooks/useSettings";
@@ -223,9 +223,18 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
   );
 });
 
+const T3ConnectSidebarSignIn = lazy(() =>
+  import("../clerk/T3ConnectSidebarSignIn").then((module) => ({
+    default: module.T3ConnectSidebarSignIn,
+  })),
+);
+
 export const SidebarChromeFooter = memo(function SidebarChromeFooter() {
   return (
     <SidebarFooter>
+      <Suspense fallback={null}>
+        <T3ConnectSidebarSignIn />
+      </Suspense>
       <SidebarProviderUpdatePill />
       <SidebarUpdateArchitectureWarning />
       <SidebarUtilityMenu />
