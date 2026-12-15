@@ -1,3 +1,4 @@
+import { bareUrlLinkLabel } from "@t3tools/shared/bareLinkLabel";
 import { buildFileLinkParentSuffixByPath, fileLinkLabel } from "@t3tools/shared/fileLinks";
 import {
   isWindowsDrivePathHref,
@@ -1148,6 +1149,11 @@ const CHAT_MARKDOWN_COMPONENTS = {
           })
         : null;
       const isSameDocumentLink = href?.startsWith("#") ?? false;
+      const linkPlainText = plainHastText(node);
+      const bareUrlLabel =
+        faviconHost && href && linkPlainText && !isPullRequestAutolink
+          ? bareUrlLinkLabel(linkPlainText, href)
+          : null;
       const onClick = props.onClick;
       const canOpenInPreview =
         canOperatePreview && Boolean(threadRef && isPreviewAvailableFor(threadRef.environmentId));
@@ -1156,7 +1162,7 @@ const CHAT_MARKDOWN_COMPONENTS = {
         <a
           {...props}
           className={cn(props.className, pullRequestAutolink === "commit" && "font-mono")}
-          data-markdown-copy={pullRequestCopy}
+          data-markdown-copy={pullRequestCopy ?? (bareUrlLabel ? href : undefined)}
           data-markdown-image-link={!hasText || undefined}
           href={href}
           target={isSameDocumentLink ? undefined : "_blank"}
@@ -1279,7 +1285,11 @@ const CHAT_MARKDOWN_COMPONENTS = {
           }}
         >
           {faviconHost && hasText && !isPullRequestAutolink ? (
-            <MarkdownExternalLinkContent host={faviconHost} plainText={plainHastText(node)}>
+            <MarkdownExternalLinkContent
+              host={faviconHost}
+              plainText={linkPlainText}
+              bareUrlLabel={bareUrlLabel}
+            >
               {linkChildren}
             </MarkdownExternalLinkContent>
           ) : (

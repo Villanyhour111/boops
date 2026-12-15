@@ -70,12 +70,23 @@ function breakableExternalLinkText(text: string): ReactNode[] {
 export function MarkdownExternalLinkContent({
   host,
   plainText,
+  bareUrlLabel = null,
   children,
 }: {
   host: string;
   plainText: string | null;
+  bareUrlLabel?: string | null;
   children: ReactNode;
 }) {
+  if (bareUrlLabel) {
+    return (
+      <span className="whitespace-nowrap">
+        <MarkdownLinkFavicon host={host} />
+        {bareUrlLabel}
+      </span>
+    );
+  }
+
   if (plainText) {
     const leadingLength = leadingExternalLinkTextLength(plainText);
     return (

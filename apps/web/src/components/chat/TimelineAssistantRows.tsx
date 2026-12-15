@@ -82,7 +82,7 @@ export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind
 
   if (ctx.directMessage) {
     return (
-      <div className="flex min-w-0 max-w-5/6 flex-col items-start gap-1">
+      <div className="flex min-w-0 max-w-full flex-col items-start gap-1">
         <div className="flex min-w-0 max-w-full items-end gap-1">
           <div
             ref={setReactionAnchor}

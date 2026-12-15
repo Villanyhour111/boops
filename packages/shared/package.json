@@ -167,6 +167,10 @@
       "types": "./src/favicon.ts",
       "import": "./src/favicon.ts"
     },
+    "./bareLinkLabel": {
+      "types": "./src/bareLinkLabel.ts",
+      "import": "./src/bareLinkLabel.ts"
+    },
     "./Struct": {
       "types": "./src/Struct.ts",
       "import": "./src/Struct.ts"

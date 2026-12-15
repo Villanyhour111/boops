@@ -279,6 +279,18 @@ describe("ChatMarkdown favicon privacy", () => {
     expect(container.querySelectorAll("img")).toHaveLength(0);
     expect(container.querySelector("a svg")).not.toBeNull();
   });
+
+  it("shortens a bare URL to a named link that still opens and copies the full URL", async () => {
+    setup();
+    const url = "https://mail.google.com/mail/u/?authuser=me@example.com#all/1a274019d65c93ca";
+    await using screen = await renderText(`Inbox: ${url}\n\nOr [the thread](${url})`);
+    const [bare, written] = [...screen.container.querySelectorAll("a")];
+    expect(bare!.textContent).toBe("Gmail");
+    expect(bare!.getAttribute("href")).toBe(url);
+    expect(bare!.getAttribute("data-markdown-copy")).toBe(url);
+    expect(written!.textContent).toBe("the thread");
+    expect(written!.hasAttribute("data-markdown-copy")).toBe(false);
+  });
 });
 
 describe("ChatMarkdown streaming", () => {

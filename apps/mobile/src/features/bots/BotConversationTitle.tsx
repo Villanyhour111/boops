@@ -1,6 +1,9 @@
 import { useAtomValue } from "@effect/atom-react";
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
-import { deriveBotConversations } from "@t3tools/client-runtime/state/bot-list";
+import {
+  botConversationHeading,
+  deriveBotConversations,
+} from "@t3tools/client-runtime/state/bot-list";
 import type { EnvironmentId, ProjectAvatar, ProjectId, ThreadId } from "@t3tools/contracts";
 import { useNavigation } from "@react-navigation/native";
 import { Pressable, View } from "react-native";
@@ -48,8 +51,11 @@ export function BotConversationTitle(props: { readonly bot: ConversationHeaderBo
         : "Calling…";
   const conversations = project === null ? [] : deriveBotConversations({ project, threads });
   const open = conversations.find((conversation) => conversation.threadId === bot.threadId);
-  const subtitle =
-    bot.threadId === null ? "New conversation" : open && !open.main ? open.title : null;
+  const subtitle = botConversationHeading({
+    project: { title: bot.name },
+    conversation: open ?? null,
+    drafting: bot.threadId === null,
+  }).detail;
   const elsewhere = conversations.filter((conversation) => conversation.threadId !== bot.threadId);
   const attention = elsewhere.some((conversation) => conversation.status === "needs-you")
     ? { label: "Another conversation needs you", className: "bg-warning-foreground" }

@@ -24,6 +24,7 @@ import {
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent,
+  type ReactNode,
 } from "react";
 import { isTrailingDoubleClick } from "../Sidebar.logic";
 import { Badge } from "../ui/badge";
@@ -351,7 +352,8 @@ export const ChatHeader = memo(function ChatHeader({
       setRenaming(null);
     }
   };
-  const title =
+  const threadTitleLabel = <WorkspaceBreadcrumbText>{activeThreadTitle}</WorkspaceBreadcrumbText>;
+  const renderTitle = (label: ReactNode = threadTitleLabel) =>
     renamingTitle !== null ? (
       <input
         autoFocus
@@ -386,8 +388,8 @@ export const ChatHeader = memo(function ChatHeader({
             />
           }
         >
-          <h2 className="min-w-0" dir={textDirection(activeThreadTitle)}>
-            <WorkspaceBreadcrumbText>{activeThreadTitle}</WorkspaceBreadcrumbText>
+          <h2 className="flex min-w-0 items-baseline gap-2" dir={textDirection(activeThreadTitle)}>
+            {label}
           </h2>
           <ChevronDownIcon
             aria-hidden
@@ -403,12 +405,12 @@ export const ChatHeader = memo(function ChatHeader({
           render={
             <h2
               aria-label={activeThreadTitle}
-              className="min-w-0 flex-1"
+              className="flex min-w-0 flex-1 items-baseline gap-2"
               dir={textDirection(activeThreadTitle)}
             />
           }
         >
-          <WorkspaceBreadcrumbText>{activeThreadTitle}</WorkspaceBreadcrumbText>
+          {label}
         </TooltipTrigger>
         <TooltipPopup side="top">{activeThreadTitle}</TooltipPopup>
       </Tooltip>
@@ -500,11 +502,11 @@ export const ChatHeader = memo(function ChatHeader({
               project={activeProject}
               activeThreadId={activeThreadId}
               drafting={!isServerThread}
-              activeTab={title}
+              renderActiveTab={renderTitle}
               onNewConversation={onNewThreadInProject}
             />
           ) : (
-            title
+            renderTitle()
           )}
           {renamingTitle === null && activeThreadLinkOrigin ? (
             <Tooltip>
