@@ -57,6 +57,8 @@ export class BotWidgets extends Context.Service<
     readonly subscribe: (input: {
       readonly renderer: number;
     }) => Stream.Stream<BotWidgetsSnapshot, BotWidgetsError>;
+    /** The same snapshots, for the server itself: reading them says nothing about apps. */
+    readonly observe: Stream.Stream<BotWidgetsSnapshot, BotWidgetsError>;
     /** Whether an app that renders widgets synced recently. */
     readonly supported: Effect.Effect<boolean, BotWidgetsError>;
     readonly listForBot: (
@@ -187,24 +189,25 @@ const make = Effect.gen(function* () {
     `.pipe(Effect.mapError(failure("Could not record the widget app.")));
   });
 
+  const observe: BotWidgets["Service"]["observe"] = Stream.unwrap(
+    Effect.gen(function* () {
+      // Subscribe before the first read so no change between them is missed.
+      const signals = yield* PubSub.subscribe(changes);
+      const dataSignals = yield* artifacts.subscribeDataChanges;
+      return Stream.concat(
+        Stream.fromEffect(readSnapshot),
+        Stream.merge(
+          Stream.fromSubscription(signals),
+          Stream.fromSubscription(dataSignals).pipe(Stream.as(undefined)),
+        ).pipe(Stream.mapEffect(() => readSnapshot)),
+      ).pipe(
+        Stream.changesWith((previous, next) => JSON.stringify(previous) === JSON.stringify(next)),
+      );
+    }),
+  );
+
   const subscribe: BotWidgets["Service"]["subscribe"] = ({ renderer }) =>
-    Stream.unwrap(
-      Effect.gen(function* () {
-        yield* recordClient(renderer);
-        // Subscribe before the first read so no change between them is missed.
-        const signals = yield* PubSub.subscribe(changes);
-        const dataSignals = yield* artifacts.subscribeDataChanges;
-        return Stream.concat(
-          Stream.fromEffect(readSnapshot),
-          Stream.merge(
-            Stream.fromSubscription(signals),
-            Stream.fromSubscription(dataSignals).pipe(Stream.as(undefined)),
-          ).pipe(Stream.mapEffect(() => readSnapshot)),
-        ).pipe(
-          Stream.changesWith((previous, next) => JSON.stringify(previous) === JSON.stringify(next)),
-        );
-      }),
-    );
+    Stream.unwrap(recordClient(renderer).pipe(Effect.as(observe)));
 
   const supported: BotWidgets["Service"]["supported"] = Effect.gen(function* () {
     const [state] = yield* sql<{ readonly last_client_at: string }>`
@@ -380,6 +383,7 @@ const make = Effect.gen(function* () {
 
   return BotWidgets.of({
     subscribe,
+    observe,
     supported,
     listForBot,
     check,

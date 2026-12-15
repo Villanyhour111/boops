@@ -22,6 +22,7 @@
 - [Guest links](./user/guest-links.md)
 - [Calling a bot](./user/bot-calls.md)
 - [Messaging a bot from Siri and Shortcuts](./user/siri-shortcuts.md)
+- [Home Screen widgets from your bots](./user/bot-widgets.md)
 - [T3 Connect troubleshooting](./user/t3-connect-troubleshooting.md)
 - [Connectors](./user/connectors.md)
 - [Chat apps](./user/chat-apps.md)
