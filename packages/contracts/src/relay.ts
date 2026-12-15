@@ -1227,6 +1227,12 @@ export const RelayWakeHeldHooksResponse = Schema.Struct({
 });
 export type RelayWakeHeldHooksResponse = typeof RelayWakeHeldHooksResponse.Type;
 
+export const RelayRefreshBotWidgetsResponse = Schema.Struct({
+  /** Phones a silent push went to. */
+  sent: Schema.Int,
+});
+export type RelayRefreshBotWidgetsResponse = typeof RelayRefreshBotWidgetsResponse.Type;
+
 const RelayServerGroup = HttpApiGroup.make("server")
   .add(
     HttpApiEndpoint.post(
@@ -1272,6 +1278,13 @@ const RelayServerGroup = HttpApiGroup.make("server")
         error: RelayAuthAndInternalErrors,
       },
     ).annotate(OpenApi.Summary, "Update an environment's link preferences"),
+    HttpApiEndpoint.post("refreshBotWidgets", "/v1/environments/:environmentId/widgets/refresh", {
+      params: Schema.Struct({ environmentId: EnvironmentId }),
+      success: RelayRefreshBotWidgetsResponse,
+      error: RelayAuthAndInternalErrors,
+    }).annotate(OpenApi.Summary, "Wake linked iPhones to refresh their bot widgets"),
+  )
+  .add(
     HttpApiEndpoint.post("wakeHeldHooks", "/v1/environments/:environmentId/hooks/wake", {
       params: Schema.Struct({ environmentId: EnvironmentId }),
       success: RelayWakeHeldHooksResponse,

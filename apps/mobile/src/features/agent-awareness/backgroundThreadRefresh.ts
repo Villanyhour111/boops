@@ -3,7 +3,10 @@ import * as Notifications from "expo-notifications";
 import * as TaskManager from "expo-task-manager";
 import { AppState } from "react-native";
 
-import { extractAgentNotificationTaskThread } from "./notificationPayload";
+import {
+  extractAgentNotificationTaskThread,
+  extractBotWidgetRefreshEnvironment,
+} from "./notificationPayload";
 
 const BACKGROUND_THREAD_REFRESH_TASK = "t3-agent-thread-refresh";
 
@@ -11,6 +14,22 @@ const BACKGROUND_THREAD_REFRESH_TASK = "t3-agent-thread-refresh";
 TaskManager.defineTask<Notifications.NotificationTaskPayload>(
   BACKGROUND_THREAD_REFRESH_TASK,
   async ({ data }) => {
+    const widgetEnvironment = extractBotWidgetRefreshEnvironment(data);
+    if (widgetEnvironment !== null) {
+      // On screen the coordinator already publishes what the live connection sends.
+      if (AppState.currentState === "active") {
+        return Notifications.BackgroundNotificationTaskResult.NoData;
+      }
+      try {
+        const { refreshBotWidgetsForPush } = await import("../../widgets/publishBotWidgets");
+        return (await refreshBotWidgetsForPush(EnvironmentId.make(widgetEnvironment)))
+          ? Notifications.BackgroundNotificationTaskResult.NewData
+          : Notifications.BackgroundNotificationTaskResult.NoData;
+      } catch (cause) {
+        console.warn("Could not refresh bot widgets", cause);
+        return Notifications.BackgroundNotificationTaskResult.Failed;
+      }
+    }
     const thread = extractAgentNotificationTaskThread(data);
     // On screen the live connection already shows the reply.
     if (thread === null || AppState.currentState === "active") {

@@ -9,8 +9,10 @@ import Constants from "expo-constants";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { Platform } from "react-native";
 
+import { wakeConnectionsForPush } from "../connection/push-wakeups";
 import { connectionAtomRuntime } from "../connection/runtime";
 import type { EnvironmentBotWidget } from "../widgets/botWidgetProps";
+import { appAtomRegistry } from "./atom-registry";
 import { environmentPresentations } from "./presentation";
 import { useAtomCommand } from "./use-atom-command";
 
@@ -24,6 +26,8 @@ export const botWidgetsSupported =
   requireOptionalNativeModule("ExpoWidgets") !== null;
 
 export const botWidgetEnvironment = createBotWidgetEnvironmentAtoms(connectionAtomRuntime);
+
+const PUSH_REFRESH_LIMIT_MS = 20_000;
 
 const allBotWidgetsAtom = Atom.make((get) => {
   const widgets: EnvironmentBotWidget[] = [];
@@ -46,6 +50,48 @@ const allBotWidgetsAtom = Atom.make((get) => {
   ),
   Atom.withLabel("mobile-bot-widgets:all"),
 );
+
+/** The bot widgets now, outside React, for the push refresh. */
+export function readAllBotWidgets() {
+  return appAtomRegistry.get(allBotWidgetsAtom);
+}
+
+/**
+ * Wakes the connections after a silent push and resolves once the environment sent widgets that
+ * differ from the ones on hand, or false when none arrive in time.
+ */
+export function awaitBotWidgetChange(environmentId: EnvironmentId): Promise<boolean> {
+  if (!botWidgetsSupported) return Promise.resolve(false);
+  const atom = botWidgetEnvironment.widgets({
+    environmentId,
+    input: { renderer: BOT_WIDGET_RENDERER },
+  });
+  return new Promise((resolve) => {
+    let settled = false;
+    let release = () => {};
+    let before: string | null = null;
+    const finish = (changed: boolean) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timeout);
+      release();
+      resolve(changed);
+    };
+    const timeout = setTimeout(() => finish(false), PUSH_REFRESH_LIMIT_MS);
+    release = appAtomRegistry.subscribe(
+      atom,
+      (result) => {
+        if (!AsyncResult.isSuccess(result)) return;
+        const json = JSON.stringify(result.value);
+        if (before === null) before = json;
+        else if (json !== before) finish(true);
+      },
+      { immediate: true },
+    );
+    if (settled) release();
+    else wakeConnectionsForPush();
+  });
+}
 
 /** Every connected environment's bot widgets, live from `botWidgets.subscribe`. */
 export function useAllBotWidgets() {

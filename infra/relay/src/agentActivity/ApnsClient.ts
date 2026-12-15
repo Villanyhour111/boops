@@ -43,7 +43,9 @@ interface ApnsLiveActivityRequest {
 
 interface ApnsPushNotificationRequest {
   readonly token: string;
-  readonly priority: "10";
+  readonly priority: "5" | "10";
+  /** A background push wakes the app without showing anything. */
+  readonly pushType?: "alert" | "background";
   readonly payload: unknown;
 }
 
@@ -388,7 +390,7 @@ const make = Effect.gen(function* () {
         HttpClientRequest.setHeaders({
           authorization: `bearer ${jwt}`,
           "apns-priority": input.request.priority,
-          "apns-push-type": "alert",
+          "apns-push-type": input.request.pushType ?? "alert",
           "apns-topic": input.credentials.bundleId,
         }),
         HttpClientRequest.bodyJson(input.request.payload),

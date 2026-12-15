@@ -6,6 +6,7 @@ import { consumeLastAgentNotificationResponse } from "./notificationResponseCons
 import {
   extractAgentNotificationDeepLink,
   extractAgentNotificationTaskThread,
+  extractBotWidgetRefreshEnvironment,
   routeAgentNotificationResponseOnce,
   threadDeepLinkOnScreen,
 } from "./notificationPayload";
@@ -211,5 +212,18 @@ describe("extractAgentNotificationTaskThread", () => {
     { name: "a tapped response", payload: { actionIdentifier: "default" }, expected: null },
   ])("reads $name", ({ payload, expected }) => {
     expect(extractAgentNotificationTaskThread(payload)).toEqual(expected);
+  });
+});
+
+describe("extractBotWidgetRefreshEnvironment", () => {
+  it("recognizes a silent bot widget refresh and no other push", () => {
+    const widgets = {
+      data: { dataString: JSON.stringify({ kind: "bot-widgets", environmentId: "env-1" }) },
+      aps: { "content-available": 1 },
+    };
+    const thread = { data: { dataString: JSON.stringify({ deepLink: "/threads/env-1/t" }) } };
+    expect(extractBotWidgetRefreshEnvironment(widgets)).toBe("env-1");
+    expect(extractAgentNotificationTaskThread(widgets)).toBeNull();
+    expect(extractBotWidgetRefreshEnvironment(thread)).toBeNull();
   });
 });
