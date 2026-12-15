@@ -27,7 +27,7 @@ import { use, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { readLocalApi } from "../../localApi";
 import { cn } from "~/lib/utils";
 import { Button } from "../ui/button";
-import { CollapsibleSectionHeader } from "../ui/collapsible-section-header";
+import { CollapsibleSectionHeader, SectionHeader } from "../ui/collapsible-section-header";
 import { Input } from "../ui/input";
 import {
   type SidebarDragData,
@@ -303,13 +303,8 @@ function SectionTitleInput(props: {
 export function UnsortedHeader(props: { readonly label: string }) {
   const { setNodeRef, isOver } = useSidebarUnsortedDrop("unsorted:bots");
   return (
-    <div
-      ref={setNodeRef}
-      className={
-        isOver ? "mt-3 rounded-md bg-sidebar-row-hover px-2 pb-1" : "mt-3 rounded-md px-2 pb-1"
-      }
-    >
-      <h2 className="font-medium text-sidebar-muted-foreground text-xs">{props.label}</h2>
+    <div ref={setNodeRef} className={cn("mt-2 rounded-md", isOver && "bg-sidebar-row-hover")}>
+      <SectionHeader>{props.label}</SectionHeader>
     </div>
   );
 }

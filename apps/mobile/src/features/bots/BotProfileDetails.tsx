@@ -4,14 +4,14 @@ import {
   botRoutines,
   type BotOpenItem,
 } from "@t3tools/client-runtime/bot-details";
-import { connectionStatusLabel } from "@t3tools/client-runtime/connectors";
+import { connectionLabel, connectionStatusLabel } from "@t3tools/client-runtime/connectors";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/models";
 import type { ThreadId } from "@t3tools/contracts";
 import { Platform, View } from "react-native";
 
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { useNowMinuteMs } from "../../lib/clock";
-import { useConnectorConnections } from "../../state/connectors";
+import { useConnectorCatalog, useConnectorConnections } from "../../state/connectors";
 import { useAllHomeFeeds, type EnvironmentHomeFeedCard } from "../../state/homeFeed";
 import { useEnvironmentQuery } from "../../state/query";
 import { serverEnvironment } from "../../state/server";
@@ -67,9 +67,10 @@ export function BotProfileDetails(props: {
     projectId: project.id,
     threadId: props.threadId,
   });
-  const { connections } = useConnectorConnections(
-    (project.connectionIds?.length ?? 0) > 0 ? project.environmentId : null,
-  );
+  const connectorsEnvironmentId =
+    (project.connectionIds?.length ?? 0) > 0 ? project.environmentId : null;
+  const { connections } = useConnectorConnections(connectorsEnvironmentId);
+  const { entries: catalog } = useConnectorCatalog(connectorsEnvironmentId);
   const sources = botConnections(connections, project.connectionIds);
 
   return (
@@ -125,7 +126,7 @@ export function BotProfileDetails(props: {
             {sources.map((connection, index) => (
               <ListRow
                 key={connection.id}
-                title={connection.displayName}
+                title={connectionLabel(connection, catalog)}
                 titleWeight="regular"
                 subtitle={
                   connection.status === "connected" ? null : connectionStatusLabel(connection)

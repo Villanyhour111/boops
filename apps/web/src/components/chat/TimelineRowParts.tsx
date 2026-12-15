@@ -67,7 +67,7 @@ export function TimeMarkerTimelineRow({
   timestampFormat: TimestampFormat;
 }) {
   return (
-    <p className="pt-2 text-center font-medium text-muted-foreground text-xs tabular-nums">
+    <p className="pt-1 text-center font-medium text-muted-foreground text-xs tabular-nums">
       <time dateTime={createdAt}>{formatTimeMarker(createdAt, timestampFormat)}</time>
     </p>
   );

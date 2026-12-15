@@ -372,6 +372,7 @@ const EMPTY_AUTO_UPDATE_ENVIRONMENTS: ReadonlyArray<EnvironmentPresentation> = [
 const EMPTY_COMPOSER_BANNER_ITEMS: ReadonlyArray<ComposerBannerStackItem> = [];
 
 const EMPTY_PENDING_FILE_SURFACE_IDS: ReadonlySet<string> = new Set();
+const THREAD_SYNC_INDICATOR_DELAY_MS = 1000;
 
 type ChatViewProps =
   | {
@@ -498,8 +499,12 @@ export default function ChatView(props: ChatViewProps) {
     status: threadStatus,
   });
   const threadDetailLoading = threadSyncPhase === "loading";
-  // Held back briefly, so a quick sync does not flash a status line at the end of the timeline.
-  const delayedThreadSyncPhase = useDelayedStatus(routeThreadKey, threadSyncPhase);
+  // Held back for a second, so a normal open never flashes the sync indicator.
+  const delayedThreadSyncPhase = useDelayedStatus(
+    routeThreadKey,
+    threadSyncPhase,
+    THREAD_SYNC_INDICATOR_DELAY_MS,
+  );
   const activeProviderThread = serverProjection?.providerThreads.find(
     (thread) => thread.id === serverProjection.thread.activeProviderThreadId,
   );

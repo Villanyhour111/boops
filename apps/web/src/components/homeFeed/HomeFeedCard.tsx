@@ -1,14 +1,7 @@
 import type { BotRow } from "@t3tools/client-runtime/state/bot-list";
-import { SNOOZE_CHOICES, snoozeUntil } from "@t3tools/client-runtime/state/homeFeed";
-import type {
-  HomeFeedCardContent,
-  HomeFeedChange,
-  HomeFeedResponse,
-  HomeFeedTone,
-} from "@t3tools/contracts";
+import type { HomeFeedCardContent, HomeFeedTone } from "@t3tools/contracts";
 import type { TimestampFormat } from "@t3tools/contracts/settings";
 import { Link } from "@tanstack/react-router";
-import * as DateTime from "effect/DateTime";
 import {
   ArrowDownRightIcon,
   ArrowRightIcon,
@@ -50,12 +43,17 @@ import {
   MenuSubTrigger,
   MenuTrigger,
 } from "../ui/menu";
-import { linkDomain, sparkline, timeUntilLabel } from "./homeFeed.logic";
+import {
+  linkDomain,
+  questionChoices,
+  sparkline,
+  suggestionLabels,
+  timeUntilLabel,
+} from "./homeFeed.logic";
+import { markDone, SnoozeItems, useRespond, type HomeFeedUpdateActions } from "./homeFeedActions";
 import { homeFeedCardAnchor, useChecklistTicks } from "./useChecklistTicks";
 
-export interface HomeFeedCardActions {
-  readonly update: (entry: HomeFeedEntry, change: HomeFeedChange) => Promise<boolean>;
-  readonly hide: (entry: HomeFeedEntry, change: HomeFeedChange, title: string) => Promise<void>;
+export interface HomeFeedCardActions extends HomeFeedUpdateActions {
   readonly openBot: (row: BotRow) => unknown;
 }
 
@@ -143,25 +141,6 @@ export function HomeFeedCardView(props: {
   );
 }
 
-function snoozeChange(choice: (typeof SNOOZE_CHOICES)[number]["choice"]): HomeFeedChange {
-  const now = DateTime.makeZonedUnsafe(Date.now(), { timeZone: DateTime.zoneMakeLocal() });
-  return { type: "snooze", until: snoozeUntil(choice, now) };
-}
-
-function SnoozeItems(props: {
-  readonly entry: HomeFeedEntry;
-  readonly actions: HomeFeedCardActions;
-}) {
-  return SNOOZE_CHOICES.map(({ choice, label }) => (
-    <MenuItem
-      key={choice}
-      onClick={() => void props.actions.hide(props.entry, snoozeChange(choice), "Snoozed")}
-    >
-      {label}
-    </MenuItem>
-  ));
-}
-
 function CardMenu(props: {
   readonly entry: HomeFeedEntry;
   readonly bot: BotRow | null;
@@ -185,7 +164,7 @@ function CardMenu(props: {
                 Snooze
               </MenuSubTrigger>
               <MenuSubPopup>
-                <SnoozeItems entry={entry} actions={actions} />
+                <SnoozeItems entry={entry} hide={actions.hide} />
               </MenuSubPopup>
             </MenuSub>
             <MenuItem onClick={() => void actions.hide(entry, { type: "dismiss" }, "Dismissed")}>
@@ -245,18 +224,6 @@ function Outcome(props: { readonly children: ReactNode }) {
   );
 }
 
-/** Sends a response once at a time; the card shows the server's record once it lands. */
-function useRespond(entry: HomeFeedEntry, actions: HomeFeedCardActions) {
-  const [sending, setSending] = useState(false);
-  const respond = async (response: HomeFeedResponse) => {
-    setSending(true);
-    const sent = await actions.update(entry, { type: "respond", response });
-    setSending(false);
-    return sent;
-  };
-  return { sending, respond };
-}
-
 const TONE_ICON: Record<HomeFeedTone, ReactNode> = {
   info: <InfoIcon className="size-4 text-info-foreground" />,
   warning: <TriangleAlertIcon className="size-4 text-warning-foreground" />,
@@ -282,10 +249,9 @@ function NoteBody({ content }: BodyProps<"note">) {
 }
 
 function QuestionBody({ entry, content, actions }: BodyProps<"question">) {
-  const { sending, respond } = useRespond(entry, actions);
+  const { sending, respond } = useRespond(entry, actions.update);
   const [draft, setDraft] = useState("");
-  const options = content.options ?? [];
-  const allowText = content.allowText === true || options.length === 0;
+  const { options, allowText } = questionChoices(content);
   const answer = entry.card.response?.type === "answer" ? entry.card.response.text : null;
   const send = async (text: string) => {
     if (await respond({ type: "answer", text })) setDraft("");
@@ -342,9 +308,8 @@ function QuestionBody({ entry, content, actions }: BodyProps<"question">) {
 }
 
 function SuggestionBody({ entry, content, actions }: BodyProps<"suggestion">) {
-  const { sending, respond } = useRespond(entry, actions);
-  const acceptLabel = content.acceptLabel ?? "Do it";
-  const declineLabel = content.declineLabel ?? "Not now";
+  const { sending, respond } = useRespond(entry, actions.update);
+  const { accept: acceptLabel, decline: declineLabel } = suggestionLabels(content);
   const decision = entry.card.response?.type === "decision" ? entry.card.response : null;
   return (
     <>
@@ -384,13 +349,7 @@ function DoneButton(props: {
     <Button
       variant={props.variant}
       size="sm"
-      onClick={() =>
-        void props.actions.hide(
-          props.entry,
-          { type: "respond", response: { type: "done" } },
-          "Marked done",
-        )
-      }
+      onClick={() => void markDone(props.entry, props.actions.hide)}
     >
       <CheckIcon />
       {props.label}
@@ -432,7 +391,7 @@ function ReminderBody({ entry, content, actions, timestampFormat }: BodyProps<"r
           <Menu>
             <MenuTrigger render={<Button variant="secondary" size="sm" />}>Snooze</MenuTrigger>
             <MenuPopup align="start">
-              <SnoozeItems entry={entry} actions={actions} />
+              <SnoozeItems entry={entry} hide={actions.hide} />
             </MenuPopup>
           </Menu>
         </div>

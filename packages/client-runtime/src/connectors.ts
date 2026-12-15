@@ -9,7 +9,8 @@ import {
   type ConnectorTarget,
   type OrchestrationV2TurnItem,
 } from "@t3tools/contracts";
-import { isLocalLoopbackHost } from "@t3tools/shared/hostClassification";
+import { isLocalLoopbackHost, normalizeHostname } from "@t3tools/shared/hostClassification";
+import { parseUrl } from "@t3tools/shared/url";
 
 export type ConnectionRequestItem = Extract<
   OrchestrationV2TurnItem,
@@ -206,6 +207,47 @@ export function connectionStatusLabel(
     case "error":
       return connection.statusDetail ? `Error: ${connection.statusDetail}` : "Error";
   }
+}
+
+const isHashPart = (part: string) =>
+  /^[\da-f]{8,}$/.test(part) && /\d/.test(part) && /[a-f]/.test(part);
+const hasHashLabel = (host: string) =>
+  host.split(".").some((label) => label.split("-").some(isHashPart));
+const isIpHost = (host: string) => /^[\d.]+$/.test(host) || host.includes(":");
+
+/** The domain a person would recognize: hash-named labels dropped, then the last two (three for `co.uk`-style). */
+function recognizableDomain(host: string): string {
+  const labels = host.split(".").filter((label) => !label.split("-").some(isHashPart));
+  if (labels.length < 2) return host;
+  const [second = "", tld = ""] = labels.slice(-2);
+  return labels.slice(second.length <= 3 && tld.length === 2 ? -3 : -2).join(".");
+}
+
+/**
+ * A readable name for a connection. A name the user or catalog chose is kept; a server added by
+ * URL is named after its raw host, so that becomes its catalog name, "Local server", or its domain.
+ */
+export function connectionLabel(
+  connection: Pick<ConnectorConnection, "displayName" | "url">,
+  catalog: ReadonlyArray<Pick<ConnectorCatalogEntry, "name" | "url">>,
+): string {
+  const url = parseUrl(connection.url);
+  if (url === null) return connection.displayName;
+  const host = normalizeHostname(url.hostname);
+  const name = connection.displayName.trim().toLowerCase().replace(/\/+$/, "");
+  const isRawHost =
+    name === host ||
+    name === url.host.toLowerCase() ||
+    (/^[\w.:[\]-]+$/.test(name) &&
+      (isIpHost(name) || name.startsWith("localhost") || hasHashLabel(name)));
+  if (!isRawHost) return connection.displayName;
+  const entry = catalog.find((candidate) => {
+    const entryUrl = parseUrl(candidate.url);
+    return entryUrl !== null && normalizeHostname(entryUrl.hostname) === host;
+  });
+  if (entry !== undefined) return entry.name;
+  if (isLocalLoopbackHost(host)) return "Local server";
+  return isIpHost(host) ? host : recognizableDomain(host);
 }
 
 /** The answer that turns a working connection on for the card's bot and closes the card. */

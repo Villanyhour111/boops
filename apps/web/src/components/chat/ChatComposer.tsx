@@ -115,6 +115,7 @@ import { ComposerStashMenu } from "./ComposerStashMenu";
 import { useComposerTriggerState } from "./useComposerTriggerState";
 import { useComposerMenuItems } from "./useComposerMenuItems";
 import { useComposerMultilinePrompt } from "./useComposerMultilinePrompt";
+import { useComposerSingleRow } from "./useComposerSingleRow";
 import {
   reconcileAttachmentContextReferences,
   useRetainedContextPayloads,
@@ -215,7 +216,7 @@ import {
 import { ComposerPrimaryActions } from "./ComposerPrimaryActions";
 import { ComposerFooterPrimaryActions } from "./ComposerFooterControls";
 import { ComposerDictationButton } from "./ComposerDictationButton";
-import { promptEditBetween } from "./composerDictation";
+import { type DictationSendGate, promptEditBetween } from "./composerDictation";
 import { ComposerPendingUserInputPanel } from "./ComposerPendingUserInputPanel";
 import { ComposerPlanFollowUpBanner } from "./ComposerPlanFollowUpBanner";
 import { resolveComposerMenuActiveItemId } from "./composerMenuHighlight";
@@ -1067,6 +1068,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   );
   const [composerMenuAnchor, setComposerMenuAnchor] = useState<HTMLDivElement | null>(null);
   const [hasWrappedPrompt, observeWrappedPrompt] = useComposerMultilinePrompt();
+  const [promptFitsSingleRow, observeSingleRow] = useComposerSingleRow();
   const hasMultilinePrompt = prompt.includes("\n") || hasWrappedPrompt;
   // A pending question stays expanded: its card moves into the banner dock,
   // so collapsing would leave the surface empty and squashed beneath it.
@@ -1869,6 +1871,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     const cursor = readComposerSnapshot().expandedCursor;
     return { text: promptRef.current, selection: { start: cursor, end: cursor } };
   });
+  const dictationSendGateRef = useRef<DictationSendGate | null>(null);
   const commitDictationDraftStable = useStableCallback(
     (text: string, selection: { start: number; end: number }) => {
       const edit = promptEditBetween(promptRef.current, text);
@@ -2112,7 +2115,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     return showPlanFollowUpPrompt || composerSendState.hasSendableContent;
   };
 
-  const submitComposer = (
+  const sendComposer = (
     event?: { preventDefault: () => void },
     dispatchMode?: ComposerDispatchMode,
     submissionIntent?: ComposerSubmissionIntent,
@@ -2179,6 +2182,24 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     if (shouldBlurMobileComposerOnSubmit()) {
       blurMobileComposerAfterSend();
     }
+  };
+  const sendComposerStable = useStableCallback(sendComposer);
+  // A send during dictation waits for the transcript, so the message never goes out without it.
+  const submitComposer = (
+    event?: { preventDefault: () => void },
+    dispatchMode?: ComposerDispatchMode,
+    submissionIntent?: ComposerSubmissionIntent,
+  ) => {
+    const dictation = dictationSendGateRef.current?.finishForSend() ?? true;
+    if (dictation === true) return sendComposer(event, dispatchMode, submissionIntent);
+    event?.preventDefault();
+    void dictation.then((sendable) => {
+      if (!sendable) return;
+      // After the transcript's render, so the send sees the draft it now holds.
+      window.requestAnimationFrame(() =>
+        sendComposerStable(undefined, dispatchMode, submissionIntent),
+      );
+    });
   };
   const submitComposerStable = useStableCallback(submitComposer);
   const handleSubmitMessage = (event: React.MouseEvent<HTMLButtonElement>) => {
@@ -3229,6 +3250,19 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         onRemoveFile={removeComposerFileFromDraft}
       />
     ) : null;
+  // A short draft with nothing attached sits on one row with its controls; it stacks once the text
+  // wraps beside them.
+  const singleRowComposer =
+    !isMobileViewport &&
+    promptFitsSingleRow &&
+    !prompt.includes("\n") &&
+    pendingUserInputs.length === 0 &&
+    !composerFooterHasWideActions &&
+    composerAttachmentMediaRow === null &&
+    composerAttachmentFileList === null &&
+    !(editingQueuedAttachments !== null && editingQueuedAttachments.length > 0) &&
+    !providerInputSubmissionError &&
+    !composerSubmissionError;
   const composerAttachButton = showComposerAttachAction ? (
     <ComposerAttachButton
       addComposerAttachments={addComposerAttachments}
@@ -3338,8 +3372,10 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
             ref={composerSurfaceRef}
             data-chat-composer-surface="true"
             data-chat-composer-mobile-collapsed={isComposerCollapsedMobile ? "true" : "false"}
+            data-composer-single-row={singleRowComposer ? "true" : "false"}
             className={cn(
               "rounded-2xl transition-[background-color] duration-200",
+              singleRowComposer && "flex items-center gap-2 px-2 py-1.5",
               "in-data-[thread-context-over]:bg-accent/45 in-data-[thread-context-over]:ring-1 in-data-[thread-context-over]:ring-inset in-data-[thread-context-over]:ring-primary/70",
               isDragOverComposer ? "bg-accent/45 ring-1 ring-inset ring-primary/70" : null,
               projectSelectionRequired ? "opacity-75" : null,
@@ -3404,13 +3440,19 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
               ref={(node) => {
                 setComposerMenuAnchor(node);
                 const stopObserving = observeWrappedPrompt(node);
+                const stopObservingSingleRow = observeSingleRow(node);
                 return () => {
                   setComposerMenuAnchor(null);
                   stopObserving?.();
+                  stopObservingSingleRow?.();
                 };
               }}
               data-chat-composer-body="true"
-              className={cn("relative px-4 pb-2", "pt-3", isComposerCollapsedMobile && "hidden")}
+              className={cn(
+                "relative",
+                singleRowComposer ? "min-w-0 grow-8 basis-0 ps-1" : "px-4 pt-3 pb-2",
+                isComposerCollapsedMobile && "hidden",
+              )}
             >
               {isStashMenuOpen && !composerMenuOpen && (
                 <ComposerCommandMenuLayer anchor={composerMenuAnchor}>
@@ -3505,6 +3547,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                     importContextFragment={importContextFragmentStable}
                     skills={selectedProviderSkills}
                     className={cn(showMobilePendingAnswerActions && "max-sm:pb-12")}
+                    {...(singleRowComposer ? { placeholderClassName: "truncate" } : {})}
                     onChange={onPromptChangeStable}
                     onCommandKeyDown={onComposerCommandKeyStable}
                     onPageScrollKeyDown={onPageScrollKeyDown}
@@ -3581,19 +3624,29 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
               <div
                 data-chat-composer-footer="true"
                 className={cn(
-                  "flex min-w-0 flex-nowrap items-center overflow-visible px-2 pb-2",
+                  singleRowComposer
+                    ? "contents"
+                    : "flex min-w-0 flex-nowrap items-center overflow-visible px-2 pb-2",
                   pendingUserInputs.length > 0 && "pt-2",
                   showMobilePendingAnswerActions && "hidden sm:flex",
                 )}
               >
-                {composerAttachButton ? <div className="me-2">{composerAttachButton}</div> : null}
+                {composerAttachButton ? (
+                  <div className={singleRowComposer ? "order-first" : "me-2"}>
+                    {composerAttachButton}
+                  </div>
+                ) : null}
                 <div
                   data-chat-composer-actions="right"
                   data-chat-composer-transition-actions="true"
                   data-chat-composer-primary-actions-compact={
                     isComposerPrimaryActionsCompact ? "true" : "false"
                   }
-                  className="flex min-w-0 flex-1 flex-nowrap items-center justify-end gap-2"
+                  className={cn(
+                    "flex min-w-0 flex-nowrap items-center justify-end gap-2",
+                    // Growing a little keeps slack for the controls' own fit measurement.
+                    singleRowComposer ? "shrink-0 grow" : "flex-1",
+                  )}
                 >
                   <div
                     ref={attachExpandedComposerControls}
@@ -3608,6 +3661,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                     ownerKey={composerDraftTargetKey}
                     readDraft={readDictationDraftStable}
                     commitDraft={commitDictationDraftStable}
+                    sendGateRef={dictationSendGateRef}
                   />
                   <ComposerFooterPrimaryActions
                     compact={isComposerPrimaryActionsCompact}

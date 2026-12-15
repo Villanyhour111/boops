@@ -3,6 +3,7 @@ import { describe, expect, it } from "vite-plus/test";
 
 import {
   createBrowserDictation,
+  createDictationSendGate,
   type DictationMedia,
   promptEditBetween,
 } from "./composerDictation";
@@ -49,19 +50,22 @@ function setup(getMicrophone: () => Promise<FakeTrack>) {
       return "to call mom";
     },
   });
+  const send = createDictationSendGate(() => controller);
   const controller = new VoiceInputController({
     ...dictation,
     readDraft: () => draft,
     commitDraft: (text, selection) => {
       draft = { ...draft, text, selection };
+      send.committed();
     },
     // As the composer button does: an idle or failed session never keeps the microphone.
     onStateChange: (state) => {
       states.push(state);
+      send.stateChanged(state);
       if (state.phase === "idle" || state.phase === "error") dictation.releaseMicrophone();
     },
   });
-  return { controller, clips, states, draft: () => draft };
+  return { controller, clips, states, draft: () => draft, sendGate: send.gate };
 }
 
 describe("browser dictation", () => {
@@ -99,6 +103,33 @@ describe("browser dictation", () => {
     await starting;
     expect(track.stopped).toBe(true);
     expect(controller.currentState.phase).toBe("idle");
+  });
+});
+
+describe("dictation send gate", () => {
+  it("lets a send through at once when nothing is recording", () => {
+    const { sendGate } = setup(async () => new FakeTrack());
+    expect(sendGate.finishForSend()).toBe(true);
+  });
+
+  it("holds one send made while recording until the transcript is in the draft", async () => {
+    const { controller, sendGate, draft } = setup(async () => new FakeTrack());
+    await controller.start();
+    const sending = sendGate.finishForSend();
+    const repeated = sendGate.finishForSend();
+    expect(sending).toBeInstanceOf(Promise);
+    expect(await sending).toBe(true);
+    expect(await repeated).toBe(false);
+    expect(draft().text).toBe("Remind me to call mom");
+  });
+
+  it("drops the send when the dictation is cancelled before its transcript lands", async () => {
+    const { controller, sendGate, draft } = setup(async () => new FakeTrack());
+    await controller.start();
+    const sending = sendGate.finishForSend();
+    controller.cancel();
+    expect(await sending).toBe(false);
+    expect(draft().text).toBe("Remind me");
   });
 });
 

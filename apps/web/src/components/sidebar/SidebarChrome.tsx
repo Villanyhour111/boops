@@ -20,6 +20,7 @@ import {
   useEnvironmentStageLabel,
 } from "../SidebarStageBackdrop";
 import { Badge } from "../ui/badge";
+import { Kbd } from "../ui/kbd";
 import {
   SidebarFooter,
   SidebarMenu,
@@ -123,8 +124,21 @@ const SidebarToggleItem = memo(function SidebarToggleItem() {
   return (
     <SidebarUtilityItem
       icon={<PanelLeftCloseIcon />}
-      label={`Hide sidebar${shortcutLabel ? ` (${shortcutLabel})` : ""}`}
+      label="Hide sidebar"
+      shortcut={shortcutLabel}
       onClick={toggleSidebar}
+    />
+  );
+});
+
+const UsageUtilityItem = memo(function UsageUtilityItem({ onClick }: { onClick: () => void }) {
+  const keybindings = useAtomValue(primaryServerKeybindingsAtom);
+  return (
+    <SidebarUtilityItem
+      icon={<ChartNoAxesColumnIcon />}
+      label="Usage"
+      shortcut={shortcutLabelForCommand(keybindings, "usage.open")}
+      onClick={onClick}
     />
   );
 });
@@ -132,10 +146,12 @@ const SidebarToggleItem = memo(function SidebarToggleItem() {
 function SidebarUtilityItem({
   icon,
   label,
+  shortcut = null,
   onClick,
 }: {
   icon: ReactNode;
   label: string;
+  shortcut?: string | null;
   onClick: () => void;
 }) {
   return (
@@ -148,7 +164,12 @@ function SidebarUtilityItem({
             </SidebarMenuButton>
           }
         />
-        <TooltipPopup side="top">{label}</TooltipPopup>
+        <TooltipPopup side="top">
+          <span className="flex items-center gap-2">
+            {label}
+            {shortcut ? <Kbd>{shortcut}</Kbd> : null}
+          </span>
+        </TooltipPopup>
       </Tooltip>
     </SidebarMenuItem>
   );
@@ -205,11 +226,7 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
             label="Settings"
             onClick={handleSettingsClick}
           />
-          <SidebarUtilityItem
-            icon={<ChartNoAxesColumnIcon />}
-            label="Usage"
-            onClick={handleUsageClick}
-          />
+          <UsageUtilityItem onClick={handleUsageClick} />
           <SidebarUtilityItem
             icon={<LibraryIcon />}
             label="Artifacts"

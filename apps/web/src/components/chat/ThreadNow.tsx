@@ -67,11 +67,18 @@ function ThreadNowLine({
   );
 }
 
-function ThreadSyncLine({ phase }: { readonly phase: ThreadSyncPhase }) {
+/** A quiet hint rather than a line of state: catching up is not something to act on. */
+function ThreadSyncIndicator({ phase }: { readonly phase: ThreadSyncPhase }) {
   return (
-    <div className={lineClassName} role="status" data-composer-sync-status={phase}>
-      <RefreshCwIcon aria-hidden />
-      <span className="truncate">{threadSyncLabel(phase)}</span>
+    <div
+      className="mx-auto flex w-full max-w-(--chat-content-max-width) justify-center pb-2 transition-opacity duration-150 ease-out starting:opacity-0 motion-reduce:transition-none"
+      role="status"
+      data-composer-sync-status={phase}
+    >
+      <span className="inline-flex min-w-0 items-center gap-1 text-2xs text-muted-foreground/60">
+        <RefreshCwIcon aria-hidden className="size-3 shrink-0" />
+        <span className="truncate">{threadSyncLabel(phase)}</span>
+      </span>
     </div>
   );
 }
@@ -96,7 +103,7 @@ export function ThreadNow({
     <>
       {attention ? <ThreadNowLine item={attention} announce /> : null}
       {work ? <ThreadNowLine item={work} /> : null}
-      {syncPhase ? <ThreadSyncLine phase={syncPhase} /> : null}
+      {syncPhase ? <ThreadSyncIndicator phase={syncPhase} /> : null}
       {goal ? <ThreadNowLine item={goal} /> : null}
     </>
   );
