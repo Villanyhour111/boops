@@ -26,13 +26,15 @@ describe("summarizeT3ToolCalls", () => {
         output,
       ),
     );
-    expect(summarizeT3ToolCalls("thread-send", calls).label).toBe("Sent 1 message to 1 thread");
+    expect(summarizeT3ToolCalls("thread-send", calls).label).toBe(
+      "Sent 1 message to 1 conversation",
+    );
     expect(
       summarizeT3ToolCalls("thread-send", [
         completed({ toolName: "boops_thread_send", args: { threadId: "input-thread" } }),
         completed({ threadId: "input-thread" }),
       ]).label,
-    ).toBe("Sent 2 messages to 1 thread");
+    ).toBe("Sent 2 messages to 1 conversation");
   });
 
   it("counts the pull requests batch link and unlink calls changed", () => {
@@ -65,11 +67,11 @@ describe("summarizeT3ToolCalls", () => {
       { input: { threadId: "cancelled" }, output: undefined, outcome: "unfinished" },
     ];
     expect(summarizeT3ToolCalls("thread-send", calls)).toEqual({
-      label: "Sent 1 message to 1 thread",
+      label: "Sent 1 message to 1 conversation",
       failedCount: 2,
     });
     expect(summarizeT3ToolCalls("thread-send", [calls[1]!])).toEqual({
-      label: "Tried to send 1 message to 1 thread",
+      label: "Tried to send 1 message to 1 conversation",
       failedCount: 1,
     });
   });
@@ -93,7 +95,7 @@ describe("summarizeT3ToolCalls", () => {
         completed({ threadId: "thread-1" }, { threadId: "thread-1", timedOut: true }),
       ]),
     ).toEqual({
-      label: "Waited on 1 thread",
+      label: "Waited on 1 conversation",
       failedCount: 0,
     });
   });

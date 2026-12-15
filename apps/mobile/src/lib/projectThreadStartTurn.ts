@@ -9,6 +9,7 @@ import {
   type ProviderInteractionMode,
   type RuntimeMode,
 } from "@t3tools/contracts";
+import { DEFAULT_THREAD_TITLE } from "@t3tools/shared/defaultThreadTitle";
 import {
   deriveThreadTitleSeed,
   threadTitleTextFromPrompt,
@@ -86,6 +87,6 @@ export function buildProjectThreadStartTurnInput(spec: ProjectThreadStartTurnSpe
 }
 
 export function deriveThreadTitleFromPrompt(value: string): string {
-  const title = threadTitleTextFromPrompt(value) || "New thread";
+  const title = threadTitleTextFromPrompt(value) || DEFAULT_THREAD_TITLE;
   return title.length <= 72 ? title : `${title.slice(0, 69).trimEnd()}...`;
 }

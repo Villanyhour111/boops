@@ -68,7 +68,7 @@ function actionFailureMessage(action: ThreadListAction, cause: Cause.Cause<unkno
   if (error instanceof Error && error.message.trim().length > 0) {
     return error.message;
   }
-  return `The thread could not be ${ACTION_VERBS[action]}.`;
+  return `The conversation could not be ${ACTION_VERBS[action]}.`;
 }
 
 function selectionHaptic(): void {
@@ -76,16 +76,16 @@ function selectionHaptic(): void {
 }
 
 function actionFailureTitle(action: ThreadListAction): string {
-  if (action === "archive") return "Could not archive thread";
-  if (action === "unarchive") return "Could not unarchive thread";
-  if (action === "settle") return "Could not settle thread";
-  if (action === "unsettle") return "Could not un-settle thread";
-  return "Could not delete thread";
+  if (action === "archive") return "Could not archive conversation";
+  if (action === "unarchive") return "Could not unarchive conversation";
+  if (action === "settle") return "Could not settle conversation";
+  if (action === "unsettle") return "Could not un-settle conversation";
+  return "Could not delete conversation";
 }
 
 function checkThreadOperationPermission(thread: EnvironmentThreadShell, title: string): boolean {
   if (readEnvironmentScope(thread.environmentId, AuthOrchestrationOperateScope)) return true;
-  Dialog.alert(title, "This connection cannot change threads.");
+  Dialog.alert(title, "This connection cannot change conversations.");
   return false;
 }
 
@@ -140,7 +140,7 @@ function useThreadActionExecutor(
       if (action === "archive" && !threadCanArchive(thread.runtime)) {
         Dialog.alert(
           actionFailureTitle(action),
-          "This thread is working. Interrupt it first, then try again.",
+          "This conversation is working. Interrupt it first, then try again.",
         );
         return false;
       }
@@ -201,7 +201,7 @@ function confirmThreadDeletion(
   thread: EnvironmentThreadShell,
 ) {
   if (!checkThreadOperationPermission(thread, actionFailureTitle("delete"))) return;
-  const title = "Delete thread?";
+  const title = "Delete conversation?";
   const message = `“${thread.title}” will be permanently deleted, including its terminal history.`;
   Dialog.confirm({
     title,
@@ -290,7 +290,9 @@ export function useThreadListActions(): {
                     const error = Cause.squash(result.cause);
                     Dialog.alert(
                       "Could not restore snooze",
-                      error instanceof Error ? error.message : "The thread could not be snoozed.",
+                      error instanceof Error
+                        ? error.message
+                        : "The conversation could not be snoozed.",
                     );
                     return false;
                   }
@@ -302,7 +304,7 @@ export function useThreadListActions(): {
           );
         } catch (error) {
           Dialog.alert(
-            "Could not undo thread action",
+            "Could not undo conversation action",
             error instanceof Error ? error.message : "Try again.",
           );
         }
@@ -324,7 +326,7 @@ export function useThreadListActions(): {
     return succeeded;
   };
   const snoozeThread = async (thread: EnvironmentThreadShell, snoozedUntil: string) => {
-    if (!checkThreadOperationPermission(thread, "Could not snooze thread")) return false;
+    if (!checkThreadOperationPermission(thread, "Could not snooze conversation")) return false;
     const key = scopedThreadKey(thread.environmentId, thread.id);
     if (snoozeInFlightThreadKeys.current.has(key)) {
       return false;
@@ -333,19 +335,19 @@ export function useThreadListActions(): {
     const succeeded = await (async () => {
       if (!environmentConfigLoaded(thread.environmentId)) {
         Dialog.alert(
-          "Could not snooze thread",
+          "Could not snooze conversation",
           "This environment's server does not support snoozing yet. Update the server to use Snooze.",
         );
         return false;
       }
       if (!canSnooze(thread, { now: new Date().toISOString() })) {
         Dialog.alert(
-          "Could not snooze thread",
+          "Could not snooze conversation",
           thread.hasPendingApprovals ||
             thread.hasPendingUserInput ||
             thread.pendingSubagentRequest != null
-            ? "This thread is waiting on you. Respond to the pending request before snoozing it."
-            : "This thread is still starting a turn. Try again once it's running.",
+            ? "This conversation is waiting on you. Respond to the pending request before snoozing it."
+            : "This conversation is still starting a turn. Try again once it's running.",
         );
         return false;
       }
@@ -368,10 +370,10 @@ export function useThreadListActions(): {
         claim.finish();
         const error = Cause.squash(result.cause);
         Dialog.alert(
-          "Could not snooze thread",
+          "Could not snooze conversation",
           error instanceof Error && error.message.trim().length > 0
             ? error.message
-            : "The thread could not be snoozed.",
+            : "The conversation could not be snoozed.",
         );
         return false;
       }
@@ -382,7 +384,7 @@ export function useThreadListActions(): {
     return succeeded;
   };
   const unsnoozeThread = async (thread: EnvironmentThreadShell) => {
-    if (!checkThreadOperationPermission(thread, "Could not wake thread")) return false;
+    if (!checkThreadOperationPermission(thread, "Could not wake conversation")) return false;
     const key = scopedThreadKey(thread.environmentId, thread.id);
     if (snoozeInFlightThreadKeys.current.has(key)) {
       return false;
@@ -391,8 +393,8 @@ export function useThreadListActions(): {
     const succeeded = await (async () => {
       if (!environmentConfigLoaded(thread.environmentId)) {
         Dialog.alert(
-          "Could not wake thread",
-          "This environment's server does not support snoozing yet. Update the server to wake this thread.",
+          "Could not wake conversation",
+          "This environment's server does not support snoozing yet. Update the server to wake this conversation.",
         );
         return false;
       }
@@ -411,10 +413,10 @@ export function useThreadListActions(): {
       if (result._tag === "Failure") {
         const error = Cause.squash(result.cause);
         Dialog.alert(
-          "Could not wake thread",
+          "Could not wake conversation",
           error instanceof Error && error.message.trim().length > 0
             ? error.message
-            : "The thread could not be woken.",
+            : "The conversation could not be woken.",
         );
         return false;
       }
@@ -428,10 +430,10 @@ export function useThreadListActions(): {
     restoreUnsettledAt?: string | null,
   ) => (await executeAction("unsettle", thread, undefined, restoreUnsettledAt)) === true;
   const pinThread = async (thread: EnvironmentThreadShell, restoreOrderKey?: string) => {
-    if (!checkThreadOperationPermission(thread, "Could not pin thread")) return false;
+    if (!checkThreadOperationPermission(thread, "Could not pin conversation")) return false;
     if (!environmentConfigLoaded(thread.environmentId)) {
       Dialog.alert(
-        "Could not pin thread",
+        "Could not pin conversation",
         "This environment's server does not support pinning yet. Update the server to use Pin.",
       );
       return false;
@@ -460,20 +462,20 @@ export function useThreadListActions(): {
     if (result._tag === "Failure") {
       const error = Cause.squash(result.cause);
       Dialog.alert(
-        "Could not pin thread",
+        "Could not pin conversation",
         error instanceof Error && error.message.trim().length > 0
           ? error.message
-          : "The thread could not be pinned.",
+          : "The conversation could not be pinned.",
       );
       return false;
     }
     return true;
   };
   const unpinThread = async (thread: EnvironmentThreadShell) => {
-    if (!checkThreadOperationPermission(thread, "Could not unpin thread")) return false;
+    if (!checkThreadOperationPermission(thread, "Could not unpin conversation")) return false;
     if (!environmentConfigLoaded(thread.environmentId)) {
       Dialog.alert(
-        "Could not unpin thread",
+        "Could not unpin conversation",
         "This environment's server does not support pinning yet. Update the server to use Pin.",
       );
       return false;
@@ -494,10 +496,10 @@ export function useThreadListActions(): {
       claim.finish();
       const error = Cause.squash(result.cause);
       Dialog.alert(
-        "Could not unpin thread",
+        "Could not unpin conversation",
         error instanceof Error && error.message.trim().length > 0
           ? error.message
-          : "The thread could not be unpinned.",
+          : "The conversation could not be unpinned.",
       );
       return false;
     }
@@ -508,7 +510,7 @@ export function useThreadListActions(): {
     if (!environmentSupportsAutoSettleOptOut(thread.environmentId)) {
       Dialog.alert(
         "Could not update auto-settle",
-        "This environment's server does not support turning auto-settle off per thread yet. Update the server to use it.",
+        "This environment's server does not support turning auto-settle off per conversation yet. Update the server to use it.",
       );
       return false;
     }
@@ -538,7 +540,7 @@ export function useThreadListActions(): {
     if (!environmentConfigLoaded(thread.environmentId)) {
       Dialog.alert(
         "Could not regenerate title",
-        "This environment's server does not support title regeneration yet. Update the server to regenerate thread titles.",
+        "This environment's server does not support title regeneration yet. Update the server to regenerate conversation titles.",
       );
       return false;
     }
@@ -556,7 +558,7 @@ export function useThreadListActions(): {
           "Could not regenerate title",
           error instanceof Error && error.message.trim().length > 0
             ? error.message
-            : "The thread title could not be regenerated.",
+            : "The conversation title could not be regenerated.",
         );
         return false;
       }
@@ -569,7 +571,7 @@ export function useThreadListActions(): {
     const commit = (title: string) => {
       const resolution = resolveThreadTitleRename({ title, originalTitle: thread.title });
       if (resolution.action === "reject-empty") {
-        Dialog.alert("Could not rename thread", "Thread title cannot be empty.");
+        Dialog.alert("Could not rename conversation", "Conversation title cannot be empty.");
         return;
       }
       if (resolution.action === "noop") return;
@@ -581,16 +583,16 @@ export function useThreadListActions(): {
         if (result._tag === "Success") return;
         const error = Cause.squash(result.cause);
         Dialog.alert(
-          "Could not rename thread",
+          "Could not rename conversation",
           error instanceof Error && error.message.trim().length > 0
             ? error.message
-            : "The thread could not be renamed.",
+            : "The conversation could not be renamed.",
         );
       });
     };
 
     Dialog.prompt({
-      title: "Rename thread",
+      title: "Rename conversation",
       initialValue: thread.title,
       confirmText: "Rename",
       onConfirm: commit,
@@ -605,7 +607,7 @@ export function useThreadListActions(): {
     reportFailure: false,
   });
   const moveThread = async (thread: EnvironmentThreadShell, direction: ThreadMoveDestination) => {
-    if (!checkThreadOperationPermission(thread, "Could not move thread")) return false;
+    if (!checkThreadOperationPermission(thread, "Could not move conversation")) return false;
     if (getPendingThreadOrder() !== null || appAtomRegistry.get(threadDropBusyAtom)) return false;
     // The rows on screen can be older than the server's while they wait to show. A move
     // planned from them could act on a pin or an order key that the server has replaced.
@@ -636,8 +638,8 @@ export function useThreadListActions(): {
 
     if (!configs.has(thread.environmentId)) {
       Dialog.alert(
-        "Could not move thread",
-        "This environment's server does not support reordering these threads. Update the server to arrange them.",
+        "Could not move conversation",
+        "This environment's server does not support reordering these conversations. Update the server to arrange them.",
       );
       return false;
     }
@@ -667,7 +669,8 @@ export function useThreadListActions(): {
     );
     for (const assignment of assignments) {
       const target = shellByKey.get(assignment.id);
-      if (target && !checkThreadOperationPermission(target, "Could not move thread")) return false;
+      if (target && !checkThreadOperationPermission(target, "Could not move conversation"))
+        return false;
     }
     selectionHaptic();
     appAtomRegistry.set(threadDropBusyAtom, true);
@@ -698,7 +701,7 @@ export function useThreadListActions(): {
             input: { threadId: thread.id, ...(orderKey === undefined ? {} : { orderKey }) },
           });
           if (result._tag === "Failure") {
-            Dialog.alert("Could not pin thread", String(Cause.squash(result.cause)));
+            Dialog.alert("Could not pin conversation", String(Cause.squash(result.cause)));
             return false;
           }
         } else {
@@ -718,7 +721,7 @@ export function useThreadListActions(): {
         if (pending !== null && !pending.isPending()) return false;
         const target = shellByKey.get(assignment.id);
         if (target === undefined) continue;
-        if (!checkThreadOperationPermission(target, "Could not move thread")) return false;
+        if (!checkThreadOperationPermission(target, "Could not move conversation")) return false;
         ThreadUndo.invalidate("pin", scopedThreadKey(target.environmentId, target.id));
         const result = await reorder({
           environmentId: target.environmentId,
@@ -727,10 +730,10 @@ export function useThreadListActions(): {
         if (result._tag === "Failure") {
           const error = Cause.squash(result.cause);
           Dialog.alert(
-            "Could not move thread",
+            "Could not move conversation",
             error instanceof Error && error.message.trim().length > 0
               ? error.message
-              : "The thread could not be moved.",
+              : "The conversation could not be moved.",
           );
           return false;
         }

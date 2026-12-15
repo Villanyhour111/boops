@@ -932,8 +932,8 @@ describe("buildThreadFeed", () => {
         ),
       ]).flatMap((entry) => (entry.type === "activity-group" ? entry.activities : []))[0]!;
 
-      expect(workEntryRowLabel(activity.workEntry)).toBe(title ?? "Thread forked");
-      expect(workEntryRowLabel(activity.workEntry, true)).toBe(title ?? "Thread forked");
+      expect(workEntryRowLabel(activity.workEntry)).toBe(title ?? "Conversation forked");
+      expect(workEntryRowLabel(activity.workEntry, true)).toBe(title ?? "Conversation forked");
       expect(activity.canExpand).toBe(true);
       expect(activity.getFullDetail()).toContain(threadId);
     },

@@ -32,7 +32,7 @@ export function planProjectRemoval<
   const targetLabel = singleMember?.title ?? displayName;
   const confirmationMessage = [
     threadCount > 0
-      ? `Remove ${targetKind} "${targetLabel}" and delete its ${threadCount} thread${threadCount === 1 ? "" : "s"}?`
+      ? `Remove ${targetKind} "${targetLabel}" and delete its ${threadCount} conversation${threadCount === 1 ? "" : "s"}?`
       : `Remove ${targetKind} "${targetLabel}"?`,
     ...(singleMember
       ? [
@@ -44,9 +44,9 @@ export function planProjectRemoval<
       : [`This removes ${members.length} grouped project entries.`]),
     ...(threadCount > 0
       ? [
-          "Those threads and any archived threads are deleted from Boops. Provider sessions are kept.",
+          "Those conversations and any archived conversations are deleted from Boops. Provider sessions are kept.",
         ]
-      : ["Any archived threads are deleted from Boops. Provider sessions are kept."]),
+      : ["Any archived conversations are deleted from Boops. Provider sessions are kept."]),
     isWholeGroup && !hasOtherMembers
       ? "This removes only the project entries, not the files on disk."
       : "Other entries in this grouped project are unaffected.",

@@ -3831,7 +3831,8 @@ export const ThreadFeed = memo(function ThreadFeed({
       if (thread) {
         return {
           title:
-            appAtomRegistry.get(environmentThreadShells.threadShellAtom(thread))?.title ?? "Thread",
+            appAtomRegistry.get(environmentThreadShells.threadShellAtom(thread))?.title ??
+            "Conversation",
           actions: [
             { id: "open-thread", title: "Open thread" },
             { id: "copy-thread-link", title: "Copy link" },

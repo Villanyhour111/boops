@@ -26,7 +26,7 @@ TaskManager.defineTask<Notifications.NotificationTaskPayload>(
         ? Notifications.BackgroundNotificationTaskResult.NewData
         : Notifications.BackgroundNotificationTaskResult.NoData;
     } catch (cause) {
-      console.warn("Could not refresh the notified thread", cause);
+      console.warn("Could not refresh the notified conversation", cause);
       return Notifications.BackgroundNotificationTaskResult.Failed;
     }
   },

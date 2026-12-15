@@ -246,7 +246,7 @@ function ProviderAccount({
   function signOut() {
     Dialog.alert(
       "Sign out?",
-      `Running threads sharing this sign-in on ${environment.label} will stop. Thread history is kept.`,
+      `Running conversations sharing this sign-in on ${environment.label} will stop. Conversation history is kept.`,
       [
         { text: "Cancel", style: "cancel" },
         {

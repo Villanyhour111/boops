@@ -54,7 +54,7 @@ export function OutdatedServerUpdateSection({
     if (busy || !release || !targetVersion) return;
     Dialog.alert(
       `Update ${label}?`,
-      `Install Boops ${targetVersion}. Boops restarts on that machine and reconnects. Running threads may be interrupted.`,
+      `Install Boops ${targetVersion}. Boops restarts on that machine and reconnects. Running conversations may be interrupted.`,
       [
         { text: "Cancel", style: "cancel" },
         {

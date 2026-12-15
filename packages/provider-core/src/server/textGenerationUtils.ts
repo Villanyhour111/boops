@@ -1,4 +1,5 @@
 import { TextGenerationError } from "@t3tools/contracts";
+import { DEFAULT_THREAD_TITLE } from "@t3tools/shared/defaultThreadTitle";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
@@ -69,7 +70,7 @@ export function sanitizeThreadTitle(raw: string): string {
     .replace(/\s+/g, " ");
 
   if (!normalized || normalized.trim().length === 0) {
-    return "New thread";
+    return DEFAULT_THREAD_TITLE;
   }
 
   if (normalized.length <= MAX_THREAD_TITLE_CHARS) {

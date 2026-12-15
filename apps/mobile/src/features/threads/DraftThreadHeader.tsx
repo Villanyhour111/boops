@@ -34,7 +34,7 @@ export function DraftThreadHeader(props: {
   return (
     <ThreadHeader
       draft
-      title={props.bot ? "New conversation" : "New thread"}
+      title="New conversation"
       bot={
         props.bot
           ? {

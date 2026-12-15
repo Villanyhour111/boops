@@ -2,6 +2,7 @@ import type { ChatAttachment } from "@t3tools/contracts";
 import { assistantCitationsToPlainText } from "@t3tools/shared/assistantCitations";
 import { replaceComposerContextReferences } from "@t3tools/shared/composerContextReferences";
 import { truncate } from "@t3tools/shared/String";
+import { DEFAULT_THREAD_TITLE } from "@t3tools/shared/defaultThreadTitle";
 
 export interface ThreadTitleSeedInput {
   readonly text: string;
@@ -51,5 +52,5 @@ export function deriveThreadTitleSeed(input: ThreadTitleSeedInput): string {
     }
   }
 
-  return "New thread";
+  return DEFAULT_THREAD_TITLE;
 }

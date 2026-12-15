@@ -81,6 +81,7 @@ import {
   TrimmedNonEmptyString,
   managedRuntimeModeCeilingMessage,
 } from "@t3tools/contracts";
+import { isDefaultThreadTitle } from "@t3tools/shared/defaultThreadTitle";
 import * as KeyedLock from "@t3tools/shared/KeyedLock";
 import { modelSelectionsEqual } from "@t3tools/shared/model";
 import { modelSwitchSince } from "./modelSwitch.ts";
@@ -681,7 +682,7 @@ function pendingThreadTitleGenerationEffect(
   };
 }
 
-// Clients seed a new thread with its first message, and empty threads start as "New thread" or
+// Clients seed a new thread with its first message, and empty threads start with the default title or
 // an agent's placeholder. Any other title on a thread without messages was chosen on purpose.
 // Forks and side chats are titled from their source history instead.
 function hasTitleSetBeforeFirstMessage(
@@ -693,7 +694,7 @@ function hasTitleSetBeforeFirstMessage(
     thread.forkedFrom === null &&
     thread.lineage.sideChat !== true &&
     title.length > 0 &&
-    title !== "New thread" &&
+    !isDefaultThreadTitle(title) &&
     !isPlaceholderThreadTitle(title) &&
     title !== titleSeed?.trim()
   );

@@ -521,7 +521,7 @@ class AgentNotificationsTest {
       "Finished, 1 failed",
       finished.extras.getCharSequence(Notification.EXTRA_TITLE).toString()
     )
-    assertEquals("Project · 2 threads", finished.extras.getString(Notification.EXTRA_SUB_TEXT))
+    assertEquals("Project · 2 conversations", finished.extras.getString(Notification.EXTRA_SUB_TEXT))
   }
 
   private fun assertTimeout(card: Notification, expected: LongRange) {

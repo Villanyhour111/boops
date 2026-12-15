@@ -45,7 +45,7 @@ import { supportsSharedSettingsSync } from "@t3tools/client-runtime/state/shared
 type SettingsPage = "threads" | "maintenance";
 
 const PAGE_TITLES: Record<SettingsPage, string> = {
-  threads: "Threads",
+  threads: "Conversations",
   maintenance: "Maintenance",
 };
 
@@ -357,7 +357,7 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
                         label="Continue after restart"
                         subtitle={managedSubtitle(
                           "continueThreadsAfterServerUpdate",
-                          "Resume interrupted threads after an update or restart.",
+                          "Resume interrupted conversations after an update or restart.",
                         )}
                         value={uniform("continueThreadsAfterServerUpdate")}
                         disabled={disabledFor("continueThreadsAfterServerUpdate")}

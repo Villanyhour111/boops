@@ -40,7 +40,7 @@ export function CompactBrandTitle(
         props.fit && showStage ? (event) => setFullWidth(event.nativeEvent.layout.width) : undefined
       }
       aria-level={1}
-      accessibilityLabel={props.accessibilityLabel ?? "Boops, Threads"}
+      accessibilityLabel={props.accessibilityLabel ?? "Boops, Bots"}
       accessible
       role="heading"
       className="flex-row items-center gap-1.5"
@@ -95,7 +95,7 @@ export function getCompactBrandHeaderOptions(
   return {
     headerTitle: renderCompactBrandTitle,
     headerTitleStyle: fallbackTitleStyle,
-    title: "Threads",
+    title: "Bots",
     unstable_headerLeftItems: undefined,
   };
 }

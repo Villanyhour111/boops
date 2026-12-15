@@ -117,7 +117,7 @@ describe("thread links", () => {
         local,
         () => undefined,
       ),
-    ).toBe("Thread on another machine, Thread no longer available, Old title");
+    ).toBe("Conversation on another machine, Conversation no longer available, Old title");
     expect(relabelThreadLinks("[Old](boops-thread://v1/t1)", local, () => undefined)).toBe(
       "[Old](boops-thread://v1/t1)",
     );
@@ -241,7 +241,7 @@ describe("hosted thread links", () => {
     );
     expect(
       relabelThreadLinks("https://app.getboops.com/threads/there/t1", local, () => undefined),
-    ).toBe("Thread on another machine");
+    ).toBe("Conversation on another machine");
     expect(threadLinkRefs("Open https://app.getboops.com/threads/there/t%3A1", local)).toEqual([
       ref("there", "t:1"),
     ]);

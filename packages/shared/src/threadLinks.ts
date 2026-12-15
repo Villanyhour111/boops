@@ -177,8 +177,8 @@ export function unknownThreadLinkLabel(
   messageEnvironmentId: EnvironmentId,
 ): string {
   return link.environmentId === null || link.environmentId === messageEnvironmentId
-    ? "Thread no longer available"
-    : "Thread on another machine";
+    ? "Conversation no longer available"
+    : "Conversation on another machine";
 }
 
 /** Rewrites each link outside code `replace` answers for. `label` is a Markdown link's own text. */

@@ -296,7 +296,7 @@ async function openScratchDraft(request: LinkedDraftRequest) {
   if (environmentId === null) {
     Dialog.alert(
       "Could not start without a project",
-      "No connected environment offers threads without a project.",
+      "No connected environment offers conversations without a project.",
     );
     return;
   }
@@ -313,7 +313,7 @@ async function openScratchDraft(request: LinkedDraftRequest) {
         "Could not start without a project",
         error instanceof Error
           ? error.message
-          : "The folder for threads without a project could not be created.",
+          : "The folder for conversations without a project could not be created.",
       );
     }
     return;

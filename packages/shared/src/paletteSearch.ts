@@ -1044,7 +1044,7 @@ export function scoreThreadSearch(
     score: match.quality * threadUsageBoost(thread, now),
     quality: match.quality,
     // A thread's whole title never lifts its group over a command or project
-    // of that name: every new thread is titled "New thread" for a while.
+    // of that name: every new thread has the default title for a while.
     groupQuality: Math.min(match.quality, WHOLE_NAME - 0.01),
     strong: match.strong,
     ranges: match.primaryRanges,

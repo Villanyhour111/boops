@@ -48,7 +48,7 @@ export function SettingsClientStorageRouteScreen() {
     Dialog.confirm({
       title: `Clear cache for ${label}?`,
       message:
-        "This removes offline threads, server metadata, and cached branches for this environment. The saved connection and credentials stay intact.",
+        "This removes offline conversations, server metadata, and cached branches for this environment. The saved connection and credentials stay intact.",
       confirmText: "Clear Cache",
       destructive: true,
       onConfirm: () =>

@@ -1,3 +1,4 @@
+import { isDefaultThreadTitle } from "@t3tools/shared/defaultThreadTitle";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import { isAttachmentOnlyBootstrapPrompt } from "@t3tools/shared/composerContextReferences";
 import {
@@ -177,7 +178,7 @@ const make = Effect.gen(function* () {
         modelSelection: settings.textGenerationModelSelection,
       });
       const generatedTitle = result.title.trim();
-      return generatedTitle === "New thread" ||
+      return isDefaultThreadTitle(generatedTitle) ||
         (input.kind.type === "regenerate" && generatedTitle === projection.thread.title.trim())
         ? { type: "complete" as const }
         : { type: "complete" as const, title: result.title };
