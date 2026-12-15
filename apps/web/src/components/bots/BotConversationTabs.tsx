@@ -26,7 +26,7 @@ const TAB_CLASS_NAME =
 /**
  * The bot's name, then its conversations as tabs once it has more than its main one or a new one
  * is being written. The header renders the active tab, so it keeps its title menu. Without the
- * name, which the details card shows instead, the tabs always show and the main one reads "Chat".
+ * name, which the details card shows instead, a lone conversation shows no tab and the main one reads "Chat".
  */
 export function BotConversationTabs(props: {
   readonly project: EnvironmentProject;
@@ -59,6 +59,25 @@ export function BotConversationTabs(props: {
       </>,
     );
   }
+  const newConversationButton = (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <button
+            type="button"
+            aria-label={`New conversation with ${props.project.title}`}
+            onClick={props.onNewConversation}
+            className="flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground outline-hidden hover:bg-accent/60 hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+          />
+        }
+      >
+        <PlusIcon aria-hidden className="size-3.5" />
+      </TooltipTrigger>
+      <TooltipPopup side="bottom">New conversation</TooltipPopup>
+    </Tooltip>
+  );
+  // A lone "Chat" tab says nothing the details card does not.
+  if (!showName && tabs.length + (props.drafting ? 1 : 0) < 2) return newConversationButton;
   const activeIsMain = tabs.some((tab) => tab.threadId === props.activeThreadId && tab.main);
   const activeTab = props.renderActiveTab(
     !showName && activeIsMain ? (
@@ -85,21 +104,7 @@ export function BotConversationTabs(props: {
             ),
           )}
           {props.drafting ? <ActiveTab>{activeTab}</ActiveTab> : null}
-          <Tooltip>
-            <TooltipTrigger
-              render={
-                <button
-                  type="button"
-                  aria-label={`New conversation with ${props.project.title}`}
-                  onClick={props.onNewConversation}
-                  className="flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground outline-hidden hover:bg-accent/60 hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-                />
-              }
-            >
-              <PlusIcon aria-hidden className="size-3.5" />
-            </TooltipTrigger>
-            <TooltipPopup side="bottom">New conversation</TooltipPopup>
-          </Tooltip>
+          {newConversationButton}
         </nav>
       </ScrollArea>
     </>
