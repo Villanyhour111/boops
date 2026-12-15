@@ -148,7 +148,7 @@ export function ArtifactsListPanel(props: { readonly threadRef: ScopedThreadRef 
         ) : shown.length === 0 ? (
           <ArtifactsEmpty
             title="No artifacts yet"
-            description="Agents publish pages here as artifacts. You can also save any page a bot shows in a thread."
+            description="Agents publish pages here as artifacts. You can also save any page a bot shows in a conversation."
           />
         ) : allBots ? (
           [...groups.entries()].map(([botId, group]) => (

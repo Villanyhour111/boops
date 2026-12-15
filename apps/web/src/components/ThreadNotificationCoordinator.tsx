@@ -160,7 +160,7 @@ export function startThreadNotifications(
           : status === "limited"
             ? "Usage limit reached"
             : status === "failed"
-              ? "Thread failed"
+              ? "Conversation failed"
               : status === "request"
                 ? "Guest request"
                 : "Input needed";
@@ -202,7 +202,7 @@ export function startThreadNotifications(
             ),
         },
         actionProps: {
-          children: "Open thread",
+          children: "Open conversation",
           onClick: () => {
             toastManager.close(toastId);
             void router.navigate({

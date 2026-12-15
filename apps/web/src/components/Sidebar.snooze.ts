@@ -38,7 +38,7 @@ export function pickSnoozePreset(
   if (!picked) {
     toastManager.add({
       type: "warning",
-      title: "Could not snooze thread",
+      title: "Could not snooze conversation",
       description: "That snooze time has passed. Choose another time.",
     });
   }

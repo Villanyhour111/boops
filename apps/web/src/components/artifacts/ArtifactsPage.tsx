@@ -47,7 +47,7 @@ export function ArtifactsPage() {
           ) : empty ? (
             <ArtifactsEmpty
               title="No artifacts yet"
-              description="Agents publish pages here as artifacts. You can also save any page a bot shows in a thread."
+              description="Agents publish pages here as artifacts. You can also save any page a bot shows in a conversation."
             />
           ) : (
             allowed.map((environment) => (

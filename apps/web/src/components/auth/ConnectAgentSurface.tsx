@@ -32,7 +32,7 @@ export const accessConfig: Record<
 > = {
   "read-only": {
     label: "Read only",
-    description: "Read projects and threads. Cannot start, message or change anything.",
+    description: "Read projects and conversations. Cannot start, message or change anything.",
     icon: EyeIcon,
   },
   ...runtimeModeConfig,
@@ -220,8 +220,8 @@ export function ConnectAgentSurface() {
             ))}
           </RadioGroup>
           <p className="text-xs text-muted-foreground">
-            Beyond read only, it can start, message and stop threads, and none of them can run with
-            more than the mode you pick.
+            Beyond read only, it can start, message and stop conversations, and none of them can run
+            with more than the mode you pick.
           </p>
         </div>
 

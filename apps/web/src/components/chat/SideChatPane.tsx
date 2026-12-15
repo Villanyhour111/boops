@@ -57,9 +57,9 @@ export default function SideChatPane(props: {
   const mergeRun = projection ? resolveLatestMergeBackRun(projection) : null;
   // A pending merge-back would fail the main thread's queued message, so the server refuses it.
   const bringBackBlockedReason = !canOperate
-    ? "This connection cannot change threads."
+    ? "This connection cannot change conversations."
     : threadRuntimeIsActive(parent?.runtime)
-      ? "Available when the main thread is idle."
+      ? "Available when the main conversation is idle."
       : mergeRun === null
         ? "Available after a finished reply."
         : null;
@@ -76,7 +76,7 @@ export default function SideChatPane(props: {
       toastManager.add({
         type: "success",
         title: "Brought back",
-        description: "The main thread gets this side chat with your next message there.",
+        description: "The main conversation gets this side chat with your next message there.",
       });
     } else if (!isAtomCommandInterrupted(result)) {
       const error = squashAtomCommandFailure(result);
@@ -142,7 +142,8 @@ export default function SideChatPane(props: {
             }
           />
           <TooltipPopup side="bottom">
-            {bringBackBlockedReason ?? "Adds this side chat to the main thread's next message."}
+            {bringBackBlockedReason ??
+              "Adds this side chat to the main conversation's next message."}
           </TooltipPopup>
         </Tooltip>
         <Button

@@ -74,7 +74,7 @@ export function LinkedEnvironmentsSettings({
       ) : links.data.links.length === 0 ? (
         <SettingsRow
           title="No linked environments"
-          description="Link another machine running Boops, such as a VPS, so agents here can launch and drive threads there."
+          description="Link another machine running Boops, such as a VPS, so agents here can launch and drive conversations there."
         />
       ) : (
         links.data.links.map((link) => (
@@ -266,7 +266,7 @@ function LinkEnvironmentAction({ environmentId }: { readonly environmentId: Envi
         <DialogHeader>
           <DialogTitle>Link an environment</DialogTitle>
           <DialogDescription>
-            Agents here can then launch, message and wait on threads there. It appears in that
+            Agents here can then launch, message and wait on conversations there. It appears in that
             environment's Connections, where it can be revoked.
           </DialogDescription>
         </DialogHeader>

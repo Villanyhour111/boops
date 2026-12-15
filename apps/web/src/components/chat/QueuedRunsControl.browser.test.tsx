@@ -167,7 +167,7 @@ it("shows who sent a queued message and folds routine and agent prompts", async 
   await expect.element(page.getByRole("link", { name: "Open routine" })).toBeInTheDocument();
 
   await expect.element(page.getByRole("button", { name: /Release lead/ })).toBeVisible();
-  await page.getByRole("button", { name: "Open thread" }).click({ force: true });
+  await page.getByRole("button", { name: "Open conversation" }).click({ force: true });
   expect(onOpenThread).toHaveBeenCalledExactlyOnceWith("thread:lead");
 
   await expect.element(page.getByText("Sent by Boops")).toBeVisible();

@@ -235,7 +235,7 @@ function CleanupResults({
                   )}
                   {entry.threadTitle && (
                     <>
-                      <span>Thread</span>
+                      <span>Conversation</span>
                       <span>{entry.threadTitle}</span>
                     </>
                   )}
@@ -565,14 +565,14 @@ export function WorktreeCleanupSection() {
         {(!isProjectScope || (!mixedModes && mode === "custom")) && (
           <>
             <SettingsRow
-              title="Delete worktrees with deleted threads"
+              title="Delete worktrees with deleted conversations"
               status={ruleStatus("worktreeOnDelete")}
               managedPaths={lockablePath("worktreeOnDelete")}
-              description="Remove unused worktrees when active or archived threads are deleted. Worktrees with local changes are kept."
+              description="Remove unused worktrees when active or archived conversations are deleted. Worktrees with local changes are kept."
               serverScoped={!isProjectScope}
               control={
                 <Switch
-                  aria-label="Delete worktrees with deleted threads"
+                  aria-label="Delete worktrees with deleted conversations"
                   checked={settings.worktreeOnDelete}
                   onCheckedChange={(worktreeOnDelete) => updateWorktree({ worktreeOnDelete })}
                 />
@@ -596,7 +596,7 @@ export function WorktreeCleanupSection() {
               title="Delete inactive worktrees"
               status={ruleStatus("worktreeAfterDays")}
               managedPaths={lockablePath("worktreeAfterDays")}
-              description="Remove worktrees after their threads have been inactive for this many days. Branches and thread history are kept."
+              description="Remove worktrees after their conversations have been inactive for this many days. Branches and conversation history are kept."
               serverScoped={!isProjectScope}
               control={
                 <RetentionControl
@@ -627,7 +627,7 @@ export function WorktreeCleanupSection() {
                     ]
                       .filter(Boolean)
                       .join(". ")}
-                    description="Remove worktrees this many days after their thread settles. Set 0 days to remove them at the next cleanup. Branches and thread history are kept."
+                    description="Remove worktrees this many days after their conversation settles. Set 0 days to remove them at the next cleanup. Branches and conversation history are kept."
                     serverScoped={!isProjectScope}
                     control={
                       <RetentionControl

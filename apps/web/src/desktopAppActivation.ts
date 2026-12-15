@@ -99,7 +99,7 @@ export async function handleDesktopAppActivationRequest(
       return failure(
         request.requestId,
         "thread-open-failed",
-        "Boops could not open a new thread for the project.",
+        "Boops could not open a new conversation for the project.",
       );
     }
     return {
@@ -113,7 +113,7 @@ export async function handleDesktopAppActivationRequest(
     return failure(
       request.requestId,
       "thread-open-failed",
-      errorMessage(error, "Boops could not open a new thread for the project."),
+      errorMessage(error, "Boops could not open a new conversation for the project."),
     );
   }
 }

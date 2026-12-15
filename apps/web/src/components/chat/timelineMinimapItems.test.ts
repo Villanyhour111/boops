@@ -43,6 +43,6 @@ describe("resolveTimelineMinimapPreview", () => {
       assistantText:
         "Started <boops-thread://v2/env-1/thread-1> and [Fix CI](boops-thread://v2/env-1/t2).",
     });
-    expect(preview?.assistantText).toBe("Started a thread and Fix CI.");
+    expect(preview?.assistantText).toBe("Started a conversation and Fix CI.");
   });
 });

@@ -560,7 +560,7 @@ function ProjectDetail({
           {!hasMultipleCheckouts && !hasOtherMembers ? (
             <SettingsRow
               title="Delete bot"
-              description="Deletes its conversation, threads and routines. You choose whether its home folder goes too."
+              description="Deletes its conversation, conversations and routines. You choose whether its home folder goes too."
               control={
                 <Button
                   size="sm"
@@ -590,10 +590,10 @@ function ProjectDetail({
               }
               description={
                 hasOtherMembers
-                  ? "Deletes the selected machine's checkout entries and their threads. Other machines and files on disk are not touched."
+                  ? "Deletes the selected machine's checkout entries and their conversations. Other machines and files on disk are not touched."
                   : group.memberProjects.length > 1
-                    ? `Deletes all ${group.memberProjects.length} checkout entries and their threads on every machine. Files on disk are not touched.`
-                    : "Deletes the project entry and its threads. Files on disk are not touched."
+                    ? `Deletes all ${group.memberProjects.length} checkout entries and their conversations on every machine. Files on disk are not touched.`
+                    : "Deletes the project entry and its conversations. Files on disk are not touched."
               }
               control={
                 <Button

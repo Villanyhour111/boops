@@ -345,7 +345,7 @@ function RightPanelEmptyState(props: {
       ? [
           {
             label: "Side chat",
-            description: "Ask a side question while this thread keeps working.",
+            description: "Ask a side question while this conversation keeps working.",
             icon: MessagesSquare,
             shortcut: "S",
             available: props.sideChatAvailable && !props.sideChatDisabledReason,

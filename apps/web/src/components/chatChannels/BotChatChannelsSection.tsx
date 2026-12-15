@@ -71,7 +71,7 @@ export function BotChatChannelsSection(props: {
           }
           description={
             telegram === undefined
-              ? `Add ${bot.title} to Telegram chats. Anyone in a chat can talk to it; in groups it answers when named or replied to. Each chat gets its own thread, sandboxed to its home folder, with only shared connectors.`
+              ? `Add ${bot.title} to Telegram chats. Anyone in a chat can talk to it; in groups it answers when named or replied to. Each chat gets its own conversation, sandboxed to its home folder, with only shared connectors.`
               : telegram.status === "error"
                 ? (telegram.statusDetail ?? "Telegram stopped answering.")
                 : `Add ${telegram.accountLabel} to a group, or message it directly.`

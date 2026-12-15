@@ -77,12 +77,12 @@ export function useStartTriage() {
     // A null result means the user went elsewhere; only a throw is a failure.
     await handleNewThread(scopeProjectRef(project.value.environmentId, project.value.id), {
       prompt: prepared.value.prompt,
-    }).catch(() => fail("Boops could not open a new thread."));
+    }).catch(() => fail("Boops could not open a new conversation."));
   };
 
   return async (environmentId: EnvironmentId) => {
     if (scratchWorkspaceRootFor(environmentId) === null) {
-      fail("This machine cannot start threads without a project.");
+      fail("This machine cannot start conversations without a project.");
       return;
     }
     const requestingRouteHref = router.state.location.href;

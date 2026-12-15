@@ -145,7 +145,7 @@ export function ArchivedThreadsPanel() {
         toastManager.add(
           stackedThreadToast({
             type: "error",
-            title: "Failed to unarchive thread",
+            title: "Failed to unarchive conversation",
             description: error instanceof Error ? error.message : "An error occurred.",
           }),
         );
@@ -162,7 +162,7 @@ export function ArchivedThreadsPanel() {
         toastManager.add(
           stackedThreadToast({
             type: "error",
-            title: "Failed to delete thread",
+            title: "Failed to delete conversation",
             description: error instanceof Error ? error.message : "An error occurred.",
           }),
         );
@@ -186,16 +186,16 @@ export function ArchivedThreadsPanel() {
                   <ArchiveIcon className="size-3.5 text-muted-foreground" />
                 )}
                 {isLoadingArchive
-                  ? "Loading archived threads"
+                  ? "Loading archived conversations"
                   : archiveError
-                    ? "Could not load archived threads"
-                    : "No archived threads"}
+                    ? "Could not load archived conversations"
+                    : "No archived conversations"}
               </span>
             }
             description={
               isLoadingArchive
                 ? "Checking connected environments."
-                : (archiveError ?? "Archived threads will appear here.")
+                : (archiveError ?? "Archived conversations will appear here.")
             }
           />
         </SettingsSection>
@@ -227,7 +227,7 @@ export function ArchivedThreadsPanel() {
                       toastManager.add(
                         stackedThreadToast({
                           type: "error",
-                          title: "Archived thread action failed",
+                          title: "Archived conversation action failed",
                           description:
                             error instanceof Error ? error.message : "An error occurred.",
                         }),
@@ -264,7 +264,7 @@ export function ArchivedThreadsPanel() {
                           toastManager.add(
                             stackedThreadToast({
                               type: "error",
-                              title: "Failed to unarchive thread",
+                              title: "Failed to unarchive conversation",
                               description:
                                 error instanceof Error ? error.message : "An error occurred.",
                             }),
