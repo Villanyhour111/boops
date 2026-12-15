@@ -158,6 +158,7 @@ import { environmentCatalog } from "../../connection/catalog";
 import { deviceEnvironment } from "../../state/device";
 import { useEnvironmentQuery } from "../../state/query";
 import { threadDevicePreviews } from "../devices/threadDevicePreviews";
+import { useCallPillBottom } from "../bot-call/BotCallPill";
 import { ThreadBrowserFloat } from "../browser/ThreadBrowserFloat";
 import { useThreadServerBrowserTabs } from "../../state/preview";
 import type { QueuedThreadMessage } from "../../state/thread-outbox-model";
@@ -509,6 +510,10 @@ function ThreadDetailBody(
   };
   const windowHeight = useWindowDimensions().height;
   const navigationHeaderHeight = useContext(HeaderHeightContext) ?? insets.top + 44;
+  // This conversation's call pill floats below the header; the feed and floats start under it.
+  const callPillBottom = useCallPillBottom(props.environmentId, props.selectedThread.id);
+  const callPillSpace =
+    callPillBottom === null ? 0 : Math.max(0, callPillBottom + 8 - navigationHeaderHeight);
   const [screenMetrics, setScreenMetrics] = useState<NativeLayoutMetrics | null>(null);
   const columnMetrics = useNativeColumnLayoutMetrics();
   const windowMetrics = useNativeLayoutMetrics();
@@ -1701,7 +1706,7 @@ function ThreadDetailBody(
                 keyboardOffset={composerKeyboardOffset}
                 sendingWithKeyboard={sendingWithKeyboard}
                 fitShortFeedToViewport={questionInFlow && !isKeyboardVisible}
-                contentTopInset={0}
+                contentTopInset={callPillSpace}
                 contentBottomInset={
                   questionInFlow
                     ? 0
@@ -1748,7 +1753,7 @@ function ThreadDetailBody(
           threadId={props.selectedThread.id}
           tabs={browserTabs.tabs}
           loaded={browserTabs.loaded}
-          top={navigationHeaderHeight + 8}
+          top={navigationHeaderHeight + callPillSpace + 8}
           onOpen={openBrowserPreview}
         />
       ) : null}

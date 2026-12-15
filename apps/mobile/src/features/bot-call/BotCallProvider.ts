@@ -157,6 +157,9 @@ const botCallAtom = Atom.make((get) => {
 
 export function useBotCall() {
   const session = useAtomValue(botCallAtom);
-  const { call, screenOpen } = useSyncExternalStore(session.subscribe, session.getSnapshot);
-  return { call, screenOpen, session };
+  const { call, screenOpen, menuOpen } = useSyncExternalStore(
+    session.subscribe,
+    session.getSnapshot,
+  );
+  return { call, screenOpen, menuOpen, session };
 }
