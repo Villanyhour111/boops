@@ -59,6 +59,7 @@ export * from "./sidebarLayout.ts";
 export * from "./artifacts.ts";
 export * from "./furAvatar.ts";
 export * from "./homeFeed.ts";
+export * from "./botWidgets.ts";
 export * from "./notificationKeys.ts";
 export * from "./filesystem.ts";
 export * from "./agentSessions.ts";

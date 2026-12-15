@@ -157,6 +157,7 @@ import * as ChatThreadStore from "./chatChannels/ChatThreadStore.ts";
 import * as Connectors from "./connectors/Connectors.ts";
 import * as SidebarLayouts from "./sidebarLayout/SidebarLayouts.ts";
 import * as Artifacts from "./artifacts/Artifacts.ts";
+import * as BotWidgets from "./botWidgets/BotWidgets.ts";
 import * as ArtifactShareHttp from "./artifacts/shareHttp.ts";
 import * as ArtifactShares from "./artifacts/ArtifactShares.ts";
 import * as Dictation from "./dictation/Dictation.ts";
@@ -1332,9 +1333,9 @@ const layerMakeServer = Layer.unwrap(
     return layerServerApplication.pipe(
       Layer.provide(CloudLink.layer.pipe(Layer.provideMerge(ConnectReachability.layer))),
       Layer.provide(SidebarLayouts.layer),
-      // Artifacts: from /mcp (agents) and WebSocket (the panel).
+      // Artifacts and the widgets that read their data: from /mcp (agents) and WebSocket (the panel).
       Layer.provide(
-        ArtifactShares.layer.pipe(
+        Layer.merge(ArtifactShares.layer, BotWidgets.layer).pipe(
           Layer.provideMerge(Artifacts.layer),
           Layer.provide(HtmlRender.layer),
           Layer.provide(PreviewBrowser.layer),

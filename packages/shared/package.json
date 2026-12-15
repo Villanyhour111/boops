@@ -159,6 +159,10 @@
       "types": "./src/artifactPoint.ts",
       "import": "./src/artifactPoint.ts"
     },
+    "./botWidgets": {
+      "types": "./src/botWidgets.ts",
+      "import": "./src/botWidgets.ts"
+    },
     "./htmlRender": {
       "types": "./src/htmlRender.ts",
       "import": "./src/htmlRender.ts"

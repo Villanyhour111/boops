@@ -74,6 +74,7 @@ export type T3McpToolSummaryAction =
   | "html-render"
   | "artifact"
   | "home-feed"
+  | "widget"
   | "send-to-user";
 
 export interface T3McpToolDefinition {
@@ -424,6 +425,7 @@ const T3_MCP_TOOLS: Readonly<Record<string, T3McpToolDefinition>> = {
   html_render: tool(["Render", "Rendering", "Rendered", "an HTML page"], "html-render"),
   artifact: tool(["Save", "Saving", "Saved", "an artifact"], "artifact"),
   home_feed: tool(["Update", "Updating", "Updated", "the home feed"], "home-feed"),
+  widget: tool(["Build", "Building", "Built", "a widget"], "widget"),
   send_to_user: tool(["Send", "Sending", "Sent", "a message"], "send-to-user"),
 };
 

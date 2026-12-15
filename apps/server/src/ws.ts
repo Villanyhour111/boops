@@ -14,6 +14,7 @@ import * as ArtifactShares from "./artifacts/ArtifactShares.ts";
 import * as Dictation from "./dictation/Dictation.ts";
 import * as FurAvatars from "./furAvatars/FurAvatars.ts";
 import * as HomeFeed from "./homeFeed/HomeFeed.ts";
+import * as BotWidgets from "./botWidgets/BotWidgets.ts";
 import * as NotificationDeviceKeys from "./notifications/NotificationDeviceKeys.ts";
 import * as PeerLinks from "./peer/PeerLinks.ts";
 
@@ -1579,6 +1580,7 @@ export const layerWsRpc = (
       const furAvatars = yield* FurAvatars.FurAvatars;
       const dictation = yield* Dictation.Dictation;
       const homeFeed = yield* HomeFeed.HomeFeed;
+      const botWidgets = yield* BotWidgets.BotWidgets;
       const notificationDeviceKeys = yield* NotificationDeviceKeys.NotificationDeviceKeys;
       const startup = yield* ServerRuntimeStartup.ServerRuntimeStartup;
       const workspaceEntries = yield* WorkspaceEntries.WorkspaceEntries;
@@ -2803,6 +2805,9 @@ export const layerWsRpc = (
         [WS_METHODS.homeFeedSubscribe]: () => homeFeed.subscribe,
         [WS_METHODS.homeFeedUpdate]: (input) => homeFeed.update(input),
         [WS_METHODS.homeFeedRefresh]: () => homeFeed.refresh("manual"),
+        [WS_METHODS.botWidgetsSubscribe]: (input) => botWidgets.subscribe(input),
+        [WS_METHODS.botWidgetsToggle]: (input) => botWidgets.toggle(input),
+        [WS_METHODS.botWidgetsRemove]: (input) => botWidgets.removeById(input.widgetId),
         [WS_METHODS.notificationsRegisterDeviceKey]: (input) =>
           notificationDeviceKeys.register(input),
         [WS_METHODS.notificationsRemoveDeviceKey]: ({ deviceId }) =>

@@ -54,6 +54,8 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   [WS_METHODS.homeFeedUpdate]: AuthOrchestrationOperateScope,
   // Each check-in starts a turn per bot on the user's provider subscription.
   [WS_METHODS.homeFeedRefresh]: AuthOrchestrationOperateScope,
+  [WS_METHODS.botWidgetsToggle]: AuthOrchestrationOperateScope,
+  [WS_METHODS.botWidgetsRemove]: AuthOrchestrationOperateScope,
   // Inviting someone hands them access to this environment, like a pairing link.
   [WS_METHODS.sourceControlCloneRepository]: AuthSourceControlWriteScope,
   [WS_METHODS.sourceControlPublishRepository]: AuthSourceControlWriteScope,

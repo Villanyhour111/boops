@@ -1,6 +1,7 @@
 import {
   ARTIFACT_TOOL_NAME,
   ArtifactReference,
+  BotWidgetReference,
   isProviderSendTurnSupportedImageMimeType,
   PROVIDER_SEND_TURN_MAX_IMAGE_BYTES,
 } from "@t3tools/contracts";
@@ -22,6 +23,7 @@ import {
 import { resolveT3McpToolId } from "./t3McpToolPresentation.ts";
 
 const decodeArtifactReference = Schema.decodeUnknownOption(ArtifactReference);
+const decodeWidgetReference = Schema.decodeUnknownOption(BotWidgetReference);
 
 export const SEND_TO_USER_TOOL_NAME = "send_to_user";
 // 4,000 UTF-16 units stay inside MAX_PARSED_BYTES even as 3-byte characters.
@@ -56,6 +58,7 @@ interface CompactToolOutput {
   status?: "rolled_back";
   htmlRender?: HtmlRenderReference;
   artifact?: ArtifactReference;
+  widget?: BotWidgetReference;
   [MCP_APP_OUTPUT_KEY]?: McpAppReference;
   thread?: { threadId: string };
   threads?: Array<{ threadId?: string; status?: "rolled_back" }>;
@@ -157,6 +160,8 @@ export function compactDynamicToolOutput(value: unknown): CompactToolOutput | un
     if (htmlRender !== undefined) output.htmlRender = htmlRender;
     const artifact = decodeArtifactReference(data.artifact);
     if (Option.isSome(artifact)) output.artifact = artifact.value;
+    const widget = decodeWidgetReference(data.widget);
+    if (Option.isSome(widget)) output.widget = widget.value;
     const mcpApp = readMcpAppReference(data[MCP_APP_OUTPUT_KEY]);
     if (mcpApp !== undefined) output[MCP_APP_OUTPUT_KEY] = mcpApp;
     const nestedThreadId = Predicate.isObject(data.thread)
