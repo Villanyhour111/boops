@@ -1012,7 +1012,7 @@ function AgentBrowserAccessSetting() {
       description={
         isProjectScope
           ? "Allow agents in this project to use the shared browser. Applies when the agent session next starts."
-          : "Allow agents to use the shared browser. Projects can override it."
+          : "Allow agents to use the shared browser. Each bot can override it."
       }
       resetAction={
         settings.enableAgentBrowserAccess !== DEFAULT_SERVER_SETTINGS.enableAgentBrowserAccess ? (

@@ -17,13 +17,12 @@ import { PREFERRED_HIGHLIGHTER } from "../../lib/syntaxHighlighting";
 import { GhosttyTerminalSurface } from "~/terminal/ghostty/surface";
 
 const PREVIEW_SKILLS: ReadonlyArray<ServerProviderSkill> = [
-  { name: "frontend-design", path: ".agents/skills/frontend-design/SKILL.md", enabled: true },
+  { name: "meal-planner", path: ".agents/skills/meal-planner/SKILL.md", enabled: true },
 ];
 
 const PROMPT_PREVIEW_TEXT =
-  "Use $frontend-design to fix the flaky test in " +
-  "[surface.test.ts](apps/web/src/terminal/ghostty/surface.test.ts) and align the header with " +
-  "[SettingsPanels.tsx](apps/web/src/components/settings/SettingsPanels.tsx) before shipping.";
+  "Use $meal-planner to plan dinners for the week, skip anything with mushrooms, and add " +
+  "the shopping list to [groceries.md](groceries.md) before Saturday.";
 
 function noop() {}
 

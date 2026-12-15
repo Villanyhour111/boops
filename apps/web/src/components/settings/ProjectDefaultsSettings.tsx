@@ -136,8 +136,8 @@ export function ProjectDefaultsSettings({ category }: { category: ProjectSetting
         isProjectScope
           ? "Model for new threads in this project."
           : !unavailable && modelSource !== "project" && automaticModel
-            ? "Default model for new threads, selected automatically. Projects can override it."
-            : "Default model for new threads. Projects can override it."
+            ? "Default model for new threads, selected automatically. Each bot can override it."
+            : "Default model for new threads. Each bot can override it."
       }
       status={
         mixedModel
@@ -295,7 +295,7 @@ export function ProjectDefaultsSettings({ category }: { category: ProjectSetting
             description={
               isProjectScope
                 ? "Permissions for new threads in this project."
-                : "Default permissions for new threads. Projects can override them."
+                : "Default permissions for new threads. Each bot can override them."
             }
             resetAction={
               settings.defaultRuntimeMode !== DEFAULT_SERVER_SETTINGS.defaultRuntimeMode ? (
@@ -371,7 +371,7 @@ export function ProjectDefaultsSettings({ category }: { category: ProjectSetting
             description={
               isProjectScope
                 ? "Keeps this project's default branch current when the checkout has no local changes or commits."
-                : "Keeps the default branch current when the checkout has no local changes or commits. Projects can override it."
+                : "Keeps the default branch current when the checkout has no local changes or commits. Each bot can override it."
             }
             resetAction={
               settings.defaultAutoPull ? (
