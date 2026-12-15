@@ -469,6 +469,13 @@ import {
   HomeFeedUpdateInput,
 } from "./homeFeed.ts";
 import {
+  BotWidgetsError,
+  BotWidgetsRemoveInput,
+  BotWidgetsSnapshot,
+  BotWidgetsSubscribeInput,
+  BotWidgetsToggleInput,
+} from "./botWidgets.ts";
+import {
   NotificationKeysError,
   NotificationsRegisterDeviceKeyInput,
   NotificationsRemoveDeviceKeyInput,
@@ -645,6 +652,9 @@ export const WS_METHODS = {
   homeFeedSubscribe: "homeFeed.subscribe",
   homeFeedUpdate: "homeFeed.update",
   homeFeedRefresh: "homeFeed.refresh",
+  botWidgetsSubscribe: "botWidgets.subscribe",
+  botWidgetsToggle: "botWidgets.toggle",
+  botWidgetsRemove: "botWidgets.remove",
   notificationsRegisterDeviceKey: "notifications.registerDeviceKey",
   notificationsRemoveDeviceKey: "notifications.removeDeviceKey",
   serverUpdateSettings: "server.updateSettings",
@@ -1055,6 +1065,22 @@ const WsHomeFeedRefreshRpc = Rpc.make(WS_METHODS.homeFeedRefresh, {
   payload: Schema.Struct({}),
   success: HomeFeedRefreshResult,
   error: HomeFeedRpcError,
+});
+const BotWidgetsRpcError = Schema.Union([BotWidgetsError, EnvironmentAuthorizationError]);
+/** Every bot's widgets now, then again on any change. Subscribing marks widgets as supported. */
+const WsBotWidgetsSubscribeRpc = Rpc.make(WS_METHODS.botWidgetsSubscribe, {
+  payload: BotWidgetsSubscribeInput,
+  success: BotWidgetsSnapshot,
+  stream: true,
+  error: BotWidgetsRpcError,
+});
+const WsBotWidgetsToggleRpc = Rpc.make(WS_METHODS.botWidgetsToggle, {
+  payload: BotWidgetsToggleInput,
+  error: BotWidgetsRpcError,
+});
+const WsBotWidgetsRemoveRpc = Rpc.make(WS_METHODS.botWidgetsRemove, {
+  payload: BotWidgetsRemoveInput,
+  error: BotWidgetsRpcError,
 });
 const WsArtifactsSetSharingRpc = Rpc.make(WS_METHODS.artifactsSetSharing, {
   payload: ArtifactsSetSharingInput,
@@ -2579,6 +2605,9 @@ export const WsRpcGroup = RpcGroup.make(
   WsHomeFeedSubscribeRpc,
   WsHomeFeedUpdateRpc,
   WsHomeFeedRefreshRpc,
+  WsBotWidgetsSubscribeRpc,
+  WsBotWidgetsToggleRpc,
+  WsBotWidgetsRemoveRpc,
   WsArtifactsSetSharingRpc,
   WsArtifactsOpenSharedRpc,
   WsNotificationsRegisterDeviceKeyRpc,

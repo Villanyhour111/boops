@@ -29,6 +29,7 @@ import * as Option from "effect/Option";
 import * as PubSub from "effect/PubSub";
 import * as Queue from "effect/Queue";
 import * as Schema from "effect/Schema";
+import * as Scope from "effect/Scope";
 import * as Semaphore from "effect/Semaphore";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as Stream from "effect/Stream";
@@ -66,6 +67,12 @@ export class Artifacts extends Context.Service<
     readonly subscribe: Stream.Stream<ReadonlyArray<Artifact>, ArtifactsError>;
     readonly readData: (artifactId: ArtifactId) => Effect.Effect<ArtifactData, ArtifactsError>;
     readonly subscribeData: (artifactId: ArtifactId) => Stream.Stream<ArtifactData, ArtifactsError>;
+    /** The id of each artifact whose data changes from now on, until the scope closes. */
+    readonly subscribeDataChanges: Effect.Effect<
+      PubSub.Subscription<ArtifactId>,
+      never,
+      Scope.Scope
+    >;
     readonly writeData: (
       input: ArtifactData & {
         readonly artifactId: ArtifactId;
@@ -340,8 +347,10 @@ const make = Effect.gen(function* () {
     yield* parseData(json).pipe(
       Effect.mapError(() => new ArtifactsError({ message: "Artifact data must be valid JSON." })),
     );
+    const updatedAt = DateTime.formatIso(yield* DateTime.now);
     const [updated] = yield* sql<{ readonly revision: number }>`
-      UPDATE artifacts SET data_json = ${json}, data_revision = data_revision + 1
+      UPDATE artifacts SET data_json = ${json}, data_revision = data_revision + 1,
+        data_updated_at = ${updatedAt}
       WHERE artifact_id = ${artifactId} AND data_revision = ${revision}
         AND (${attachmentId ?? null} IS NULL OR ${attachmentId ?? null} = (
           SELECT attachment_id FROM artifact_versions WHERE artifact_id = ${artifactId}
@@ -723,6 +732,7 @@ const make = Effect.gen(function* () {
   return Artifacts.of({
     subscribe,
     subscribeData,
+    subscribeDataChanges: PubSub.subscribe(dataChanges),
     readData,
     writeData,
     list,

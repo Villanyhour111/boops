@@ -487,6 +487,9 @@ export function summarizeT3ToolCalls(
     case "home-feed":
       label = phrase("Updated", "update", "the home feed");
       break;
+    case "widget":
+      label = phrase("Built", "build", quantity(selected.length, "widget"));
+      break;
     case "send-to-user":
       label = phrase("Sent", "send", quantity(selected.length, "message"));
       break;
