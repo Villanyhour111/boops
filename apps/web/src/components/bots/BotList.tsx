@@ -1,4 +1,4 @@
-import type { BotRow } from "@t3tools/client-runtime/state/bot-list";
+import { botAttention, type BotRow } from "@t3tools/client-runtime/state/bot-list";
 import type { EnvironmentId, EnvironmentMachineKind } from "@t3tools/contracts";
 import { Link } from "@tanstack/react-router";
 import { HistoryIcon } from "lucide-react";
@@ -9,6 +9,7 @@ import { EnvironmentMachineIcon } from "../EnvironmentMachineIcon";
 import { RelativeTime } from "../RelativeTime";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { BotAvatar } from "./BotAvatar";
+import { BOT_ATTENTION_DOT, BotStatusLabel } from "./BotStatusLabel";
 import { type SidebarEntryDnd, sidebarEntryDndClassName } from "./sidebarDnd";
 
 export interface BotListProps {
@@ -27,11 +28,13 @@ export interface BotListProps {
   readonly onContextMenu?: (row: BotRow, event: MouseEvent) => void;
 }
 
-const ROW_CLASS =
-  "flex w-full cursor-pointer items-center gap-3 rounded-xl px-2 py-2 text-left outline-hidden hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring data-[active=true]:bg-sidebar-row-selected";
+// Selected rows and tiles share one raised look that hover never matches.
+const ENTRY_CLASS =
+  "cursor-pointer rounded-xl outline-hidden hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring data-[active=true]:bg-sidebar-row-active data-[active=true]:shadow-xs data-[active=true]:hover:bg-sidebar-row-active";
 
-const TILE_CLASS =
-  "flex w-full cursor-pointer flex-col items-center rounded-xl px-1 pt-2 pb-1.5 outline-hidden hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring data-[active=true]:bg-sidebar-row-selected";
+const ROW_CLASS = cn(ENTRY_CLASS, "flex w-full items-center gap-3 px-2 py-2 text-left");
+
+const TILE_CLASS = cn(ENTRY_CLASS, "flex w-full flex-col items-center px-1 pt-2 pb-1.5");
 
 export function BotList(props: BotListProps) {
   return (
@@ -131,22 +134,27 @@ function rowAvatarProps(row: BotRow) {
 
 function PinnedBotTile(props: BotEntryProps) {
   const { row } = props;
+  const attention = botAttention(row);
   return (
     <li className="w-20 list-none">
       <BotEntryTarget {...props} className={TILE_CLASS}>
         <span className="relative">
           <BotAvatar avatar={row.avatar} name={row.name} size={52} {...rowAvatarProps(row)} />
-          {row.unread ? (
+          {attention === null ? null : (
             <span
               aria-hidden
-              className="absolute top-0 right-0 size-2.5 rounded-full bg-primary ring-2 ring-sidebar"
+              data-attention={attention}
+              className={cn(
+                "absolute top-0 right-0 size-2.5 rounded-full ring-2 ring-sidebar",
+                BOT_ATTENTION_DOT[attention].className,
+              )}
             />
-          ) : null}
+          )}
         </span>
         <span
           className={cn(
             "-mt-1 w-full truncate text-center text-xs text-sidebar-foreground",
-            row.unread ? "font-semibold" : "font-medium",
+            attention === null ? "font-medium" : "font-semibold",
           )}
         >
           {props.jumpLabel ?? row.name}
@@ -164,6 +172,7 @@ export function BotListRow(
   },
 ) {
   const { row } = props;
+  const attention = botAttention(row);
   return (
     <li
       ref={props.dnd?.setNodeRef}
@@ -177,7 +186,7 @@ export function BotListRow(
             <span
               className={cn(
                 "min-w-0 flex-1 truncate text-sm text-sidebar-foreground",
-                row.unread ? "font-semibold" : "font-medium",
+                attention === null ? "font-medium" : "font-semibold",
               )}
             >
               {row.name}
@@ -188,20 +197,33 @@ export function BotListRow(
             <span className="shrink-0 text-2xs text-sidebar-muted-foreground tabular-nums">
               {props.jumpLabel ?? <RelativeTime timestamp={row.lastActivityAt} />}
             </span>
+            {attention === null ? null : (
+              <span
+                aria-hidden
+                data-attention={attention}
+                className={cn(
+                  "size-2 shrink-0 self-center rounded-full",
+                  BOT_ATTENTION_DOT[attention].className,
+                )}
+              />
+            )}
           </span>
           <span
             className={cn(
-              "min-w-0 truncate text-sm text-sidebar-muted-foreground",
-              row.unread && "text-sidebar-foreground",
+              "flex min-w-0 items-baseline gap-1.5 text-sm text-sidebar-muted-foreground",
+              attention !== null && "text-sidebar-foreground",
               row.activityThreadCount > 0 &&
                 "group-hover/bot:pr-8 group-focus-within/bot:pr-8 pointer-coarse:pr-8",
             )}
           >
-            {row.lastMessagePreview === null
-              ? "No messages yet"
-              : row.lastMessageFromUser
-                ? `You: ${row.lastMessagePreview}`
-                : row.lastMessagePreview}
+            {row.status === "needs-you" ? <BotStatusLabel status={row.status} /> : null}
+            <span className="min-w-0 truncate">
+              {row.lastMessagePreview === null
+                ? "No messages yet"
+                : row.lastMessageFromUser
+                  ? `You: ${row.lastMessagePreview}`
+                  : row.lastMessagePreview}
+            </span>
           </span>
         </span>
       </BotEntryTarget>

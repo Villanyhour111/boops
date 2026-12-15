@@ -1,4 +1,6 @@
 import {
+  botAttention,
+  botConversationHeading,
   deriveBotConversations,
   type BotConversationTab,
 } from "@t3tools/client-runtime/state/bot-list";
@@ -11,6 +13,8 @@ import type { ReactNode } from "react";
 import { cn } from "~/lib/utils";
 import { useQuietThreadShells } from "../../state/entities";
 import { useUiStateStore } from "../../uiStateStore";
+import { WorkspaceBreadcrumbText } from "../WorkspaceBreadcrumb";
+import { BOT_ATTENTION_DOT } from "./BotStatusLabel";
 import { ScrollArea } from "../ui/scroll-area";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 
@@ -18,52 +22,73 @@ const TAB_CLASS_NAME =
   "flex h-6 max-w-44 shrink-0 items-center gap-1.5 rounded-md px-2 text-xs outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring";
 
 /**
- * A bot's conversations as tabs in its chat header, shown once it has more than its main one or
- * a new one is being written. The active tab is `activeTab`, so the header keeps its title menu.
+ * The bot's name, then its conversations as tabs once it has more than its main one or a new one
+ * is being written. The header renders the active tab, so it keeps its title menu.
  */
 export function BotConversationTabs(props: {
   readonly project: EnvironmentProject;
   readonly activeThreadId: ThreadId;
   /** A new conversation being written, not yet on the server. */
   readonly drafting: boolean;
-  readonly activeTab: ReactNode;
+  /** Renders the active tab; without a label it shows the thread's title. */
+  readonly renderActiveTab: (label?: ReactNode) => ReactNode;
   readonly onNewConversation: () => void;
 }) {
   const threads = useQuietThreadShells();
   const localLastVisitedAt = useUiStateStore((state) => state.threadLastVisitedAtById);
   const tabs = deriveBotConversations({ project: props.project, threads, localLastVisitedAt });
-  if (tabs.length + (props.drafting ? 1 : 0) < 2) return props.activeTab;
-  return (
-    <ScrollArea radius="none" hideScrollbars scrollFade className="min-w-0 flex-1">
-      <nav
-        aria-label={`${props.project.title} conversations`}
-        className="flex h-full w-max min-w-full items-center gap-1"
-      >
-        {tabs.map((tab) =>
-          tab.threadId === props.activeThreadId ? (
-            <ActiveTab key={tab.threadId}>{props.activeTab}</ActiveTab>
-          ) : (
-            <ConversationTab key={tab.threadId} tab={tab} />
-          ),
+  const heading = botConversationHeading({
+    project: props.project,
+    conversation: tabs.find((tab) => tab.threadId === props.activeThreadId) ?? null,
+    drafting: props.drafting,
+  });
+  if (tabs.length + (props.drafting ? 1 : 0) < 2) {
+    return props.renderActiveTab(
+      <>
+        <WorkspaceBreadcrumbText>{heading.name}</WorkspaceBreadcrumbText>
+        {heading.detail === null ? null : (
+          <WorkspaceBreadcrumbText className="font-normal text-muted-foreground">
+            {heading.detail}
+          </WorkspaceBreadcrumbText>
         )}
-        {props.drafting ? <ActiveTab>{props.activeTab}</ActiveTab> : null}
-        <Tooltip>
-          <TooltipTrigger
-            render={
-              <button
-                type="button"
-                aria-label={`New conversation with ${props.project.title}`}
-                onClick={props.onNewConversation}
-                className="flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground outline-hidden hover:bg-accent/60 hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-              />
-            }
-          >
-            <PlusIcon aria-hidden className="size-3.5" />
-          </TooltipTrigger>
-          <TooltipPopup side="bottom">New conversation</TooltipPopup>
-        </Tooltip>
-      </nav>
-    </ScrollArea>
+      </>,
+    );
+  }
+  const activeTab = props.renderActiveTab();
+  return (
+    <>
+      <span className="me-2 max-w-40 shrink-0 truncate">{heading.name}</span>
+      <ScrollArea radius="none" hideScrollbars scrollFade className="min-w-0 flex-1">
+        <nav
+          aria-label={`${props.project.title} conversations`}
+          className="flex h-full w-max min-w-full items-center gap-1"
+        >
+          {tabs.map((tab) =>
+            tab.threadId === props.activeThreadId ? (
+              <ActiveTab key={tab.threadId}>{activeTab}</ActiveTab>
+            ) : (
+              <ConversationTab key={tab.threadId} tab={tab} />
+            ),
+          )}
+          {props.drafting ? <ActiveTab>{activeTab}</ActiveTab> : null}
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <button
+                  type="button"
+                  aria-label={`New conversation with ${props.project.title}`}
+                  onClick={props.onNewConversation}
+                  className="flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground outline-hidden hover:bg-accent/60 hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                />
+              }
+            >
+              <PlusIcon aria-hidden className="size-3.5" />
+            </TooltipTrigger>
+            <TooltipPopup side="bottom">New conversation</TooltipPopup>
+          </Tooltip>
+        </nav>
+      </ScrollArea>
+    </>
   );
 }
 
@@ -77,12 +102,8 @@ function ActiveTab(props: { readonly children: ReactNode }) {
 
 function ConversationTab(props: { readonly tab: BotConversationTab }) {
   const { tab } = props;
-  const marker =
-    tab.status === "needs-you"
-      ? { label: "Needs you", className: "bg-warning" }
-      : tab.unread
-        ? { label: "Unread", className: "bg-primary" }
-        : null;
+  const attention = botAttention(tab);
+  const marker = attention === null ? null : BOT_ATTENTION_DOT[attention];
   return (
     <Link
       to="/$environmentId/$threadId"

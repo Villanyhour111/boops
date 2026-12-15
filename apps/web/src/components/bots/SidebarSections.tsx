@@ -10,7 +10,7 @@ import {
   useSensor,
   useSensors,
 } from "@dnd-kit/core";
-import type { BotRow } from "@t3tools/client-runtime/state/bot-list";
+import { botAttention, type BotRow } from "@t3tools/client-runtime/state/bot-list";
 import {
   moveSidebarSection,
   type OrganizedSidebarSection,
@@ -25,6 +25,7 @@ import { PlusIcon } from "lucide-react";
 import { use, useRef, useState, type MouseEvent, type ReactNode } from "react";
 
 import { readLocalApi } from "../../localApi";
+import { cn } from "~/lib/utils";
 import { Button } from "../ui/button";
 import { CollapsibleSectionHeader } from "../ui/collapsible-section-header";
 import { Input } from "../ui/input";
@@ -37,6 +38,7 @@ import {
   useSidebarSectionDnd,
   useSidebarUnsortedDrop,
 } from "./sidebarDnd";
+import { BOT_ATTENTION_DOT } from "./BotStatusLabel";
 import {
   createSidebarSection,
   NEW_SECTION_TITLE,
@@ -188,7 +190,12 @@ export function SidebarSectionBlock(props: {
   if (api === null) return null;
   const count = api.layout.sections.length;
   const editing = api.editingSectionId === section.id;
-  const attention = items.some((item) => item.row.unread || item.row.status === "needs-you");
+  const attentions = items.map((item) => botAttention(item.row));
+  const attention = attentions.includes("needs-you")
+    ? BOT_ATTENTION_DOT["needs-you"]
+    : attentions.includes("unread")
+      ? BOT_ATTENTION_DOT.unread
+      : null;
   const showMenu = async (event: MouseEvent) => {
     const local = readLocalApi();
     if (!local) return;
@@ -234,9 +241,12 @@ export function SidebarSectionBlock(props: {
             accessory={
               section.collapsed ? (
                 <span className="flex shrink-0 items-center gap-1.5 tabular-nums">
-                  {attention ? (
-                    <span aria-label="Unread" className="size-1.5 rounded-full bg-primary" />
-                  ) : null}
+                  {attention === null ? null : (
+                    <span
+                      aria-label={attention.label}
+                      className={cn("size-1.5 rounded-full", attention.className)}
+                    />
+                  )}
                   {items.length}
                 </span>
               ) : null

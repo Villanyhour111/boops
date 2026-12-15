@@ -13,6 +13,8 @@ import * as DateTime from "effect/DateTime";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
+  botAttention,
+  botConversationHeading,
   botMessagePreview,
   botMonogram,
   deriveBotActivity,
@@ -350,6 +352,12 @@ describe("deriveBotList", () => {
 
     expect(unreadByBot).toEqual({ seen: false, unseen: true, local: true });
   });
+
+  it("flags a pending question over an unread reply", () => {
+    expect(botAttention({ status: "needs-you", unread: true })).toBe("needs-you");
+    expect(botAttention({ status: "working", unread: true })).toBe("unread");
+    expect(botAttention({ status: "idle", unread: false })).toBeNull();
+  });
 });
 
 describe("deriveBotActivity and deriveBotConversations", () => {
@@ -413,6 +421,22 @@ describe("deriveBotActivity and deriveBotConversations", () => {
       ["older-chat", false],
       ["newer-chat", false],
     ]);
+  });
+
+  it("heads a conversation with the bot's name, adding only a side conversation's title", () => {
+    const named = project(laptop, "bot", "Domino");
+    const [main, side] = deriveBotConversations({
+      project: named,
+      threads: threads.map((candidate) =>
+        candidate.id === "main" ? { ...candidate, title: "Domino Chief" } : candidate,
+      ),
+    });
+    const heading = (conversation: typeof main | null, drafting = false) =>
+      botConversationHeading({ project: named, conversation: conversation ?? null, drafting });
+
+    expect(heading(main)).toEqual({ name: "Domino", detail: null });
+    expect(heading(side)).toEqual({ name: "Domino", detail: "older-chat" });
+    expect(heading(null, true)).toEqual({ name: "Domino", detail: "New conversation" });
   });
 
   it("a bot reads unread from any conversation, and counts only background work", () => {

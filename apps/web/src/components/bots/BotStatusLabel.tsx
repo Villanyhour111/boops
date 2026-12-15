@@ -1,4 +1,4 @@
-import type { BotStatus } from "@t3tools/client-runtime/state/bot-list";
+import type { BotAttention, BotStatus } from "@t3tools/client-runtime/state/bot-list";
 
 import { cn } from "~/lib/utils";
 
@@ -14,6 +14,12 @@ const STATUS_PRESENTATION = {
     dotClassName: "bg-sky-500 dark:bg-sky-300/80",
   },
 } as const;
+
+/** The dot that flags a bot, tab, or section for the user. */
+export const BOT_ATTENTION_DOT = {
+  "needs-you": { label: "Needs you", className: "bg-warning" },
+  unread: { label: "Unread", className: "bg-primary" },
+} as const satisfies Record<BotAttention, { label: string; className: string }>;
 
 /** Only needs-you and working get a label; callers show the last message otherwise. */
 export function BotStatusLabel(props: {

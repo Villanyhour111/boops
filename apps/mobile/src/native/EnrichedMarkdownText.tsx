@@ -1,3 +1,4 @@
+import { bareUrlLinkLabel } from "@t3tools/shared/bareLinkLabel";
 import { decodeComposerContextFragment } from "@t3tools/shared/composerContextClipboard";
 import {
   collectComposerContextReferences,
@@ -162,6 +163,26 @@ function enrichedStyle(
   };
 }
 
+interface ParsedLinks {
+  readonly urls: ReadonlyArray<string>;
+  /** Short names for links written as their own URL; a link with any written label has none. */
+  readonly bareLabels: ReadonlyMap<string, string>;
+}
+
+const NO_PARSED_LINKS: ParsedLinks = { urls: [], bareLabels: new Map() };
+
+// A pill's label replaces every occurrence of its URL, so one written label keeps them all.
+function parsedLinksFrom(links: ReadonlyArray<MarkdownLinkOccurrence>): ParsedLinks {
+  const labels = new Map<string, string | null>();
+  for (const link of links) {
+    const written = labels.get(link.url) === null;
+    labels.set(link.url, written ? null : bareUrlLinkLabel(link.label, link.url));
+  }
+  const bareLabels = new Map<string, string>();
+  for (const [url, label] of labels) if (label) bareLabels.set(url, label);
+  return { urls: [...labels.keys()], bareLabels };
+}
+
 export function MobileEnrichedMarkdownText(props: SelectableMarkdownTextProps) {
   const { renderImage, resolveImageSource, fileEmbedLabel } = props;
   const { themeAppearance, mathRenderingEnabled } = useAppearancePreferences();
@@ -179,13 +200,18 @@ export function MobileEnrichedMarkdownText(props: SelectableMarkdownTextProps) {
     const files = markdownWithFileEmbeds(content, fileEmbedLabel);
     return { ...files, markdown: markdownWithTableBreaks(files.markdown) };
   }, [props.markdown, fileEmbedLabel]);
-  const [parsedLinkUrls, setParsedLinkUrls] = useState<ReadonlyArray<string>>([]);
+  const [parsedLinks, setParsedLinks] = useState<ParsedLinks>(NO_PARSED_LINKS);
+  const parsedLinkUrls = parsedLinks.urls;
   const onLinksChange = (links: MarkdownLinkOccurrence[]) => {
-    const urls = [...new Set(links.map((link) => link.url))];
-    setParsedLinkUrls((previous) =>
-      previous.length === urls.length && previous.every((url, index) => url === urls[index])
+    const next = parsedLinksFrom(links);
+    setParsedLinks((previous) =>
+      previous.urls.length === next.urls.length &&
+      previous.urls.every(
+        (url, index) =>
+          url === next.urls[index] && previous.bareLabels.get(url) === next.bareLabels.get(url),
+      )
         ? previous
-        : urls,
+        : next,
     );
   };
   const skillRegex = useMemo(() => enrichedSkillLinkRegex(props.skills), [props.skills]);
@@ -202,7 +228,12 @@ export function MobileEnrichedMarkdownText(props: SelectableMarkdownTextProps) {
   const linkUrls = skillLinkKey
     ? [...new Set([...parsedLinkUrls, ...skillLinkKey.split("\n")])]
     : parsedLinkUrls;
-  const { linkVariants, linkPillContent } = useEnrichedLinkVariants(linkUrls, props, fileHrefs);
+  const { linkVariants, linkPillContent } = useEnrichedLinkVariants(
+    linkUrls,
+    props,
+    fileHrefs,
+    parsedLinks.bareLabels,
+  );
   const linkRecognition = useMemo(() => ({ text: skillRegex ?? undefined }), [skillRegex]);
   const [activeMenu, setActiveMenu] = useState<{
     url: string;

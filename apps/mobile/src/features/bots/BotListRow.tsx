@@ -1,4 +1,9 @@
-import type { BotRow, BotStatus } from "@t3tools/client-runtime/state/bot-list";
+import {
+  botAttention,
+  type BotAttention,
+  type BotRow,
+  type BotStatus,
+} from "@t3tools/client-runtime/state/bot-list";
 import { sidebarBotKey } from "@t3tools/client-runtime/state/sidebar-sections";
 import type { EnvironmentMachineKind } from "@t3tools/contracts";
 import type { ReactNode } from "react";
@@ -39,6 +44,11 @@ export function BotStatusLabel(props: { readonly status: BotStatus }) {
     </View>
   );
 }
+
+const ATTENTION_DOT_CLASS: Record<BotAttention, string> = {
+  "needs-you": "bg-warning-foreground",
+  unread: "bg-primary",
+};
 
 export function UnreadDot() {
   return (
@@ -136,6 +146,7 @@ export function BotListRow(
   },
 ) {
   const { row, selected } = props;
+  const attention = botAttention(row);
   const foreground = selected ? "text-thread-selected-foreground" : "text-foreground";
   const muted = selected ? "text-thread-selected-foreground-muted" : "text-foreground/65";
   // Time and activity sit a step below the preview, so the name and message lead.
@@ -167,7 +178,7 @@ export function BotListRow(
                 numberOfLines={1}
                 className={cn(
                   "min-w-0 flex-1 text-[17px]",
-                  row.unread ? "font-t3-bold" : "font-t3-medium",
+                  attention === null ? "font-t3-medium" : "font-t3-bold",
                   foreground,
                 )}
               >
@@ -183,19 +194,26 @@ export function BotListRow(
               <Text className={cn("text-[13px] tabular-nums", faint)}>
                 <RelativeTime timestamp={row.lastActivityAt} />
               </Text>
+              {attention === null ? null : (
+                <View className={cn("size-2 rounded-full", ATTENTION_DOT_CLASS[attention])} />
+              )}
             </View>
-            <Text
-              numberOfLines={1}
+            <View
               className={cn(
-                // The bold name carries unread; the preview stays quiet either way.
-                "min-w-0 text-[15px]",
-                muted,
+                "min-w-0 flex-row items-center gap-1.5",
                 // Room for the activity button laid over the row's trailing edge.
                 row.activityThreadCount > 0 && "pr-10",
               )}
             >
-              {botPreview(row)}
-            </Text>
+              {row.status === "needs-you" ? <BotStatusLabel status={row.status} /> : null}
+              <Text
+                numberOfLines={1}
+                // The bold name and dot carry attention; the preview stays quiet either way.
+                className={cn("min-w-0 shrink text-[15px]", muted)}
+              >
+                {botPreview(row)}
+              </Text>
+            </View>
           </View>
         </Pressable>
       </BotEntryMenu>
@@ -237,6 +255,7 @@ export function PinnedBotTiles(
     <View accessibilityLabel="Pinned bots" className="flex-row flex-wrap justify-center pt-1 pb-4">
       {props.rows.map((row) => {
         const selected = row.key === props.selectedKey;
+        const attention = botAttention(row);
         return (
           <View key={row.key} className="w-1/3 max-w-36 p-0.5">
             <BotEntryMenu {...props} row={row}>
@@ -257,19 +276,22 @@ export function PinnedBotTiles(
                     status={row.status}
                     size={96}
                   />
-                  {row.unread ? (
+                  {attention === null ? null : (
                     // Inset onto the body's upper-right shoulder rather than the square canvas corner.
                     <View
-                      className="absolute size-3.5 rounded-full border-2 border-screen bg-primary"
+                      className={cn(
+                        "absolute size-3.5 rounded-full border-2 border-screen",
+                        ATTENTION_DOT_CLASS[attention],
+                      )}
                       style={{ top: 14, right: 14 }}
                     />
-                  ) : null}
+                  )}
                 </View>
                 <Text
                   numberOfLines={1}
                   className={cn(
                     "mt-1 text-[15px]",
-                    row.unread ? "font-t3-bold" : "font-t3-medium",
+                    attention === null ? "font-t3-medium" : "font-t3-bold",
                     selected ? "text-thread-selected-foreground" : "text-foreground",
                   )}
                 >

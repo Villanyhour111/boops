@@ -1,9 +1,10 @@
 import type { ClientSettings } from "@t3tools/contracts";
 
-// Ids are stored in client settings, so never rename one.
+// Ids are stored in client settings, so never rename one. Order is the card's and the menu's.
 export const THREAD_DETAILS_ITEMS = [
-  { id: "servers", label: "Servers", defaultVisible: true },
+  { id: "identity", label: "Bot", defaultVisible: true },
   { id: "automations", label: "Automations", defaultVisible: true },
+  { id: "servers", label: "Servers", defaultVisible: true },
   { id: "lineage", label: "Lineage", defaultVisible: true },
   { id: "sideChats", label: "Side chats", defaultVisible: true },
   { id: "usage", label: "Usage limits", defaultVisible: false },

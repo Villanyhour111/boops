@@ -1752,7 +1752,8 @@ function ThreadAutomationMessageRow(props: {
   readonly context?: OrchestrationMessageContext;
   readonly routine: OrchestrationV2RoutineLabel | undefined;
   readonly backgroundThread: { readonly name: string; readonly threadId?: ThreadId } | undefined;
-  readonly timestampLabel: string;
+  /** Omitted where a time marker above already says when. */
+  readonly timestampLabel: string | undefined;
   readonly expanded: boolean;
   readonly onToggle: () => void;
   readonly bubbleMaxWidth: number | "85%";
@@ -1775,7 +1776,11 @@ function ThreadAutomationMessageRow(props: {
     <View className="mb-5 items-center">
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={`Routine: ${summary}, ${props.timestampLabel}`}
+        accessibilityLabel={
+          props.timestampLabel === undefined
+            ? `Routine: ${summary}`
+            : `Routine: ${summary}, ${props.timestampLabel}`
+        }
         accessibilityHint={`Double tap to ${props.expanded ? "hide" : "show"} the prompt.`}
         accessibilityState={{ expanded: props.expanded }}
         hitSlop={8}
@@ -1794,9 +1799,11 @@ function ThreadAutomationMessageRow(props: {
         <Text numberOfLines={1} className="min-w-0 shrink text-xs text-foreground-muted">
           {summary}
         </Text>
-        <Text className="text-xs tabular-nums text-foreground-muted">
-          {` · ${props.timestampLabel}`}
-        </Text>
+        {props.timestampLabel === undefined ? null : (
+          <Text className="text-xs tabular-nums text-foreground-muted">
+            {` · ${props.timestampLabel}`}
+          </Text>
+        )}
       </Pressable>
       {props.expanded ? (
         <View
@@ -2500,7 +2507,7 @@ function renderFeedEntry(
                   ...(message.senderThreadId ? { threadId: message.senderThreadId } : {}),
                 }
           }
-          timestampLabel={timestampLabel}
+          timestampLabel={showTimestamp ? timestampLabel : undefined}
           expanded={props.expandedWorkRows[rowId] ?? false}
           onToggle={() => props.onToggleWorkRow(rowId, entry.id)}
           bubbleMaxWidth={props.duoColumns ? "85%" : props.userBubbleMaxWidth}

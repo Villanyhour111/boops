@@ -287,6 +287,35 @@ export function deriveBotList(input: BotListInput): ReadonlyArray<BotRow> {
   return rows.sort((a, b) => compareByActivity(a, b, a.key, b.key));
 }
 
+/** What a row flags for the user; a pending question outranks an unread reply. */
+export type BotAttention = "needs-you" | "unread";
+
+export function botAttention(row: {
+  readonly status: BotStatus;
+  readonly unread: boolean;
+}): BotAttention | null {
+  if (row.status === "needs-you") return "needs-you";
+  return row.unread ? "unread" : null;
+}
+
+/**
+ * A bot's conversation is headed by the bot's name, as its row and composer name it. Only a
+ * side conversation, or one being written, adds its own title; the main thread's title says
+ * nothing the name does not.
+ */
+export function botConversationHeading(input: {
+  readonly project: Pick<EnvironmentProject, "title">;
+  readonly conversation: Pick<BotConversationTab, "title" | "main"> | null;
+  readonly drafting: boolean;
+}): { readonly name: string; readonly detail: string | null } {
+  const detail = input.drafting
+    ? "New conversation"
+    : input.conversation === null || input.conversation.main
+      ? null
+      : input.conversation.title;
+  return { name: input.project.title, detail };
+}
+
 /** Pinned bots, oldest pin first so pins do not reshuffle, then the rest by activity. */
 export function splitPinnedBots<Row extends Pick<BotRow, "key" | "pinnedAt">>(
   rows: ReadonlyArray<Row>,

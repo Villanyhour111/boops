@@ -2717,6 +2717,20 @@ describe("v2 run and attempt history", () => {
       ["assistant-final-entry", true, false],
     ]);
     expect(directMessage(true).at(-1)).toEqual(["working-indicator-row", "working"]);
+    // The marker's time stands for the row it heads, so a routine chip there drops its own.
+    expect(
+      deriveMessagesTimelineRows({
+        timelineEntries,
+        isWorking: false,
+        turnDiffSummaries: [],
+        supportsConversationRollback: false,
+        directMessage: true,
+      }).flatMap((row) => (row.kind === "message" ? [[row.id, row.timeMarkerAbove]] : [])),
+    ).toEqual([
+      ["user-entry", true],
+      ["assistant-thought-entry", undefined],
+      ["assistant-final-entry", undefined],
+    ]);
 
     // Reactions reach their bubbles, and a new reaction replaces only the row it is on.
     const heart = [{ emoji: "❤️", by: { kind: "user" as const }, at: "2026-01-01T00:00:00.000Z" }];

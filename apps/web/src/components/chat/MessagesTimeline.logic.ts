@@ -621,6 +621,8 @@ type MessagesTimelineRowContent =
       groupedWithPrevious?: boolean;
       /** Set when the message above is a steer too, so the label shows once. */
       continuesSteer?: boolean;
+      /** A time marker heads this message, so it need not repeat the time. */
+      timeMarkerAbove?: true;
       /** On a call's transcript: what the bot did on the call, folded out of the conversation. */
       callWork?: ReadonlyArray<BotCallWorkEntry<ChatMessage>>;
       /** In a bot's conversation, the tapbacks on this message. */
@@ -2587,9 +2589,11 @@ function withTimeMarkers(rows: ReadonlyArray<MessagesTimelineRow>): MessagesTime
     if (Number.isNaN(at.getTime())) return [row];
     const quiet = picksUpConversation(previous, at);
     previous = at;
-    return quiet
-      ? [{ kind: "time-marker", id: `time-marker:${row.id}`, createdAt: row.createdAt }, row]
-      : [row];
+    if (!quiet) return [row];
+    return [
+      { kind: "time-marker", id: `time-marker:${row.id}`, createdAt: row.createdAt },
+      row.kind === "message" ? { ...row, timeMarkerAbove: true } : row,
+    ];
   });
 }
 
@@ -3129,6 +3133,7 @@ function isRowUnchanged(a: MessagesTimelineRow, b: MessagesTimelineRow): boolean
         a.groupedWithNext === bm.groupedWithNext &&
         a.groupedWithPrevious === bm.groupedWithPrevious &&
         a.continuesSteer === bm.continuesSteer &&
+        a.timeMarkerAbove === bm.timeMarkerAbove &&
         a.reactions === bm.reactions &&
         sameCallWork(a.callWork, bm.callWork)
       );

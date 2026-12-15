@@ -59,6 +59,7 @@ export function withChipIcon(
 function presentation(
   url: string,
   props: Pick<SelectableMarkdownTextProps, "linkCustomization" | "skills" | "textStyle">,
+  bareLabel: string | undefined,
 ): MarkdownLinkCustomization | undefined {
   const custom = props.linkCustomization?.(url);
   if (custom) return custom;
@@ -78,20 +79,23 @@ function presentation(
       icon: markdownFileIconSource(link.icon),
       chip: { accent: contextChipPresentation("mention").accent, tintsIcon: false },
     };
-  const icon = link.kind === "external" ? markdownLinkIcon(link.host) : null;
-  return icon
-    ? {
-        color: props.textStyle.linkColor,
-        icon: icon.source,
-        ...(icon.tints ? { iconTintColor: props.textStyle.linkColor } : {}),
-      }
-    : undefined;
+  if (link.kind !== "external") return undefined;
+  const icon = markdownLinkIcon(link.host);
+  if (!icon && bareLabel === undefined) return undefined;
+  return {
+    color: props.textStyle.linkColor,
+    ...(bareLabel === undefined ? {} : { label: bareLabel }),
+    ...(icon
+      ? { icon: icon.source, ...(icon.tints ? { iconTintColor: props.textStyle.linkColor } : {}) }
+      : {}),
+  };
 }
 
 export function useEnrichedLinkVariants(
   urls: ReadonlyArray<string>,
   props: SelectableMarkdownTextProps,
   fileHrefs: ReadonlySet<string>,
+  bareLabels: ReadonlyMap<string, string>,
 ) {
   const { linkCustomization, skills, textStyle, fileEmbedLabel } = props;
   const theme = useUniwindTheme();
@@ -106,11 +110,11 @@ export function useEnrichedLinkVariants(
             color: textStyle.fileTextColor,
             icon: markdownFileIconSource(resolveMarkdownFileIcon(label)),
           }
-        : presentation(url, { linkCustomization, skills, textStyle });
+        : presentation(url, { linkCustomization, skills, textStyle }, bareLabels.get(url));
       if (value) byUrl.set(url, value);
     }
     return byUrl;
-  }, [urls, linkCustomization, skills, textStyle, fileHrefs, fileEmbedLabel]);
+  }, [urls, linkCustomization, skills, textStyle, fileHrefs, fileEmbedLabel, bareLabels]);
   const chipForegrounds = useMemo(
     () =>
       new Map(
