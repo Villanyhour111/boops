@@ -66,12 +66,40 @@ function useViewingCallConversation(call: ActiveBotCall | null): boolean {
   return params?.environmentId === call.environmentId && params.threadId === call.threadId;
 }
 
-const callColor = (call: ActiveBotCall) =>
+export const callColor = (call: ActiveBotCall) =>
   avatarColors(call.botAvatar ?? specFor(call.botName)).body;
+
+/**
+ * How far down the window the call pill reaches while it floats over this conversation, or null
+ * when it isn't there, so the conversation can keep its content and controls clear of it.
+ */
+export function useCallPillBottom(environmentId: string, threadId: string): number | null {
+  // Not the menu: the page under it would shift each time it opens.
+  const { call, screenOpen } = useBotCall();
+  const insets = useSafeAreaInsets();
+  if (call === null || screenOpen) return null;
+  if (call.environmentId !== environmentId || call.threadId !== threadId) return null;
+  return insets.top + HEADER_CLEARANCE + PILL_HEIGHT;
+}
+
+/** What a call surface says about the call: whether it's on, the bot is busy, and its status line. */
+export function useCallStatus(call: ActiveBotCall) {
+  const { state } = call;
+  const live = state.phase === "connecting" || state.phase === "live";
+  const now = useCallClock(state.phase === "live");
+  const thread = useQuietThreadShell(scopeThreadRef(call.environmentId, call.threadId));
+  const threadStatus = thread === null ? null : resolveThreadStatus(thread);
+  const working = live && (threadStatus === "working" || threadStatus === "waiting");
+  const status =
+    state.phase === "live" && working
+      ? `Working on it · ${callStatusLabel(state, now)}`
+      : callStatusLabel(state, now);
+  return { live, working, status };
+}
 
 /** The app-wide call pill: floats over every screen while a call is on and its screen is closed. */
 export function GlobalBotCallPill(props: { readonly children: ReactNode }) {
-  const { call, screenOpen, session } = useBotCall();
+  const { call, screenOpen, menuOpen, session } = useBotCall();
   const phase = call?.state.phase ?? null;
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- forgets a finished call a moment after it ends, wherever the user is
@@ -84,12 +112,13 @@ export function GlobalBotCallPill(props: { readonly children: ReactNode }) {
   const inConversation = useViewingCallConversation(call);
   // Both stay mounted for the whole call and slide away when not wanted: a glass view mounted
   // again mid-transition loses its material. The pill belongs to the call's own conversation;
-  // anywhere else it would cover the screen, so a small tab docks at the edge instead.
+  // anywhere else it would cover the screen, so a small tab docks at the edge instead. The open
+  // menu shows the call as its own first row, so neither covers it.
   const pill =
     call !== null ? (
       <View pointerEvents="box-none" className="absolute inset-0">
-        <BotCallPill call={call} hidden={screenOpen || !inConversation} />
-        <BotCallTab call={call} hidden={screenOpen || inConversation} />
+        <BotCallPill call={call} hidden={screenOpen || menuOpen || !inConversation} />
+        <BotCallTab call={call} hidden={screenOpen || menuOpen || inConversation} />
       </View>
     ) : null;
   return (
@@ -100,12 +129,13 @@ export function GlobalBotCallPill(props: { readonly children: ReactNode }) {
   );
 }
 
-function PillButton(props: {
+export function CallButton(props: {
   readonly label: string;
   readonly icon: AppSymbolName;
   readonly onPress: () => void;
   readonly active?: boolean;
   readonly tone?: "end";
+  readonly compact?: boolean;
 }) {
   return (
     <Pressable
@@ -118,14 +148,15 @@ function PillButton(props: {
         props.onPress();
       }}
       className={cn(
-        "size-12 items-center justify-center rounded-full active:opacity-70",
+        "items-center justify-center rounded-full active:opacity-70",
+        props.compact ? "size-10" : "size-12",
         props.tone === "end" ? null : props.active ? "bg-foreground" : "bg-subtle-strong",
       )}
       style={props.tone === "end" ? { backgroundColor: CALL_END_RED } : undefined}
     >
       <SymbolView
         name={props.icon}
-        size={20}
+        size={props.compact ? 17 : 20}
         type="monochrome"
         {...(props.tone === "end"
           ? { tintColor: "#FFFFFF" }
@@ -149,15 +180,7 @@ function BotCallPill(props: { readonly call: ActiveBotCall; readonly hidden: boo
   }, [hidden, offscreen, reduceMotion]);
   const { width } = useWindowDimensions();
   const { state } = call;
-  const live = state.phase === "connecting" || state.phase === "live";
-  const now = useCallClock(state.phase === "live");
-  const thread = useQuietThreadShell(scopeThreadRef(call.environmentId, call.threadId));
-  const threadStatus = thread === null ? null : resolveThreadStatus(thread);
-  const working = live && (threadStatus === "working" || threadStatus === "waiting");
-  const status =
-    state.phase === "live" && working
-      ? `Working on it · ${callStatusLabel(state, now)}`
-      : callStatusLabel(state, now);
+  const { live, working, status } = useCallStatus(call);
 
   return (
     <Animated.View
@@ -214,20 +237,20 @@ function BotCallPill(props: { readonly call: ActiveBotCall; readonly hidden: boo
             {live ? (
               <>
                 {Platform.OS === "ios" ? (
-                  <PillButton
+                  <CallButton
                     label="Speaker"
                     icon="speaker.wave.2.fill"
                     active={call.speakerOn}
                     onPress={() => void session.setSpeaker(!call.speakerOn)}
                   />
                 ) : null}
-                <PillButton
+                <CallButton
                   label={state.muted ? "Unmute" : "Mute"}
                   icon={state.muted ? "mic.slash.fill" : "mic.fill"}
                   active={state.muted}
                   onPress={() => session.setMuted(!state.muted)}
                 />
-                <PillButton
+                <CallButton
                   label="End call"
                   icon="phone.down.fill"
                   tone="end"
@@ -236,12 +259,12 @@ function BotCallPill(props: { readonly call: ActiveBotCall; readonly hidden: boo
               </>
             ) : state.phase === "failed" ? (
               <>
-                <PillButton
+                <CallButton
                   label="Call again"
                   icon="phone.fill"
                   onPress={() => session.start(call)}
                 />
-                <PillButton
+                <CallButton
                   label="Close"
                   icon="xmark.circle.fill"
                   onPress={() => session.dismiss()}

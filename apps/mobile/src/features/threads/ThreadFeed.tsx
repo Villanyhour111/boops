@@ -4819,9 +4819,14 @@ export const ThreadFeed = memo(function ThreadFeed({
                 scrollEventThrottle={16}
                 ListHeaderComponent={
                   <>
-                    {usesNativeAutomaticInsets ? null : (
-                      <View style={{ height: topContentInset }} />
-                    )}
+                    {/* With native insets UIKit clears the header; contentTopInset is room below it. */}
+                    <View
+                      style={{
+                        height: usesNativeAutomaticInsets
+                          ? (props.contentTopInset ?? 0)
+                          : topContentInset,
+                      }}
+                    />
                     {setupAnchorIndex < 0 && props.worktreeSetup ? (
                       <WorktreeSetupCard key={props.threadId} {...props.worktreeSetup} />
                     ) : null}

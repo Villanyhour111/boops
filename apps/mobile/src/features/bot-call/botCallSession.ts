@@ -25,6 +25,8 @@ export type BotCallSnapshot = {
   readonly call: ActiveBotCall | null;
   /** The full call screen is up, so the floating pill stays out of the way. */
   readonly screenOpen: boolean;
+  /** The phone menu is open and shows the call itself, so the pill and tab stay out of the way. */
+  readonly menuOpen: boolean;
 };
 
 /** The system's own call UI: CallKit on iOS, nothing on Android. */
@@ -61,7 +63,7 @@ const isActive = (state: BotCallState) => state.phase === "connecting" || state.
 export class BotCallSession {
   private readonly deps: BotCallSessionDependencies;
   private controller: BotCallController | null = null;
-  private snapshot: BotCallSnapshot = { call: null, screenOpen: false };
+  private snapshot: BotCallSnapshot = { call: null, screenOpen: false, menuOpen: false };
   private readonly listeners = new Set<() => void>();
   private releaseAudio: (() => void) | null = null;
   private releaseAwake: (() => void) | null = null;
@@ -191,6 +193,12 @@ export class BotCallSession {
   setScreenOpen(screenOpen: boolean): void {
     if (this.snapshot.screenOpen === screenOpen) return;
     this.snapshot = { ...this.snapshot, screenOpen };
+    for (const listener of this.listeners) listener();
+  }
+
+  setMenuOpen(menuOpen: boolean): void {
+    if (this.snapshot.menuOpen === menuOpen) return;
+    this.snapshot = { ...this.snapshot, menuOpen };
     for (const listener of this.listeners) listener();
   }
 

@@ -50,6 +50,10 @@ import { themeColorWithAlpha } from "../../lib/mobileTheme";
 import { NATIVE_LIQUID_GLASS_SUPPORTED } from "../../native/native-glass";
 import { useAllArtifacts, type EnvironmentArtifact } from "../../state/artifacts";
 import { ArtifactThumbnail } from "../artifacts/ArtifactThumbnail";
+import { CallButton, callColor, openCallScreen, useCallStatus } from "../bot-call/BotCallPill";
+import { callAudioLevel, useBotCall } from "../bot-call/BotCallProvider";
+import type { ActiveBotCall } from "../bot-call/botCallSession";
+import { CallEqualizer } from "../bot-call/CallEqualizer";
 import { BotAvatarSlot } from "../bots/BotAvatarSlot";
 import { botRowDetail } from "../bots/bot-destinations";
 import { BotEntryMenu } from "../bots/BotListRow";
@@ -166,6 +170,14 @@ export function WorkspaceMenu(props: {
   });
   // The whole app zooms out behind the blur as the menu comes in, following the same swipe.
   const recede = use(MenuRecedeContext);
+  // The floating call pill would cover the menu, so it steps aside and the menu shows the call.
+  const { session: callSession } = useBotCall();
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- tells the app-wide call pill, outside this tree, that the menu is up
+  useEffect(() => {
+    if (!props.open) return;
+    callSession.setMenuOpen(true);
+    return () => callSession.setMenuOpen(false);
+  }, [props.open, callSession]);
   useAnimatedReaction(
     () => progress.get(),
     (value, previous) => {
@@ -244,6 +256,7 @@ function WorkspaceMenuContent(props: {
   const { rows } = useBotRows();
   const mainBot = useMainBot(rows);
   const { artifacts } = useAllArtifacts();
+  const { call } = useBotCall();
   const [query, setQuery] = useState<string | null>(null);
   const matches = (text: string) =>
     query === null || text.toLowerCase().includes(query.trim().toLowerCase());
@@ -449,6 +462,9 @@ function WorkspaceMenuContent(props: {
               keyboardShouldPersistTaps="handled"
               showsVerticalScrollIndicator={false}
             >
+              {call !== null ? (
+                <MenuCallRow call={call} onOpen={() => run(openCallScreen)} />
+              ) : null}
               <View accessibilityRole="menu" className="mb-6">
                 <MenuRow icon="house" label="Home" onPress={() => run(() => openSection("feed"))} />
                 {sections.map((section) => (
@@ -679,6 +695,77 @@ function MenuRow(props: {
       </MenuLeading>
       <Text className="font-t3-medium text-[22px] text-foreground">{props.label}</Text>
     </MenuPressable>
+  );
+}
+
+/** The live call, first in the menu and on the same leading edge as every row below it. */
+function MenuCallRow(props: { readonly call: ActiveBotCall; readonly onOpen: () => void }) {
+  const { call } = props;
+  const { session } = useBotCall();
+  const { live, working, status } = useCallStatus(call);
+  const { state } = call;
+  return (
+    <View className="mb-4 min-h-14 flex-row items-center gap-2 rounded-full bg-foreground/10 py-1.5 ps-3 pe-2">
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`Call with ${call.botName}, ${status}. Show call`}
+        onPress={props.onOpen}
+        className="min-w-0 flex-1 flex-row items-center gap-3 active:opacity-70"
+      >
+        <MenuLeading>
+          <BotAvatarSlot
+            avatar={call.botAvatar}
+            name={call.botName}
+            status={working ? "working" : "idle"}
+            size={LEADING_SLOT}
+          />
+        </MenuLeading>
+        <View className="min-w-0 flex-1">
+          <Text numberOfLines={1} className="text-[17px] text-foreground">
+            {call.botName}
+          </Text>
+          {state.phase === "live" && !working ? (
+            <CallEqualizer levels={callAudioLevel} color={callColor(call)} height={18} bars={18} />
+          ) : (
+            <Text
+              accessibilityLiveRegion="polite"
+              numberOfLines={1}
+              className={cn(
+                "text-[13px] tabular-nums",
+                state.phase === "failed" ? "text-danger-foreground" : "text-foreground-muted",
+              )}
+            >
+              {status}
+            </Text>
+          )}
+        </View>
+      </Pressable>
+      {live ? (
+        <>
+          <CallButton
+            compact
+            label={state.muted ? "Unmute" : "Mute"}
+            icon={state.muted ? "mic.slash.fill" : "mic.fill"}
+            active={state.muted}
+            onPress={() => session.setMuted(!state.muted)}
+          />
+          <CallButton
+            compact
+            label="End call"
+            icon="phone.down.fill"
+            tone="end"
+            onPress={() => session.hangUp()}
+          />
+        </>
+      ) : state.phase === "failed" ? (
+        <CallButton
+          compact
+          label="Close"
+          icon="xmark.circle.fill"
+          onPress={() => session.dismiss()}
+        />
+      ) : null}
+    </View>
   );
 }
 
