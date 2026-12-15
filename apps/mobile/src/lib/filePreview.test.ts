@@ -252,6 +252,8 @@ vi.mock("react-native-reanimated", () => {
 });
 // The fur avatar imports react-native-worklets, which cannot load under jsdom.
 vi.mock("../features/bots/BotAvatarSlot", () => ({ BotAvatarSlot: () => null }));
+// Bot widget state imports expo-constants, which needs React Native's __DEV__ global.
+vi.mock("../features/artifacts/ThreadWidgetCard", () => ({ ThreadWidgetCard: () => null }));
 vi.mock("../features/threads/MessageSwipeReply", () => ({
   MessageSwipeReply: ({ children }: { children?: ReactNode }) => children,
 }));
