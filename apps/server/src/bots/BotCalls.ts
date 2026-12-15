@@ -8,6 +8,7 @@ import {
   CommandId,
   MessageId,
   type OrchestrationV2Run,
+  type OrchestrationV2TurnItem,
   type ProjectId,
   type RunId,
   type ThreadId,
@@ -30,6 +31,7 @@ import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import { HttpClient, HttpClientRequest } from "effect/http";
 import * as Socket from "effect/socket/Socket";
+import * as Stream from "effect/Stream";
 
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
 import * as ProjectService from "../project/ProjectService.ts";
@@ -51,6 +53,14 @@ import {
   requestMessage,
   spokenResult,
 } from "./botCallLive.ts";
+import {
+  type ItemOrigin,
+  clearNews,
+  initialProgressState,
+  isTerminal,
+  observe,
+  tick,
+} from "./botCallProgress.ts";
 
 const OPENAI_LIVE_SESSIONS = "https://api.openai.com/v1/live/sessions";
 const LIVE_SOCKET = OPENAI_LIVE_SESSIONS.replace(/^https:/, "wss:");
@@ -65,6 +75,7 @@ const RECAP_CHARS = 30_000;
 const TRANSCRIPT_GRACE = "1500 millis";
 // How long hanging up waits for OpenAI to confirm the session closed.
 const CLOSE_GRACE = "5 seconds";
+const PROGRESS_TICK = "1 second";
 
 type LiveEvent = Readonly<Record<string, unknown>>;
 
@@ -125,10 +136,10 @@ const clip = (text: string, max: number) =>
   text.length > max ? `${text.slice(0, max).trimEnd()}…` : text;
 
 const PROGRESS: Record<ThreadManagementService.ThreadManagementSendResult["delivery"], string> = {
-  started: "Your conversation got the request and is working on it.",
-  queued: "Your conversation got the request and will start on it after its current task.",
-  steered: "Your conversation got the request and folded it into the task it is working on.",
-  restarted: "Your conversation got the request and restarted its work with it.",
+  started: "You are working on the request now.",
+  queued: "You will start on the request once you finish your current task.",
+  steered: "You folded the request into the task you are working on.",
+  restarted: "You restarted your work with the request.",
 };
 
 const make = Effect.gen(function* () {
@@ -398,6 +409,82 @@ const make = Effect.gen(function* () {
       content: string,
     ) => send(appendEvent(kind, delegationId, content, `${kind}-${++appends}`));
 
+    const progress = yield* Ref.make(initialProgressState);
+    // On the server's clock: when the call last heard each side, and last prompted the voice.
+    let userSpokeAt = startedAt;
+    let voiceSpokeAt = startedAt;
+    let promptedAt = startedAt;
+    // Runs whose result the call still owes the user, delegated work included.
+    let runsInFlight = 0;
+    const helpers = yield* FiberMap.make<ThreadId>();
+    const activeHelpers = new Set<ThreadId>();
+
+    const followThread = Effect.fn("BotCalls.followThread")(
+      function* (threadId: ThreadId, origin: ItemOrigin) {
+        const afterSequence = yield* threads.getThreadEventSequence(threadId);
+        yield* threads
+          .streamStoredEventsFrom({ threadId, afterSequence, eventType: "turn-item.updated" })
+          .pipe(
+            Stream.runForEach((stored) =>
+              stored.event.type === "turn-item.updated"
+                ? onItem(stored.event.payload, origin)
+                : Effect.void,
+            ),
+          );
+      },
+      Effect.catchCause((cause) =>
+        Effect.logWarning("Could not follow the bot's work on a call", { cause }),
+      ),
+    );
+
+    // Helpers are followed one level down; theirs show only through a helper's own items.
+    const followHelper = (
+      threadId: ThreadId,
+      title: string | null,
+      status: string,
+    ): Effect.Effect<void> => {
+      if (isTerminal(status)) {
+        activeHelpers.delete(threadId);
+        return FiberMap.remove(helpers, threadId);
+      }
+      if (activeHelpers.has(threadId)) return Effect.void;
+      activeHelpers.add(threadId);
+      const helper = title?.trim() || "a helper";
+      return FiberMap.run(helpers, threadId, followThread(threadId, { helper })).pipe(
+        Effect.asVoid,
+      );
+    };
+
+    // Runs for every streamed work item; spans would be too frequent.
+    const onItem = Effect.fnUntraced(function* (item: OrchestrationV2TurnItem, origin: ItemOrigin) {
+      const now = yield* Clock.currentTimeMillis;
+      yield* Ref.update(progress, (current) => observe(current, item, origin, now));
+      if (origin.helper === null && item.type === "subagent" && item.childThreadId !== null) {
+        yield* followHelper(item.childThreadId, item.title, item.status);
+      }
+    });
+
+    // Runs every second of the call; spans would only add noise.
+    const tickProgress = Effect.fnUntraced(function* () {
+      const now = yield* Clock.currentTimeMillis;
+      const { waiting } = yield* Ref.get(state);
+      const effects = yield* Ref.modify(progress, (current) => {
+        const step = tick(current, {
+          now,
+          working: runsInFlight > 0 || activeHelpers.size > 0,
+          answerOwed: runsInFlight > 0,
+          quietMs: now - Math.max(userSpokeAt, voiceSpokeAt, promptedAt),
+          voiceQuietMs: now - Math.max(voiceSpokeAt, promptedAt),
+          holding: waiting.length > 0,
+        });
+        return [step.effects, step.state];
+      });
+      for (const effect of effects) {
+        if (effect.type === "say") promptedAt = now;
+        yield* append(effect.type === "say" ? "commentary" : "thinking", null, effect.content);
+      }
+    });
+
     const apply = (step: (current: CallState) => readonly [ReadonlyArray<CallEffect>, CallState]) =>
       Ref.modify(state, step).pipe(Effect.flatMap(runEffects));
 
@@ -444,6 +531,8 @@ const make = Effect.gen(function* () {
         turnItemTypes: ["assistant_message", "error"],
       });
       const result = subagentResultForRun(records, run);
+      promptedAt = yield* Clock.currentTimeMillis;
+      yield* Ref.update(progress, clearNews);
       yield* append(
         "commentary",
         delegationId,
@@ -469,6 +558,7 @@ const make = Effect.gen(function* () {
           untilDelegatedWorkSettled,
         });
       return Effect.gen(function* () {
+        runsInFlight += 1;
         const ended = yield* wait(false);
         if (ended.timedOut || ended.run === null) return;
         yield* speak(ended.run, delegationOfRun.get(runId) ?? null);
@@ -478,6 +568,7 @@ const make = Effect.gen(function* () {
         if (settled.timedOut || final === null) return;
         yield* speak(final, null);
       }).pipe(
+        Effect.ensuring(Effect.sync(() => (runsInFlight -= 1))),
         Effect.catchCause((cause) =>
           Effect.logWarning("Could not follow a call's request", { cause }),
         ),
@@ -496,7 +587,7 @@ const make = Effect.gen(function* () {
           return yield* append(
             "commentary",
             delegationId,
-            "Nothing reached your conversation: you did not catch the request. Ask the user to say it again.",
+            "You did not catch the request, so you could not start on it. Ask the user to say it again.",
           );
         }
         const sent = yield* threads.sendToThread({
@@ -523,7 +614,7 @@ const make = Effect.gen(function* () {
                 append(
                   "commentary",
                   delegationId,
-                  "That request did not reach your conversation. Say so, and offer to try again.",
+                  "You could not start on that request. Say so, and offer to try again.",
                 ),
               ),
             ),
@@ -558,6 +649,20 @@ const make = Effect.gen(function* () {
     );
 
     const bridge = call.bridge;
+    yield* FiberSet.run(tasks, followThread(call.threadId, { helper: null }));
+    const helpersAtStart = yield* threads.getThreadRecords(call.threadId, ["subagents"]).pipe(
+      Effect.map((records) => records.subagents),
+      Effect.orElseSucceed(() => []),
+    );
+    for (const helper of helpersAtStart) {
+      if (helper.childThreadId !== null) {
+        yield* followHelper(helper.childThreadId, helper.title, helper.status);
+      }
+    }
+    yield* FiberSet.run(
+      tasks,
+      Effect.forever(Effect.sleep(PROGRESS_TICK).pipe(Effect.andThen(tickProgress()))),
+    );
     if (call.activeRunId !== null) yield* watchRun(call.activeRunId);
     const decoder = new TextDecoder();
     const reader = yield* socket.reader;
@@ -586,6 +691,11 @@ const make = Effect.gen(function* () {
           if (event.type === "error") {
             yield* Effect.logWarning("OpenAI reported a call error", { error: event.error });
             continue;
+          }
+          if (event.type === "session.input_transcript.delta") {
+            userSpokeAt = yield* Clock.currentTimeMillis;
+          } else if (event.type === "session.output_transcript.delta") {
+            voiceSpokeAt = yield* Clock.currentTimeMillis;
           }
           yield* apply((current) => {
             const step = onServerEvent(current, event);

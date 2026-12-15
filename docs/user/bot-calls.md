@@ -18,5 +18,5 @@ Each bot keeps its own voice. To change it, open the bot's settings on any devic
 
 ## What the bot remembers
 
-- When you ask for something that needs real work, the bot sends the request into the conversation. It appears there as your own words, marked as said on a call. The bot tells you the result when it is ready, and the reply also stays in the chat.
+- When you ask for something that needs real work, the bot sends the request into the conversation. It appears there as your own words, marked as said on a call. While it works, the bot tells you how it's going when something happens, such as a helper finding the cause. After a long quiet stretch it checks in and offers to hang up and message you when it's done. It tells you the result when it is ready, and the reply also stays in the chat.
 - When you hang up, the call's transcript is added to the conversation. The bot reads it and saves anything worth remembering.

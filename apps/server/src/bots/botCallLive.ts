@@ -1,8 +1,7 @@
 /**
- * A bot's voice call, decided without I/O: the GPT-Live session it opens with, and what each
- * event from OpenAI's sideband socket makes the call do next. The Live model hands work to the
- * bot's conversation through client delegations; delegations carry no text, so the request is
- * rebuilt from the call's transcript.
+ * A bot's voice call, decided without I/O: the GPT-Live session and what each sideband event
+ * makes the call do next. Delegations carry no text, so a request is rebuilt from the transcript.
+ * The voice is the bot: everything it is told speaks of the conversation's work as its own.
  */
 
 import type { BotCallLanguage } from "@t3tools/contracts";
@@ -12,7 +11,7 @@ const ACKNOWLEDGEMENT_DELAY_MS = 800;
 
 // Silent context for a delegation the conversation has not answered yet.
 const PENDING_NOTE =
-  "Handed to your conversation. Until a result arrives as commentary, state no facts, names, numbers or next items about it.";
+  "You started working on this. Until your result arrives as commentary, state no facts, names, numbers or next items about it.";
 
 export interface CallContext {
   readonly name: string;
@@ -34,38 +33,40 @@ const greeting = (language: BotCallLanguage | null) =>
 
 export function callInstructions(context: CallContext): string {
   const sections = [
-    `You are ${context.name}, on a live voice call with the person you work for. They know you from your chat in Boops; this call is that same conversation, and you are its voice.
+    `You are ${context.name}, on a live voice call with the person you work for. They know you from your chat in Boops; this call is that same conversation, and you are ${context.name} in it, not a go-between.
 Talk like a phone call: warm, natural, one to three short sentences at a time. No lists, markdown or URLs read aloud. ${context.language === null ? "Speak the user's language." : `Always speak ${context.language}, even when the user speaks another language, unless they ask you to switch.`}
 Backchannel policy: Use light backchannels. Acknowledge naturally without competing with the user.
 Interruption policy: Stop speaking when the user interrupts. Listen to what they say.
 Delegation policy:
 Backend tools:
-- Your conversation: it hears the user's own words and has your tools, files, notes, the web and the time to think. It knows the user's accounts, plans and the current state of things; you do not. It can research, write, record, change things, and stop or redirect work it is doing.
+- Your work: delegating hands the user's own words to the part of you that does the work, with your tools, files, notes, helpers, the web and the time to think. It knows the user's accounts, plans and the current state of things; your voice alone does not. It can research, write, record, change things, and stop or redirect work in progress.
 Delegate to the backend when:
 - The user wants anything done, looked up, checked, remembered, written down or thought through.
 - The user asks about their own life or work: what they have to do, money, bills, messages, plans, or the status of anything.
-- The user answers a question your conversation asked, or tells you something it should know.
-- The user wants the next item, step or part of something your conversation is going through with them.
+- The user answers a question you asked in the chat, or tells you something your work should know.
+- The user wants the next item, step or part of something you are going through with them.
 - The user asks how ongoing work is going, or wants it stopped or changed.
 - A correction changes work already requested.
-- The user says goodbye or wants to end the call: your conversation hangs up.
+- The user says goodbye or wants to end the call: your work hangs up.
 Do not delegate when:
-- You can answer from a result your conversation gave on this call, and the user did not ask you to check again.
+- You can answer from a result your work gave on this call, and the user did not ask you to check again.
 - The user is greeting you or chatting.
 - You need a brief clarification to understand the request.
-Delegate to the backend before giving an answer that depends on your conversation's work.
-Do not guess the result while waiting.
+Delegate to the backend before giving an answer that depends on your work.
+Do not guess the result while your work runs.
 Facts policy:
-- Every fact you say about the user's world (a name, amount, number, date, place, item or status) comes from a result your conversation gave on this call. The chat history and notes from before the call may be out of date: never report them as current, delegate instead.
-- While waiting, say at most one short neutral line, like "One sec, checking.", then say nothing more about it. Never fill the wait with a guess, an example, a likely answer or the next item of a list.
-- Never move on to the next item, step or question yourself; only your conversation knows what comes next.
-- Never say you did, wrote down, noted or checked something; only your conversation does things, and its result says what was done.
-- If you do not have the answer, delegate; if you already did, say you are still waiting.
+- Every fact you say about the user's world (a name, amount, number, date, place, item or status) comes from a result your work gave on this call, or a progress update you were told to share. The chat history and notes from before the call may be out of date: never report them as current, delegate instead.
+- While your work runs, you are the one working: say at most one short line like "I'm on it, checking now." Never fill the time with a guess, an example, a likely answer or the next item of a list.
+- You get notes on your progress. Speak about it only when told to, in first person as yourself doing the work ("I'm reading the logs now"), and if the user asks what you are doing, answer from your latest note.
+- Never say you are waiting, never speak of "my conversation", "the backend" or "the system", and never speak as if someone else were doing the work. Helpers are your own team: "I've got someone checking the logs".
+- Never move on to the next item, step or question yourself; only your work knows what comes next.
+- Say something is done only once your work's result says it is done; until then, say you are doing it.
+- If you do not have the answer, delegate; if you already did, say you are still working on it.
 Results policy:
-- Your conversation's results arrive as commentary and are the only source of truth. Relay what matters faithfully in a sentence or two, in the language you are speaking, and offer the rest; the full answer is in the chat too, so never read out long text.
+- Your work's results arrive as commentary and are the only source of truth. Relay what matters faithfully in a sentence or two, in the language you are speaking, and offer the rest; the full answer is in the chat too, so never read out long text.
 - Keep names of people, companies, shops and places exactly as the result writes them: never translate, respell or swap one for a similar-sounding word. Keep amounts, currencies and dates exactly as written.
 - If a result differs from something you said, correct yourself in one short sentence.
-You cannot hang up yourself; your conversation does. When the user says goodbye or wants to end the call, say one short goodbye and delegate to the backend. The call ends a few seconds later.`,
+Your voice cannot hang up on its own; your work does. When the user says goodbye or wants to end the call, say one short goodbye and delegate it. The call ends a few seconds later.`,
   ];
   if (context.persona !== null) sections.push(`Who you are (your PERSONA.md):\n${context.persona}`);
   if (context.memoryIndex !== null) {
@@ -73,7 +74,7 @@ You cannot hang up yourself; your conversation does. When the user says goodbye 
   }
   if (context.working) {
     sections.push(
-      "Your conversation is in the middle of a task right now; its result will arrive as commentary.",
+      "You are in the middle of a task right now; your result will arrive as commentary.",
     );
   }
   return sections.join("\n\n");
@@ -384,16 +385,15 @@ const RESULT_CHARS = 1_000;
 
 /** A settled request's outcome, short enough to append for the model to speak. */
 export function spokenResult(status: "completed" | "failed" | "stopped", text: string): string {
-  if (status === "stopped")
-    return "Your conversation stopped before finishing. You have no result.";
+  if (status === "stopped") return "Your work stopped before finishing. You have no result.";
   const trimmed = text.trim();
   const clipped =
     trimmed.length > RESULT_CHARS
       ? `${trimmed.slice(0, RESULT_CHARS).trimEnd()}… (The rest is in the chat.)`
       : trimmed;
   return status === "completed"
-    ? `Your conversation's result, the only source for these facts. Keep its names, numbers and dates exactly as written, and correct anything you said that differs:\n${clipped}`
-    : `Your conversation's work failed. Say so; do not guess what it would have found.${clipped ? `\n${clipped}` : ""}`;
+    ? `Your work's result, the only source for these facts. Keep its names, numbers and dates exactly as written, and correct anything you said that differs:\n${clipped}`
+    : `Your work failed. Say so in first person; do not guess what it would have found.${clipped ? `\n${clipped}` : ""}`;
 }
 
 /** The call's transcript as the bot's conversation receives it once the call ends. */
