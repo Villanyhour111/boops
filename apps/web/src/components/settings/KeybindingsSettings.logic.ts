@@ -247,8 +247,18 @@ export function groupKeybindingRows(
   });
 }
 
-// Coding commands keep their contract ids, but Pocks has no diff, branch, worktree, or script UI.
+// Coding commands keep their contract ids, but Boops has no diff, branch, worktree, file,
+// terminal, or script UI to point them at.
 const CODING_KEYBINDING_COMMANDS: ReadonlySet<KeybindingCommand> = new Set([
+  "chat.newWithoutProject",
+  "editor.openFavorite",
+  "filePicker.toggle",
+  "projectSearch.toggle",
+  "terminal.toggle",
+  "terminal.new",
+  "terminal.split",
+  "terminal.splitVertical",
+  "terminal.close",
   "diff.toggle",
   "pullRequest.copyNumber",
   "composer.host",
@@ -394,7 +404,7 @@ export function commandLabel(command: KeybindingCommand): string {
   if (command === "composer.sendAndNewThread") return "Composer: Send and Start New Thread";
   if (command === "thread.steerQueuedMessage") return "Queue: Send First Queued Message";
   if (command === "thread.editQueuedMessage") return "Queue: Edit Last Queued Message";
-  if (command === "thread.copyReference") return "Pull Request: Copy Link or Thread";
+  if (command === "thread.copyReference") return "Thread: Copy Link";
   const usageMetric = METRIC_OPTIONS.find((option) => option.command === command);
   if (usageMetric) return `Usage: ${usageMetric.label}`;
   const usagePeriod = WINDOW_OPTIONS.find((option) => option.command === command);

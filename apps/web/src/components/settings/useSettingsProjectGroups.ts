@@ -16,7 +16,8 @@ export function useSettingsProjectGroups() {
   const { environments } = useEnvironments();
   const labels = new Map(environments.map((entry) => [entry.environmentId, entry.label]));
   return buildSidebarProjectSnapshots({
-    projects,
+    // The scratch home is not a bot, so settings never offer it.
+    projects: projects.filter((project) => !project.isScratch),
     settings: { sidebarProjectGroupingMode, sidebarProjectGroupingOverrides },
     primaryEnvironmentId,
     resolveEnvironmentLabel: (id) => labels.get(id) ?? null,

@@ -212,7 +212,7 @@ export function buildThreadActionMenuItems(
         { id: "copy-thread-id", label: "Thread ID", icon: "hash" },
       ],
     },
-    { id: "project-settings", label: "Project settings", icon: "settings" },
+    { id: "project-settings", label: "Bot settings", icon: "settings" },
     {
       id: "archive",
       label: "Archive thread",
