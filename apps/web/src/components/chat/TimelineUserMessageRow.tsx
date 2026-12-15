@@ -471,10 +471,14 @@ function AutomationMessageRow({ row }: { row: Extract<TimelineRow, { kind: "mess
       >
         <CalendarClockIcon aria-hidden="true" className="size-3 shrink-0" />
         <span className="truncate">{summary}</span>
-        <span aria-hidden="true">·</span>
-        <span className="shrink-0 tabular-nums">
-          {formatDayAwareTimestamp(row.message.createdAt, ctx.timestampFormat)}
-        </span>
+        {row.timeMarkerAbove ? null : (
+          <>
+            <span aria-hidden="true">·</span>
+            <span className="shrink-0 tabular-nums">
+              {formatDayAwareTimestamp(row.message.createdAt, ctx.timestampFormat)}
+            </span>
+          </>
+        )}
         <ChevronDownIcon
           aria-hidden="true"
           className={cn("size-3 shrink-0 transition-transform", expanded && "rotate-180")}
