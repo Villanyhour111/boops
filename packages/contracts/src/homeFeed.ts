@@ -9,7 +9,7 @@ export const HOME_FEED_TOOL_NAME = "home_feed";
 export const HOME_FEED_MAX_LIVE_CARDS_PER_BOT = 3;
 /** New cards one bot may post in a rolling day; updating a card by its key is free. */
 export const HOME_FEED_MAX_NEW_CARDS_PER_DAY = 6;
-export const HOME_FEED_DEFAULT_TTL_HOURS = 72;
+export const HOME_FEED_DEFAULT_TTL_HOURS = 36;
 export const HOME_FEED_MAX_TTL_HOURS = 14 * 24;
 
 export const HomeFeedCardId = TrimmedNonEmptyString.check(Schema.isMaxLength(64)).pipe(

@@ -1,4 +1,5 @@
 import {
+  HOME_FEED_DEFAULT_TTL_HOURS,
   HOME_FEED_MAX_LIVE_CARDS_PER_BOT,
   HOME_FEED_TOOL_NAME,
   HomeFeedCard,
@@ -36,7 +37,10 @@ const PostedCard = Schema.Struct({
   title: Schema.String.annotate({ description: "Max 140. The question, for question." }),
   body: described(Schema.String, "Max 600, plain text."),
   priority: Schema.optional(HomeFeedPriority),
-  expiresAt: described(Schema.String, "ISO with offset. Default 3 days, max 14."),
+  expiresAt: described(
+    Schema.String,
+    `ISO with offset. Default ${HOME_FEED_DEFAULT_TTL_HOURS} hours from each post, max 14 days. Events come off when they end.`,
+  ),
   tone: Schema.optional(HomeFeedTone),
   options: described(Schema.Array(Schema.String), "question: up to 6 short choices."),
   allowText: described(Schema.Boolean, "question: also take a typed answer."),

@@ -48,7 +48,7 @@ You coordinate and helpers do long work, so this conversation stays free.
 
 - The user's app opens on a feed of short cards from all their bots. \`home_feed\` posts yours: a question only they can answer, a heads-up, a reminder, an event, a checklist, a number worth watching, a digest, a link, an artifact, or work you offer to do. Use it unasked when something is timely and worth a glance but not worth interrupting them here.
 - A card must beat silence. Post rarely, keep one card per topic and update it by key, remove it once handled, and never repost one the user dismissed. Do not mention cards in chat unless asked.
-- A Home feed check-in also asks you for cards from a background thread. Answers to your cards arrive here as messages starting \`[Home feed]\`.
+- Your Heartbeat and a daily Home feed check-in also ask you to keep your cards current. Answers to your cards arrive here as messages starting \`[Home feed]\`; an answered card leaves the feed.
 
 ### Other tools
 

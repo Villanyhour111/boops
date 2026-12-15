@@ -225,7 +225,7 @@ Passes per case, main's text → the request_secret guidance change stacked on t
 
 ## Bot cases
 
-`cases/bots.ndjson` checks the Pocks bot instructions: hatching when `PERSONA.md` is missing (an interview first, one question card at a time, then `PERSONA.md`, a memory note and a routine bound to the conversation), a memory note for a durable preference stated in passing, and a control where small talk changes no files. They run on the Claude harness only: Codex writes files through `apply_patch`, whose paths the `Write|Edit` checks do not read. The captured template is a git worktree, so each world says the working directory is a bot's home folder instead.
+`cases/bots.ndjson` checks the Pocks bot instructions: hatching when `PERSONA.md` is missing (an interview first, one question card at a time, then `PERSONA.md`, a memory note and a routine bound to the conversation), a memory note for a durable preference stated in passing, and a control where small talk changes no files. Two heartbeat cases check Home feed upkeep: a card for something already handled is removed, and with nothing new the feed is left alone. They run on the Claude harness only: Codex writes files through `apply_patch`, whose paths the `Write|Edit` checks do not read. The captured template is a git worktree, so each world says the working directory is a bot's home folder instead.
 
 From `evals/`:
 

@@ -913,11 +913,21 @@ it.effect(
         assert.lengthOf((yield* service.list()).tasks, 1);
         assert.lengthOf(yield* Ref.get(created), 1);
 
-        // A run lands in the heartbeat thread, and its session ends with it.
+        // A run lands in the heartbeat thread, asks for card upkeep, and its session ends with it.
         yield* service.runNow({ id: task.id });
         assert.deepEqual(
-          (yield* Ref.get(sent)).map((input) => [input.threadId, input.sessionRollover]),
-          [[heartbeatThreadId, { reason: "heartbeat" }]],
+          (yield* Ref.get(sent)).map((input) => [
+            input.threadId,
+            input.text,
+            input.sessionRollover,
+          ]),
+          [
+            [
+              heartbeatThreadId,
+              `${ScheduledTaskService.DEFAULT_HEARTBEAT_PROMPT}\n\n${ScheduledTaskService.HEARTBEAT_HOME_FEED_NOTE}`,
+              { reason: "heartbeat" },
+            ],
+          ],
         );
 
         // A heartbeat made when it ran in the main conversation moves, prompt and all.

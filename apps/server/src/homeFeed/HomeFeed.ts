@@ -58,6 +58,8 @@ const REFRESH_COOLDOWN_MS = 10 * 60 * 1_000;
 /** A server that wakes this soon after a missed check-in still runs it. */
 const MISSED_CHECK_IN_GRACE_MS = 3 * HOUR_MS;
 const PURGE_AFTER_MS = 7 * DAY_MS;
+/** How long an event without `endsAt` stays up after it starts. */
+const EVENT_WITHOUT_END_MS = HOUR_MS;
 
 export interface HomeFeedPostCard {
   readonly key: HomeFeedCardKey;
@@ -164,11 +166,22 @@ const toCard = (row: CardRow): HomeFeedCard | null => {
 const takesSlot = (card: HomeFeedCard) =>
   card.dismissedAt === null && (card.response === null || card.response.type === "checked");
 
+/** Done, answered or decided: answers and decisions already went to the bot's conversation. */
+const isFinished = (response: HomeFeedResponse | null) =>
+  response?.type === "done" || response?.type === "answer" || response?.type === "decision";
+
 const isShown = (card: HomeFeedCard, nowMs: number) =>
   card.dismissedAt === null &&
   ms(card.expiresAt) > nowMs &&
   (card.snoozedUntil === null || ms(card.snoozedUntil) <= nowMs) &&
-  card.response?.type !== "done";
+  !isFinished(card.response);
+
+const eventEndMs = (content: HomeFeedCardContent) =>
+  content.type !== "event"
+    ? null
+    : content.endsAt === undefined
+      ? ms(content.at) + EVENT_WITHOUT_END_MS
+      : ms(content.endsAt);
 
 const responseFits = (card: HomeFeedCard, response: HomeFeedResponse) => {
   switch (response.type) {
@@ -355,14 +368,25 @@ const make = Effect.gen(function* () {
             if (requestedExpiry !== null && !(requestedExpiry > nowMs)) {
               return yield* invalid(`expiresAt for "${card.key}" must be in the future.`);
             }
+            const endMs = eventEndMs(card.content);
+            if (endMs !== null && !(endMs > nowMs)) {
+              return yield* invalid(`The event "${card.key}" has already ended.`);
+            }
             const expiresAt = iso(
               DateTime.makeUnsafe(
                 Math.min(
                   requestedExpiry ?? nowMs + HOME_FEED_DEFAULT_TTL_HOURS * HOUR_MS,
                   nowMs + HOME_FEED_MAX_TTL_HOURS * HOUR_MS,
+                  endMs ?? Number.POSITIVE_INFINITY,
                 ),
               ),
             );
+            const priority = card.priority ?? "normal";
+            const contentJson = yield* encodeContent(card.content);
+            const unchanged =
+              previous !== undefined &&
+              previous.priority === priority &&
+              (yield* encodeContent(previous.content)) === contentJson;
             // An answer stays only while it still fits the card it answered.
             const keptResponse =
               previous?.response != null &&
@@ -375,16 +399,16 @@ const make = Effect.gen(function* () {
               projectId: input.projectId,
               key: card.key,
               content: card.content,
-              priority: card.priority ?? "normal",
+              priority,
               createdAt: previous?.createdAt ?? iso(now),
-              updatedAt: iso(now),
+              // Reposting the same card keeps it alive without moving it up the feed.
+              updatedAt: unchanged ? previous.updatedAt : iso(now),
               expiresAt,
               snoozedUntil: previous?.snoozedUntil ?? null,
               dismissedAt: null,
               response: keptResponse,
               respondedAt: keptResponse === null ? null : (previous?.respondedAt ?? null),
             };
-            const contentJson = yield* encodeContent(next.content);
             const responseJson =
               next.response === null ? null : yield* encodeResponse(next.response);
             // A key whose card expired starts over as a new card.
