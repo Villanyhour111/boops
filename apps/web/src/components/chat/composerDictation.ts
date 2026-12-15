@@ -1,5 +1,7 @@
 import {
+  type VoiceInputController,
   type VoiceInputControllerDependencies,
+  type VoiceInputState,
   VoiceTranscriptionError,
 } from "@t3tools/client-runtime/voice-input";
 
@@ -174,5 +176,57 @@ export function promptEditBetween(
     start,
     end: before.length - suffix,
     text: after.slice(start, after.length - suffix),
+  };
+}
+
+/** What a send does about dictation in flight: go now, or wait for the transcript to land. */
+export interface DictationSendGate {
+  /** True when nothing is pending; otherwise resolves true once the transcript is in the draft. */
+  readonly finishForSend: () => true | Promise<boolean>;
+}
+
+/**
+ * Holds a send until the recording it interrupted is transcribed into the draft. A cancelled,
+ * discarded or failed dictation resolves false, so the send never goes out without its words.
+ */
+export function createDictationSendGate(
+  controller: () => Pick<VoiceInputController, "currentState" | "stop" | "cancel">,
+) {
+  let waiters: Array<(sendable: boolean) => void> = [];
+  let committed = false;
+  const gate: DictationSendGate = {
+    finishForSend: () => {
+      const current = controller();
+      switch (current.currentState.phase) {
+        case "idle":
+        case "error":
+          return true;
+        case "preparing":
+          current.cancel();
+          return true;
+        case "recording":
+        case "transcribing": {
+          // One held send; a repeated Enter must not send the message twice.
+          if (waiters.length > 0) return Promise.resolve(false);
+          const settled = new Promise<boolean>((resolve) => waiters.push(resolve));
+          committed = false;
+          void current.stop();
+          return settled;
+        }
+      }
+    },
+  };
+  return {
+    gate,
+    committed: () => {
+      committed = true;
+    },
+    stateChanged: (state: VoiceInputState) => {
+      if (state.phase !== "idle" && state.phase !== "error") return;
+      const sendable = state.phase === "idle" && committed;
+      for (const resolve of waiters) resolve(sendable);
+      waiters = [];
+      committed = false;
+    },
   };
 }

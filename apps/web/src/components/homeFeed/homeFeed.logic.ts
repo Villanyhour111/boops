@@ -63,3 +63,18 @@ export function linkDomain(url: string): string {
     return url;
   }
 }
+
+export function questionChoices(content: {
+  readonly options?: ReadonlyArray<string> | undefined;
+  readonly allowText?: boolean | undefined;
+}) {
+  const options = content.options ?? [];
+  return { options, allowText: content.allowText === true || options.length === 0 };
+}
+
+export function suggestionLabels(content: {
+  readonly acceptLabel?: string | undefined;
+  readonly declineLabel?: string | undefined;
+}) {
+  return { accept: content.acceptLabel ?? "Do it", decline: content.declineLabel ?? "Not now" };
+}

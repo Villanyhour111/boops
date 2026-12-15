@@ -172,6 +172,27 @@ function timelineListStateFor(identity: string): {
   };
 }
 
+const SCROLLBAR_REVEAL_MS = 900;
+
+/** Marks the scroller while it moves, so CSS can show its thumb only then, like an overlay scrollbar. */
+function revealScrollbarWhileScrolling(node: HTMLElement): () => void {
+  let hideTimer: ReturnType<typeof setTimeout> | null = null;
+  const onScroll = () => {
+    if (hideTimer === null) node.dataset.scrolling = "";
+    else clearTimeout(hideTimer);
+    hideTimer = setTimeout(() => {
+      hideTimer = null;
+      delete node.dataset.scrolling;
+    }, SCROLLBAR_REVEAL_MS);
+  };
+  node.addEventListener("scroll", onScroll, { passive: true });
+  return () => {
+    node.removeEventListener("scroll", onScroll);
+    if (hideTimer !== null) clearTimeout(hideTimer);
+    delete node.dataset.scrolling;
+  };
+}
+
 const TIMELINE_LIST_HEADER = <div className="h-3 sm:h-4" />;
 const TIMELINE_LIST_FADE_HEADER = (
   <div className="h-[var(--workspace-titlebar-scroll-fade-height)]" />
@@ -1221,8 +1242,10 @@ const ConversationTimeline = memo(function ConversationTimeline({
       ?.getState()
       .listen("totalSize", () => scheduleContentSizeChanged());
     scheduleContentSizeChanged();
+    const stopRevealingScrollbar = scrollNode ? revealScrollbarWhileScrolling(scrollNode) : null;
     return () => {
       stopListeningToContentSize?.();
+      stopRevealingScrollbar?.();
       stopRememberingRelease?.();
       if (contentSizeFrame !== null) cancelAnimationFrame(contentSizeFrame);
       detachViewport?.();
@@ -1562,10 +1585,11 @@ const TimelineRowContent = memo(function TimelineRowContent({ row }: { row: Time
           ? undefined
           : directMessage
             ? cn(
-                row.kind === "message" && row.marksTime && "pt-2",
+                row.kind === "message" && row.marksTime && "pt-1",
                 row.kind === "message" && row.groupedWithNext
                   ? "pb-1"
                   : row.kind === "routine-runs" ||
+                      row.kind === "time-marker" ||
                       (row.kind === "message" && readsAsEventLine(row.message))
                     ? "pb-1.5"
                     : "pb-4",

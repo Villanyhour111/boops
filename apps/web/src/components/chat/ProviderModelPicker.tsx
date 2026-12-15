@@ -230,11 +230,8 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
   const allModelNames = selectedEntries
     ? selectedEntries.map((selection) => selection.fullLabel).join(", ") || "Choose models"
     : undefined;
-  const triggerTooltipContent = [
-    props.triggerLabel ?? allModelNames ?? triggerLabel,
-    props.triggerDetail,
-    shortcutLabel,
-  ]
+  const triggerName = props.triggerLabel ?? allModelNames ?? triggerLabel;
+  const triggerTooltipContent = [triggerName, props.triggerDetail, shortcutLabel]
     .filter(Boolean)
     .join(" · ");
 
@@ -252,13 +249,23 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
     (selectedEntries ? selectedEntries.some((selection) => selection.entry) : activeEntry !== null);
   // Without an icon the trigger would be empty, so it keeps its label.
   const iconOnly = props.iconOnly === true && hasTriggerIcon;
+  // A bare provider mark does not read as a model control, so its tooltip says what it is.
+  const modelNoun = selectedEntries ? "Models" : "Model";
+  const iconOnlyTooltipContent = [
+    `${modelNoun}: ${triggerName}`,
+    props.triggerDetail,
+    shortcutLabel ? `Change ${shortcutLabel}` : "Click to change",
+  ]
+    .filter(Boolean)
+    .join(" · ");
 
   const triggerControl = (
     <ComposerControl
       ref={triggerRef}
       aria-label={[
-        props.triggerAriaLabel ?? props.triggerLabel ?? allModelNames ?? triggerLabel,
+        props.triggerAriaLabel ?? (iconOnly ? `${modelNoun}: ${triggerName}` : triggerName),
         props.triggerDetail,
+        iconOnly && props.triggerAriaLabel === undefined ? "change" : null,
       ]
         .filter(Boolean)
         .join(", ")}
@@ -416,7 +423,7 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
           <TooltipTrigger render={<PopoverTrigger render={triggerControl} />}>
             {triggerContent}
           </TooltipTrigger>
-          <TooltipPopup side="top">{triggerTooltipContent}</TooltipPopup>
+          <TooltipPopup side="top">{iconOnlyTooltipContent}</TooltipPopup>
         </Tooltip>
       ) : (
         <PopoverTrigger render={triggerControl}>{triggerContent}</PopoverTrigger>

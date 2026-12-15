@@ -1,4 +1,8 @@
-import type { BotRow } from "@t3tools/client-runtime/state/bot-list";
+import {
+  botAttention,
+  type BotAttention,
+  type BotRow,
+} from "@t3tools/client-runtime/state/bot-list";
 import {
   addSidebarSection,
   moveSidebarSection,
@@ -19,6 +23,7 @@ import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
 import * as Dialog from "../../components/ui/Dialog";
 import { Menu } from "../../components/ui/Menu";
+import { cn } from "../../lib/cn";
 import { uuidv4 } from "../../lib/uuid";
 import { useSidebarLayout } from "../../state/sidebarLayout";
 
@@ -29,6 +34,11 @@ export interface SidebarSectionsApi {
 
 export const SidebarSectionsContext = createContext<SidebarSectionsApi | null>(null);
 
+export const ATTENTION_DOT_CLASS: Record<BotAttention, string> = {
+  "needs-you": "bg-warning-foreground",
+  unread: "bg-primary",
+};
+
 /** One row of the bot list: a section header, a bot, or the "Bots" header. */
 export type BotSidebarItem =
   | {
@@ -37,7 +47,7 @@ export type BotSidebarItem =
       readonly section: SidebarSection;
       readonly index: number;
       readonly itemCount: number;
-      readonly attention: boolean;
+      readonly attention: BotAttention | null;
     }
   | { readonly type: "bot"; readonly key: string; readonly row: BotRow }
   | { readonly type: "bots-header"; readonly key: string };
@@ -75,7 +85,7 @@ export function useBotSidebarItems(input: {
       section,
       index,
       itemCount: entries.length,
-      attention: entries.some((entry) => entry.row.unread || entry.row.status === "needs-you"),
+      attention: sectionAttention(entries.map((entry) => botAttention(entry.row))),
     });
     if (section.collapsed) return;
     for (const entry of entries) {
@@ -85,6 +95,11 @@ export function useBotSidebarItems(input: {
   if (unsorted.length > 0) items.push({ type: "bots-header", key: "bots-header" });
   items.push(...unsorted.map(bot));
   return { api, items };
+}
+
+function sectionAttention(attentions: ReadonlyArray<BotAttention | null>): BotAttention | null {
+  if (attentions.includes("needs-you")) return "needs-you";
+  return attentions.includes("unread") ? "unread" : null;
 }
 
 function promptSectionName(title: string, initialValue: string, onName: (name: string) => void) {
@@ -224,7 +239,11 @@ export function SidebarSectionHeaderRow(props: {
         </Text>
         {section.collapsed ? (
           <View className="flex-row items-center gap-1.5">
-            {props.item.attention ? <View className="size-2 rounded-full bg-primary" /> : null}
+            {props.item.attention === null ? null : (
+              <View
+                className={cn("size-2 rounded-full", ATTENTION_DOT_CLASS[props.item.attention])}
+              />
+            )}
             <Text className="text-sm tabular-nums text-foreground-muted">
               {props.item.itemCount}
             </Text>
@@ -243,7 +262,7 @@ export function SidebarSectionHeaderRow(props: {
 /** Over the bots in no section, once there are sections. */
 export function BotsHeaderRow() {
   return (
-    <View className="mt-4 min-h-9 justify-center pl-2">
+    <View className="mt-3 min-h-9 justify-center pl-2">
       <Text className="font-t3-bold text-sm text-foreground-muted">Bots</Text>
     </View>
   );

@@ -87,7 +87,7 @@ export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind
           <div
             ref={setReactionAnchor}
             className={cn(
-              "relative min-w-0 rounded-2xl bg-message px-3.5 py-2.5 text-message-foreground",
+              "relative min-w-0 max-w-[36rem] rounded-2xl border border-border bg-message-reply px-3.5 py-2 text-message-foreground",
               reaction.groups.length > 0 && MESSAGE_REACTION_BUBBLE_CLEARANCE,
               row.groupedWithPrevious && "rounded-tl-md",
               row.groupedWithNext && "rounded-bl-md",

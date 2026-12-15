@@ -1,9 +1,4 @@
-import {
-  botAttention,
-  type BotAttention,
-  type BotRow,
-  type BotStatus,
-} from "@t3tools/client-runtime/state/bot-list";
+import { botAttention, type BotRow, type BotStatus } from "@t3tools/client-runtime/state/bot-list";
 import { sidebarBotKey } from "@t3tools/client-runtime/state/sidebar-sections";
 import type { EnvironmentMachineKind } from "@t3tools/contracts";
 import type { ReactNode } from "react";
@@ -16,7 +11,7 @@ import { AppText as Text } from "../../components/ui/AppText";
 import { Menu } from "../../components/ui/Menu";
 import { cn } from "../../lib/cn";
 import { BotAvatarSlot } from "./BotAvatarSlot";
-import { useMoveToSectionAction } from "./sidebarSections";
+import { ATTENTION_DOT_CLASS, useMoveToSectionAction } from "./sidebarSections";
 
 const STATUS_PRESENTATION = {
   "needs-you": {
@@ -44,11 +39,6 @@ export function BotStatusLabel(props: { readonly status: BotStatus }) {
     </View>
   );
 }
-
-const ATTENTION_DOT_CLASS: Record<BotAttention, string> = {
-  "needs-you": "bg-warning-foreground",
-  unread: "bg-primary",
-};
 
 export function UnreadDot() {
   return (

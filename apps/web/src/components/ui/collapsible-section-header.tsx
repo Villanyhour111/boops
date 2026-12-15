@@ -47,6 +47,27 @@ export function CollapsibleSectionHeader({
   );
 }
 
+/** A section header that does not collapse, set in the same type and rule as one that does. */
+export function SectionHeader({
+  children,
+  tone = "muted",
+}: {
+  children: ReactNode;
+  tone?: keyof typeof tones;
+}) {
+  return (
+    <div
+      className={cn(
+        "flex h-8 w-full items-center gap-2 px-2 text-xs font-medium",
+        tones[tone].label,
+      )}
+    >
+      <h2 className="shrink-0">{children}</h2>
+      <span aria-hidden className={cn("h-px min-w-2 flex-1", tones[tone].line)} />
+    </div>
+  );
+}
+
 export function SectionHeaderStatus({ children }: { children: ReactNode }) {
   return (
     <span className="shrink-0 text-3xs leading-none text-destructive-foreground">{children}</span>

@@ -9,6 +9,7 @@ import {
   type ConnectionCardState,
   connectionCardState,
   connectionForRequest,
+  connectionLabel,
   connectorRedirectOrigin,
 } from "./connectors.ts";
 
@@ -146,5 +147,28 @@ describe("connectorRedirectOrigin", () => {
   it("has no origin without an http base URL", () => {
     expect(connectorRedirectOrigin(null)).toBeNull();
     expect(connectorRedirectOrigin("ws://localhost:3773")).toBeNull();
+  });
+});
+
+describe("connectionLabel", () => {
+  const catalog = [{ name: "Linear", url: "https://mcp.linear.app/mcp" }];
+
+  it.each([
+    ["a chosen name", "Linear", "https://mcp.linear.app/mcp", "Linear"],
+    ["a renamed URL server", "Team wiki", "https://127.0.0.1:47835/mcp", "Team wiki"],
+    ["a host matching the catalog", "mcp.linear.app", "https://mcp.linear.app/sse", "Linear"],
+    ["a loopback host and port", "127.0.0.1:47835", "http://127.0.0.1:47835/mcp", "Local server"],
+    ["localhost", "localhost:3000", "http://localhost:3000/mcp", "Local server"],
+    [
+      "a tunnel with a hash subdomain",
+      "prod-8902a0d478cd60ce.t3code.app",
+      "https://prod-8902a0d478cd60ce.t3code.app/mcp",
+      "t3code.app",
+    ],
+    ["a plain host", "mcp.example.com", "https://mcp.example.com/mcp", "example.com"],
+    ["a country-code domain", "mcp.example.co.uk", "https://mcp.example.co.uk", "example.co.uk"],
+    ["a LAN address", "192.168.1.20:8080", "http://192.168.1.20:8080/mcp", "192.168.1.20"],
+  ])("%s", (_case, displayName, url, expected) => {
+    expect(connectionLabel({ displayName, url }, catalog)).toBe(expected);
   });
 });

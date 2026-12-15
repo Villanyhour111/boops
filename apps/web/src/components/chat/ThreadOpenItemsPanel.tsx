@@ -3,8 +3,10 @@ import type { EnvironmentProject } from "@t3tools/client-runtime/state/models";
 import type { HomeFeedCardContent } from "@t3tools/contracts";
 import { useNavigate } from "@tanstack/react-router";
 import {
+  AlarmClockIcon,
   BellIcon,
   CalendarIcon,
+  CheckIcon,
   LightbulbIcon,
   ListChecksIcon,
   MessageCircleQuestionIcon,
@@ -14,9 +16,18 @@ import {
 import { useNowMinute } from "../../hooks/useNowMinute";
 import { cn } from "../../lib/utils";
 import { useHomeFeed, useHomeFeedCommands, type HomeFeedEntry } from "../../state/homeFeed";
-import { timeUntilLabel } from "../homeFeed/homeFeed.logic";
+import { questionChoices, suggestionLabels, timeUntilLabel } from "../homeFeed/homeFeed.logic";
+import {
+  markDone,
+  SnoozeItems,
+  useRespond,
+  type HomeFeedUpdateActions,
+} from "../homeFeed/homeFeedActions";
 import { homeFeedCardAnchor, useChecklistTicks } from "../homeFeed/useChecklistTicks";
+import { Button } from "../ui/button";
 import { Checkbox } from "../ui/checkbox";
+import { Menu, MenuPopup, MenuTrigger } from "../ui/menu";
+import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { ThreadDetailsControl } from "./ThreadDetailsControl";
 import { ThreadDetailsSection } from "./ThreadDetailsSection";
 import {
@@ -41,7 +52,7 @@ function itemMeta(item: BotOpenItem<HomeFeedEntry>, nowMs: number) {
   return content.type === "question" ? "Needs your answer" : "Waiting on you";
 }
 
-/** The bot's home feed cards that still wait on the user; each opens its card on Home. */
+/** The bot's home feed cards that still wait on the user, actionable in place; titles open Home. */
 export function ThreadOpenItemsPanel(props: { readonly project: EnvironmentProject }) {
   const feed = useHomeFeed();
   const items = botOpenItems(feed.entries, {
@@ -69,8 +80,11 @@ export function ThreadOpenItemsPanel(props: { readonly project: EnvironmentProje
             item.dueAt !== null &&
             card.content.type === "reminder" &&
             Date.parse(item.dueAt) <= nowMs;
+          const completable =
+            item.entry.canAct &&
+            (card.content.type === "reminder" || card.content.type === "event");
           return (
-            <li key={`${item.entry.environmentId}:${card.id}`}>
+            <li key={`${item.entry.environmentId}:${card.id}`} className="group relative">
               <ThreadDetailsControl
                 size="xs"
                 variant="ghost"
@@ -79,7 +93,13 @@ export function ThreadOpenItemsPanel(props: { readonly project: EnvironmentProje
                 onClick={() => void navigate({ to: "/", hash: homeFeedCardAnchor(item.entry) })}
               >
                 <Icon className={THREAD_DETAILS_PANEL_ICON_CLASS} aria-hidden />
-                <span className="flex min-w-0 flex-1 flex-col">
+                {/* The end padding keeps text clear of the row actions. */}
+                <span
+                  className={cn(
+                    "flex min-w-0 flex-1 flex-col",
+                    completable && (card.content.type === "reminder" ? "pe-12" : "pe-6"),
+                  )}
+                >
                   <span className={cn("truncate", THREAD_DETAILS_PANEL_LABEL_CLASS)}>
                     {card.content.title}
                   </span>
@@ -95,10 +115,31 @@ export function ThreadOpenItemsPanel(props: { readonly project: EnvironmentProje
                   </span>
                 </span>
               </ThreadDetailsControl>
+              {completable ? (
+                <CompleteActions
+                  entry={item.entry}
+                  hide={commands.hide}
+                  snoozable={card.content.type === "reminder"}
+                />
+              ) : null}
               {card.content.type === "checklist" ? (
                 <ChecklistItems
                   entry={item.entry}
                   items={card.content.items}
+                  update={commands.update}
+                />
+              ) : null}
+              {item.entry.canAct && card.content.type === "question" ? (
+                <QuestionOptions
+                  entry={item.entry}
+                  options={questionChoices(card.content).options}
+                  update={commands.update}
+                />
+              ) : null}
+              {item.entry.canAct && card.content.type === "suggestion" ? (
+                <SuggestionChoices
+                  entry={item.entry}
+                  labels={suggestionLabels(card.content)}
                   update={commands.update}
                 />
               ) : null}
@@ -110,10 +151,116 @@ export function ThreadOpenItemsPanel(props: { readonly project: EnvironmentProje
   );
 }
 
+/** Done, and Snooze for reminders; revealed on hover or focus, always on touch. */
+function CompleteActions(props: {
+  readonly entry: HomeFeedEntry;
+  readonly hide: HomeFeedUpdateActions["hide"];
+  readonly snoozable: boolean;
+}) {
+  const doneLabel = props.snoozable ? "Done" : "Got it";
+  return (
+    <div className="pointer-events-none absolute right-1 top-1/2 flex -translate-y-1/2 items-center gap-0.5 opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 has-data-popup-open:pointer-events-auto has-data-popup-open:opacity-100 pointer-coarse:pointer-events-auto pointer-coarse:opacity-100 [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:opacity-100">
+      {props.snoozable ? (
+        <Menu>
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <MenuTrigger
+                  render={
+                    <ThreadDetailsControl
+                      size="icon-xs"
+                      variant="ghost"
+                      part="icon"
+                      aria-label="Snooze"
+                    />
+                  }
+                />
+              }
+            >
+              <AlarmClockIcon aria-hidden className="size-3.5" />
+            </TooltipTrigger>
+            <TooltipPopup side="top">Snooze</TooltipPopup>
+          </Tooltip>
+          <MenuPopup align="end">
+            <SnoozeItems entry={props.entry} hide={props.hide} />
+          </MenuPopup>
+        </Menu>
+      ) : null}
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <ThreadDetailsControl
+              size="icon-xs"
+              variant="ghost"
+              part="icon"
+              aria-label={doneLabel}
+              onClick={() => void markDone(props.entry, props.hide)}
+            />
+          }
+        >
+          <CheckIcon aria-hidden className="size-3.5" />
+        </TooltipTrigger>
+        <TooltipPopup side="top">{doneLabel}</TooltipPopup>
+      </Tooltip>
+    </div>
+  );
+}
+
+function QuestionOptions(props: {
+  readonly entry: HomeFeedEntry;
+  readonly options: ReadonlyArray<string>;
+  readonly update: HomeFeedUpdateActions["update"];
+}) {
+  const { sending, respond } = useRespond(props.entry, props.update);
+  if (props.options.length === 0) return null;
+  return (
+    <div className="flex flex-wrap gap-1.5 ps-7 pe-1 pt-0.5 pb-1.5">
+      {props.options.map((option) => (
+        <Button
+          key={option}
+          variant="secondary"
+          size="sm-multiline"
+          disabled={sending}
+          onClick={() => void respond({ type: "answer", text: option })}
+        >
+          {option}
+        </Button>
+      ))}
+    </div>
+  );
+}
+
+function SuggestionChoices(props: {
+  readonly entry: HomeFeedEntry;
+  readonly labels: ReturnType<typeof suggestionLabels>;
+  readonly update: HomeFeedUpdateActions["update"];
+}) {
+  const { sending, respond } = useRespond(props.entry, props.update);
+  return (
+    <div className="flex flex-wrap gap-1.5 ps-7 pe-1 pt-0.5 pb-1.5">
+      <Button
+        size="sm-multiline"
+        disabled={sending}
+        onClick={() => void respond({ type: "decision", accepted: true })}
+      >
+        {props.labels.accept}
+      </Button>
+      <Button
+        variant="secondary"
+        size="sm-multiline"
+        disabled={sending}
+        onClick={() => void respond({ type: "decision", accepted: false })}
+      >
+        {props.labels.decline}
+      </Button>
+    </div>
+  );
+}
+
 function ChecklistItems(props: {
   readonly entry: HomeFeedEntry;
   readonly items: ReadonlyArray<string>;
-  readonly update: ReturnType<typeof useHomeFeedCommands>["update"];
+  readonly update: HomeFeedUpdateActions["update"];
 }) {
   const { checked, toggle } = useChecklistTicks(props.entry, props.items.length, props.update);
   return (

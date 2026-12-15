@@ -7,7 +7,7 @@ import {
 } from "@t3tools/client-runtime/voice-input";
 import type { EnvironmentId } from "@t3tools/contracts";
 import { MicIcon } from "lucide-react";
-import { useEffect, useState } from "react";
+import { type Ref, useEffect, useImperativeHandle, useRef, useState } from "react";
 
 import { transcribeDictation, transcribeThroughEnvironment } from "../../state/dictation";
 import { Button } from "../ui/button";
@@ -17,7 +17,9 @@ import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import {
   browserDictationMedia,
   createBrowserDictation,
+  createDictationSendGate,
   type DictationMedia,
+  type DictationSendGate,
 } from "./composerDictation";
 
 const BROWSER_MEDIA = browserDictationMedia();
@@ -29,6 +31,8 @@ interface ComposerDictationButtonProps {
   readonly ownerKey: string;
   readonly readDraft: () => Omit<VoiceDraftSnapshot, "ownerKey"> | null;
   readonly commitDraft: (text: string, selection: { start: number; end: number }) => void;
+  /** Lets the composer hold a send until the transcript is in the draft. */
+  readonly sendGateRef?: Ref<DictationSendGate | null>;
 }
 
 /** Records a message and types its transcript at the caret. Absent where the browser cannot record. */
@@ -54,24 +58,31 @@ function DictationButton({
   ownerKey,
   readDraft,
   commitDraft,
+  sendGateRef,
 }: ComposerDictationButtonProps & { readonly media: DictationMedia }) {
   const [state, setState] = useState(IDLE_STATE);
+  const buttonRef = useRef<HTMLButtonElement>(null);
   const [recordingStartedAt, setRecordingStartedAt] = useState(0);
   const [now, setNow] = useState(0);
-  const [controller] = useState(() => {
+  const [{ controller, sendGate }] = useState(() => {
     const dictation = createBrowserDictation({
       media,
       transcribe: (clip) => transcribeThroughEnvironment(environmentId, clip),
     });
-    return new VoiceInputController({
+    const send = createDictationSendGate(() => controller);
+    const controller = new VoiceInputController({
       ...dictation,
       readDraft: () => {
         const draft = readDraft();
         return draft && { ownerKey, ...draft };
       },
-      commitDraft,
+      commitDraft: (text, selection) => {
+        commitDraft(text, selection);
+        send.committed();
+      },
       onStateChange: (next) => {
         setState(next);
+        send.stateChanged(next);
         if (next.phase === "recording") {
           const startedAt = Date.now();
           setRecordingStartedAt(startedAt);
@@ -92,15 +103,18 @@ function DictationButton({
         }
       },
     });
+    return { controller, sendGate: send.gate };
   });
+  useImperativeHandle(sendGateRef, () => sendGate, [sendGate]);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- releases the microphone and drops a pending transcript when the composer goes away
   useEffect(() => () => controller.dispose(), [controller]);
 
   const recording = state.phase === "recording";
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- ticks the elapsed label once a second and listens for Esc while the microphone is open
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- ticks the elapsed label once a second and listens for Esc in the composer while the microphone is open
   useEffect(() => {
     if (!recording) return;
+    const composer = buttonRef.current?.closest("form");
     const tick = window.setInterval(() => {
       const current = Date.now();
       setNow(current);
@@ -108,16 +122,18 @@ function DictationButton({
         void controller.stop();
       }
     }, 1000);
+    // Bubbling on the form: the editor's own Esc (closing a menu) wins, and portaled dialogs and
+    // popovers never reach it.
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || event.defaultPrevented) return;
       event.preventDefault();
       event.stopPropagation();
       void controller.stop();
     };
-    document.addEventListener("keydown", onKeyDown, true);
+    composer?.addEventListener("keydown", onKeyDown);
     return () => {
       window.clearInterval(tick);
-      document.removeEventListener("keydown", onKeyDown, true);
+      composer?.removeEventListener("keydown", onKeyDown);
     };
   }, [recording, recordingStartedAt, controller]);
 
@@ -136,6 +152,7 @@ function DictationButton({
       <TooltipTrigger
         render={
           <Button
+            ref={buttonRef}
             type="button"
             variant="ghost"
             size={recording ? "sm" : "icon-sm"}
