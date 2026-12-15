@@ -83,7 +83,7 @@ export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind
   if (ctx.directMessage) {
     return (
       <div className="flex min-w-0 max-w-full flex-col items-start gap-1">
-        <div className="flex min-w-0 max-w-full items-end gap-1">
+        <div className="relative flex min-w-0 max-w-full items-end gap-1">
           <div
             ref={setReactionAnchor}
             className={cn(
@@ -99,7 +99,9 @@ export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind
             {markdown}
           </div>
           {row.message.streaming ? null : (
-            <div className="flex shrink-0 items-center gap-1 opacity-0 transition-opacity duration-200 pointer-coarse:opacity-100 focus-within:opacity-100 group-hover/assistant:opacity-100">
+            // Fine pointers float the actions over the bubble's top corner so the bubble can use
+            // the full column; touch keeps them inline because there is no hover to reveal them.
+            <div className="flex shrink-0 items-center gap-1 opacity-0 transition-opacity duration-200 pointer-coarse:opacity-100 focus-within:opacity-100 group-hover/assistant:opacity-100 pointer-fine:absolute pointer-fine:end-2 pointer-fine:top-0 pointer-fine:z-10 pointer-fine:-translate-y-1/2 pointer-fine:rounded-full pointer-fine:border pointer-fine:border-border pointer-fine:bg-popover pointer-fine:px-1.5 pointer-fine:shadow-xs pointer-fine:pointer-events-none pointer-fine:group-hover/assistant:pointer-events-auto pointer-fine:focus-within:pointer-events-auto">
               <MessageReactionTrigger controller={reaction} />
               {text ? <MessageCopyButton text={text} variant="ghost" /> : null}
               <Tooltip>
