@@ -2,6 +2,7 @@ import { assert, it } from "@effect/vitest";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import {
   type OrchestrationV2Run,
+  type OrchestrationV2TurnItem,
   type Project,
   ProjectId,
   RunId,
@@ -20,6 +21,8 @@ import * as Option from "effect/Option";
 import * as Queue from "effect/Queue";
 import { HttpClient, HttpClientResponse } from "effect/http";
 import * as Socket from "effect/socket/Socket";
+import * as Stream from "effect/Stream";
+import * as TestClock from "effect/testing/TestClock";
 
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
 import * as ProjectService from "../project/ProjectService.ts";
@@ -69,7 +72,12 @@ class FakeLiveSocket extends EventTarget {
   }
 }
 
-const harness = Effect.fn(function* (openaiApiKey: string) {
+const helperThreadId = ThreadId.make("wren-helper");
+
+const harness = Effect.fn(function* (
+  openaiApiKey: string,
+  options: { readonly activeRunId?: RunId } = {},
+) {
   const fs = yield* FileSystem.FileSystem;
   const home = yield* fs.makeTempDirectoryScoped();
   yield* fs.writeFileString(`${home}/PERSONA.md`, "Wren: dry humour, keeps it short.");
@@ -80,6 +88,9 @@ const harness = Effect.fn(function* (openaiApiKey: string) {
   // The thread's delegated work, which can outlast the run a call request started.
   const delegatedWorkSettled = yield* Deferred.make<OrchestrationV2Run>();
   const sessions: Array<Record<string, unknown>> = [];
+  // Work items the bot's thread and its helper's thread stream to the call.
+  const mainItems = yield* Queue.unbounded<OrchestrationV2TurnItem>();
+  const helperItems = yield* Queue.unbounded<OrchestrationV2TurnItem>();
 
   const http = HttpClient.make((request) =>
     Effect.sync(() => {
@@ -128,23 +139,40 @@ const harness = Effect.fn(function* (openaiApiKey: string) {
     Layer.provide(
       Layer.mock(ThreadManagementService.ThreadManagementService)({
         getThreadShell: () =>
-          Effect.succeed({ projectId: botId, deletedAt: null, activeRunId: null } as never),
+          Effect.succeed({
+            projectId: botId,
+            deletedAt: null,
+            activeRunId: options.activeRunId ?? null,
+          } as never),
+        getThreadEventSequence: () => Effect.succeed(0),
+        streamStoredEventsFrom: (input) =>
+          Stream.fromQueue(input?.threadId === helperThreadId ? helperItems : mainItems).pipe(
+            Stream.map(
+              (item, index) =>
+                ({
+                  sequence: index + 1,
+                  event: { type: "turn-item.updated", payload: item },
+                }) as never,
+            ),
+          ),
         getThreadRecords: (_threadId, fields, options) =>
           Effect.succeed(
-            ((fields as ReadonlyArray<string>).includes("turnItems")
-              ? {
-                  messages: (options?.messageRunIds ?? []).map((id) => ({
-                    runId: id,
-                    role: "assistant",
-                    text: replies[id],
-                    createdAt: DateTime.makeUnsafe(0),
-                    updatedAt: DateTime.makeUnsafe(0),
-                  })),
-                  turnItems: [],
-                }
-              : {
-                  messages: [{ role: "user", createdBy: "user", text: "Find me a dentist" }],
-                }) as never,
+            ((fields as ReadonlyArray<string>).includes("subagents")
+              ? { subagents: [] }
+              : (fields as ReadonlyArray<string>).includes("turnItems")
+                ? {
+                    messages: (options?.messageRunIds ?? []).map((id) => ({
+                      runId: id,
+                      role: "assistant",
+                      text: replies[id],
+                      createdAt: DateTime.makeUnsafe(0),
+                      updatedAt: DateTime.makeUnsafe(0),
+                    })),
+                    turnItems: [],
+                  }
+                : {
+                    messages: [{ role: "user", createdBy: "user", text: "Find me a dentist" }],
+                  }) as never,
           ),
         sendToThread: (input) =>
           Queue.offer(messages, input).pipe(
@@ -171,7 +199,18 @@ const harness = Effect.fn(function* (openaiApiKey: string) {
     // The server's own OPENAI_API_KEY is the fallback; tests must not pick up the machine's.
     Layer.provide(ConfigProvider.layer(ConfigProvider.fromEnvRecord({}))),
   );
-  return { layer, sent, socket, messages, runSettled, delegatedWorkSettled, sessions, run };
+  return {
+    layer,
+    sent,
+    socket,
+    messages,
+    runSettled,
+    delegatedWorkSettled,
+    sessions,
+    run,
+    mainItems,
+    helperItems,
+  };
 });
 
 /** Takes what the server sent OpenAI until one event of `type` arrives. */
@@ -353,5 +392,80 @@ it.effect("refuses a call without an OpenAI API key", () =>
       ).pipe(Effect.provide(layer)),
     );
     assert.strictEqual(error._tag === "BotCallError" && error.reason, "not-configured");
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+const item = (fields: Record<string, unknown>) =>
+  ({
+    runId: null,
+    nodeId: null,
+    status: "completed",
+    title: null,
+    updatedAt: DateTime.makeUnsafe(0),
+    ...fields,
+  }) as unknown as OrchestrationV2TurnItem;
+
+it.effect("while the bot works, the call speaks a helper's progress, then checks in", () =>
+  Effect.gen(function* () {
+    const { layer, sent, socket, mainItems, helperItems } = yield* harness("sk-test", {
+      activeRunId: runId,
+    });
+    yield* Effect.gen(function* () {
+      const calls = yield* BotCalls.BotCalls;
+      yield* calls.start({ projectId: botId, threadId, sdpOffer: "offer" });
+      const openai = yield* Deferred.await(socket);
+      openai.emit({ type: "session.started" });
+      yield* nextSent(sent, "session.commentary.append");
+
+      yield* Queue.offer(
+        mainItems,
+        item({
+          id: "helper-task",
+          threadId,
+          type: "subagent",
+          status: "running",
+          title: "Voice fix",
+          childThreadId: helperThreadId,
+        }),
+      );
+      yield* Queue.offer(
+        helperItems,
+        item({
+          id: "grep",
+          threadId: helperThreadId,
+          type: "command_execution",
+          status: "running",
+          input: "cd ~/code; rg -n reply logs/",
+        }),
+      );
+      yield* Queue.offer(
+        helperItems,
+        item({
+          id: "note",
+          threadId: helperThreadId,
+          type: "assistant_message",
+          streaming: false,
+          text: "Found the cause: the reply waits on helpers. Writing the fix now.",
+        }),
+      );
+
+      yield* TestClock.adjust("30 seconds");
+      const note = yield* nextSent(sent, "session.thinking.append");
+      assert.include(String(note.content), "searching through the files");
+      const update = yield* nextSent(sent, "session.commentary.append");
+      assert.strictEqual(update.delegation_id, null);
+      assert.include(
+        String(update.content),
+        "Voice fix: Found the cause: the reply waits on helpers.",
+      );
+
+      yield* TestClock.adjust("75 seconds");
+      const firstCheckIn = yield* nextSent(sent, "session.commentary.append");
+      assert.include(String(firstCheckIn.content), "searching through the files");
+      assert.notInclude(String(firstCheckIn.content), "hang up");
+      yield* TestClock.adjust("120 seconds");
+      const secondCheckIn = yield* nextSent(sent, "session.commentary.append");
+      assert.include(String(secondCheckIn.content), "offer to hang up");
+    }).pipe(Effect.provide(layer));
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
