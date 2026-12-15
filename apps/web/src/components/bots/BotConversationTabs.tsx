@@ -18,22 +18,27 @@ import { BOT_ATTENTION_DOT } from "./BotStatusLabel";
 import { ScrollArea } from "../ui/scroll-area";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 
+const MAIN_TAB_LABEL = "Chat";
+
 const TAB_CLASS_NAME =
   "flex h-6 max-w-44 shrink-0 items-center gap-1.5 rounded-md px-2 text-xs outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring";
 
 /**
  * The bot's name, then its conversations as tabs once it has more than its main one or a new one
- * is being written. The header renders the active tab, so it keeps its title menu.
+ * is being written. The header renders the active tab, so it keeps its title menu. Without the
+ * name, which the details card shows instead, the tabs always show and the main one reads "Chat".
  */
 export function BotConversationTabs(props: {
   readonly project: EnvironmentProject;
   readonly activeThreadId: ThreadId;
+  readonly showName?: boolean;
   /** A new conversation being written, not yet on the server. */
   readonly drafting: boolean;
   /** Renders the active tab; without a label it shows the thread's title. */
   readonly renderActiveTab: (label?: ReactNode) => ReactNode;
   readonly onNewConversation: () => void;
 }) {
+  const showName = props.showName ?? true;
   const threads = useQuietThreadShells();
   const localLastVisitedAt = useUiStateStore((state) => state.threadLastVisitedAtById);
   const tabs = deriveBotConversations({ project: props.project, threads, localLastVisitedAt });
@@ -42,7 +47,7 @@ export function BotConversationTabs(props: {
     conversation: tabs.find((tab) => tab.threadId === props.activeThreadId) ?? null,
     drafting: props.drafting,
   });
-  if (tabs.length + (props.drafting ? 1 : 0) < 2) {
+  if (showName && tabs.length + (props.drafting ? 1 : 0) < 2) {
     return props.renderActiveTab(
       <>
         <WorkspaceBreadcrumbText>{heading.name}</WorkspaceBreadcrumbText>
@@ -54,10 +59,15 @@ export function BotConversationTabs(props: {
       </>,
     );
   }
-  const activeTab = props.renderActiveTab();
+  const activeIsMain = tabs.some((tab) => tab.threadId === props.activeThreadId && tab.main);
+  const activeTab = props.renderActiveTab(
+    !showName && activeIsMain ? (
+      <WorkspaceBreadcrumbText>{MAIN_TAB_LABEL}</WorkspaceBreadcrumbText>
+    ) : undefined,
+  );
   return (
     <>
-      <span className="me-2 max-w-40 shrink-0 truncate">{heading.name}</span>
+      {showName ? <span className="me-2 max-w-40 shrink-0 truncate">{heading.name}</span> : null}
       <ScrollArea radius="none" hideScrollbars scrollFade className="min-w-0 flex-1">
         <nav
           aria-label={`${props.project.title} conversations`}
@@ -67,7 +77,11 @@ export function BotConversationTabs(props: {
             tab.threadId === props.activeThreadId ? (
               <ActiveTab key={tab.threadId}>{activeTab}</ActiveTab>
             ) : (
-              <ConversationTab key={tab.threadId} tab={tab} />
+              <ConversationTab
+                key={tab.threadId}
+                tab={tab}
+                title={!showName && tab.main ? MAIN_TAB_LABEL : tab.title}
+              />
             ),
           )}
           {props.drafting ? <ActiveTab>{activeTab}</ActiveTab> : null}
@@ -100,7 +114,7 @@ function ActiveTab(props: { readonly children: ReactNode }) {
   );
 }
 
-function ConversationTab(props: { readonly tab: BotConversationTab }) {
+function ConversationTab(props: { readonly tab: BotConversationTab; readonly title: string }) {
   const { tab } = props;
   const attention = botAttention(tab);
   const marker = attention === null ? null : BOT_ATTENTION_DOT[attention];
@@ -114,7 +128,7 @@ function ConversationTab(props: { readonly tab: BotConversationTab }) {
         tab.unread && "font-medium text-foreground",
       )}
     >
-      <span className="min-w-0 truncate">{tab.title}</span>
+      <span className="min-w-0 truncate">{props.title}</span>
       {marker === null ? null : (
         <span
           role="img"

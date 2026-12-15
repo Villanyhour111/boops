@@ -54,6 +54,7 @@ export * from "./t3ProjectFile.ts";
 export * from "./editor.ts";
 export * from "./project.ts";
 export * from "./bot.ts";
+export * from "./dictation.ts";
 export * from "./sidebarLayout.ts";
 export * from "./artifacts.ts";
 export * from "./furAvatar.ts";

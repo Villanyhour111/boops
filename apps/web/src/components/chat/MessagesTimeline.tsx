@@ -79,6 +79,7 @@ import { AssistantSelectionToolbar } from "./AssistantSelectionToolbar";
 import type { AssistantCitationSourceAnchor } from "~/lib/assistantTextSelection";
 import { type AssistantCitationRequest } from "./AssistantCitationSource";
 import { useAssistantCitationTarget } from "./useAssistantCitationTarget";
+import { readsAsEventLine } from "@t3tools/client-runtime/user-message";
 import { worktreeSetupAgentStarted } from "@t3tools/client-runtime/worktree-setup";
 import { resolveCitationPhase, type CitedHistory } from "./citationProcedure";
 import {
@@ -88,6 +89,7 @@ import {
   isTimelineMinimapRowVisible,
   resolveTimelineMinimapVisibleRange,
   resolveTimelineMinimapHitStripWidth,
+  timelineRowIndexForEntry,
   timelineTurnFoldRunIdsByEntryId,
   type MessagesTimelineRow,
   type TimelineLatestRun,
@@ -1260,7 +1262,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
     query: normalizedFindQuery,
     match: activeFindMatch,
     navigationId: findNavigationId,
-    rowIndex: activeFindMatch ? rows.findIndex((row) => row.id === activeFindMatch.entryId) : -1,
+    rowIndex: activeFindMatch ? timelineRowIndexForEntry(rows, activeFindMatch.entryId) : -1,
     listRef,
     contentInsetEndAdjustment,
   });
@@ -1558,9 +1560,15 @@ const TimelineRowContent = memo(function TimelineRowContent({ row }: { row: Time
         isWorkLogRow || isSubagentGroup
           ? undefined
           : directMessage
-            ? row.kind === "message" && row.groupedWithNext
-              ? "pb-1"
-              : "pb-4"
+            ? cn(
+                row.kind === "message" && row.marksTime && "pt-2",
+                row.kind === "message" && row.groupedWithNext
+                  ? "pb-1"
+                  : row.kind === "routine-runs" ||
+                      (row.kind === "message" && readsAsEventLine(row.message))
+                    ? "pb-1.5"
+                    : "pb-4",
+              )
             : row.kind === "turn-fold" || row.kind === "working"
               ? "pb-1.5"
               : row.kind === "message" && row.groupedWithNext

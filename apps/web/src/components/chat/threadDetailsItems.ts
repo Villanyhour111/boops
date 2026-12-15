@@ -3,7 +3,10 @@ import type { ClientSettings } from "@t3tools/contracts";
 // Ids are stored in client settings, so never rename one. Order is the card's and the menu's.
 export const THREAD_DETAILS_ITEMS = [
   { id: "identity", label: "Bot", defaultVisible: true },
-  { id: "automations", label: "Automations", defaultVisible: true },
+  { id: "openItems", label: "Open items", defaultVisible: true },
+  { id: "automations", label: "Routines", defaultVisible: true },
+  { id: "sources", label: "Connected sources", defaultVisible: true },
+  { id: "notifications", label: "Notifications", defaultVisible: true },
   { id: "servers", label: "Servers", defaultVisible: true },
   { id: "lineage", label: "Lineage", defaultVisible: true },
   { id: "sideChats", label: "Side chats", defaultVisible: true },
@@ -36,6 +39,20 @@ export function resolveThreadDetailsVisibility(
       settings.threadDetailsItems[item.id] ?? defaultVisible(item, settings),
     ]),
   ) as Record<ThreadDetailsItemId, boolean>;
+}
+
+/**
+ * Whether the bot's identity and call button are on screen in the details card. The header shows
+ * them only when they are not, so exactly one of each is visible.
+ */
+export function threadDetailsShowsIdentity(input: {
+  /** The card sits beside the chat; a closed card or one that only opens as a popover does not count. */
+  readonly cardShown: boolean;
+  readonly visibility: Pick<ThreadDetailsVisibility, "identity">;
+  /** A draft has no thread yet, so the card has no bot row for it. */
+  readonly isServerThread: boolean;
+}) {
+  return input.cardShown && input.visibility.identity && input.isServerThread;
 }
 
 /** Stores only choices that differ from the default, so a later default change reaches everyone else. */

@@ -54,8 +54,8 @@ export function VoiceCallSettings({
         title="OpenAI API key"
         description={
           <>
-            Calls with your bots run on OpenAI&apos;s GPT-Live voice model and are billed to this
-            key.{" "}
+            Calls with your bots run on OpenAI&apos;s GPT-Live voice model, and dictation on web and
+            desktop is transcribed by OpenAI. Both are billed to this key.{" "}
             <InlineButton
               render={
                 <a

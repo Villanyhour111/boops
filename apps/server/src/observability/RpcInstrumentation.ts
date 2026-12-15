@@ -205,6 +205,7 @@ const RPC_AGGREGATES = {
   [WS_METHODS.botsDelete]: "orchestration",
   [WS_METHODS.botsCallStart]: "orchestration",
   [WS_METHODS.botsCallEnd]: "orchestration",
+  [WS_METHODS.dictationTranscribe]: "orchestration",
   [WS_METHODS.shellOpenInEditor]: "workspace",
   [WS_METHODS.filesystemBrowse]: "workspace",
   [WS_METHODS.filesystemGetMetadata]: "workspace",

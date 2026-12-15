@@ -486,6 +486,11 @@ import {
   BotDeleteInput,
   BotUnarchiveInput,
 } from "./bot.ts";
+import {
+  DictationError,
+  DictationTranscribeInput,
+  DictationTranscribeResult,
+} from "./dictation.ts";
 
 export const WS_METHODS = {
   projectsListEntries: "projects.listEntries",
@@ -504,6 +509,7 @@ export const WS_METHODS = {
   botsDelete: "bots.delete",
   botsCallStart: "bots.callStart",
   botsCallEnd: "bots.callEnd",
+  dictationTranscribe: "dictation.transcribe",
 
   shellOpenInEditor: "shell.openInEditor",
 
@@ -1720,6 +1726,12 @@ const WsBotsCallEndRpc = Rpc.make(WS_METHODS.botsCallEnd, {
   error: EnvironmentAuthorizationError,
 });
 
+const WsDictationTranscribeRpc = Rpc.make(WS_METHODS.dictationTranscribe, {
+  payload: DictationTranscribeInput,
+  success: DictationTranscribeResult,
+  error: Schema.Union([DictationError, EnvironmentAuthorizationError]),
+});
+
 const WsProjectsCreateFromThreadRpc = Rpc.make(WS_METHODS.projectsCreateFromThread, {
   payload: ProjectCreateFromThreadInput,
   success: ProjectCreateFromThreadResult,
@@ -2553,6 +2565,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsBotsDeleteRpc,
   WsBotsCallStartRpc,
   WsBotsCallEndRpc,
+  WsDictationTranscribeRpc,
   WsSidebarLayoutSubscribeRpc,
   WsSidebarLayoutSetRpc,
   WsArtifactsSubscribeRpc,

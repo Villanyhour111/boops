@@ -53,7 +53,11 @@ async function setup() {
     await act(
       async () =>
         await screen.rerender(
-          <ThreadAutomationsPanel environmentId={environmentId} threadId={threadId} />,
+          <ThreadAutomationsPanel
+            environmentId={environmentId}
+            threadId={threadId}
+            projectId={null}
+          />,
         ),
     );
   }

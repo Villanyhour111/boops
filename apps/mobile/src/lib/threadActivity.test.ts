@@ -12,6 +12,7 @@ import {
   ProjectId,
   RunId,
   RunAttemptId,
+  ScheduledTaskId,
   ThreadId,
   TurnItemId,
   type OrchestrationV2RunAttempt,
@@ -2334,6 +2335,49 @@ describe("withTimeMarkers", () => {
     ]);
     // The same entries keep the same marker objects.
     expect(withTimeMarkers(entries)[0]).toBe(withTimeMarkers(entries)[0]);
+
+    // A routine wake carries the marker's time itself, and a fold of earlier runs gets none.
+    const wake: ThreadFeedEntry = {
+      type: "message",
+      id: "wake",
+      createdAt: at(11, 9),
+      message: {
+        id: MessageId.make("wake"),
+        role: "user",
+        text: "Check in.",
+        routine: {
+          taskId: ScheduledTaskId.make("heartbeat"),
+          name: "Heartbeat",
+          trigger: "interval",
+        },
+        attachments: [],
+        runId: null,
+        streaming: false,
+        visibility: "local",
+        sourceThreadId: ThreadId.make("thread"),
+        createdAt: at(11, 9),
+        updatedAt: at(11, 9),
+      },
+    };
+    const fold: ThreadFeedEntry = {
+      type: "routine-runs",
+      id: "routine-runs:earlier",
+      createdAt: at(11, 5),
+      routine: {
+        taskId: ScheduledTaskId.make("heartbeat"),
+        name: "Heartbeat",
+        trigger: "interval",
+      },
+      runs: [],
+    };
+    const marked = withTimeMarkers([...entries, fold, wake]);
+    expect(
+      marked.slice(-2).map((entry) => [entry.id, "marksTime" in entry && entry.marksTime]),
+    ).toEqual([
+      ["routine-runs:earlier", false],
+      ["wake", true],
+    ]);
+    expect(withTimeMarkers([...entries, fold, wake]).at(-1)).toBe(marked.at(-1));
   });
 
   it("labels today, yesterday, this week by weekday, and older stretches by date", () => {

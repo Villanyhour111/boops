@@ -160,8 +160,10 @@ let activeTranscriptionOperation: Promise<unknown> | null = null;
 
 function acquireSession(): VoiceInputSession | null {
   if (activeSession) return null;
-  const { promise, resolve } = Promise.withResolvers<void>();
-  const token = { abandoned: false, released: promise, release: resolve };
+  // Not Promise.withResolvers: web dictation shares this and still targets ES2023 browsers.
+  let release = () => {};
+  const released = new Promise<void>((resolve) => (release = resolve));
+  const token = { abandoned: false, released, release };
   activeSession = token;
   return token;
 }

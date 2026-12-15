@@ -5,12 +5,7 @@ import {
   type ThreadId,
 } from "@t3tools/contracts";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
-import { deriveBotActivity, deriveBotConversations } from "@t3tools/client-runtime/state/bot-list";
-import {
-  deriveLogicalProjectKeyFromSettings,
-  selectProjectGroupingSettings,
-} from "@t3tools/client-runtime/state/project-grouping";
-import { useNavigate } from "@tanstack/react-router";
+import { deriveBotConversations } from "@t3tools/client-runtime/state/bot-list";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import {
   isAtomCommandInterrupted,
@@ -28,7 +23,6 @@ import {
 } from "react";
 import { isTrailingDoubleClick } from "../Sidebar.logic";
 import { Badge } from "../ui/badge";
-import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { toastManager } from "../ui/toast";
 import { useThreadActionMenu } from "~/hooks/useThreadActionMenu";
@@ -54,6 +48,8 @@ import { GuestShareIndicator } from "./GuestShareControls";
 import { BotAvatar } from "../bots/BotAvatar";
 import { BotCallButton } from "../bots/BotCallButton";
 import { BotConversationTabs } from "../bots/BotConversationTabs";
+import { BotMenu } from "../bots/BotMenu";
+import { resolveThreadDetailsVisibility, threadDetailsShowsIdentity } from "./threadDetailsItems";
 
 interface ChatHeaderProps {
   activeThreadEnvironmentId: EnvironmentId;
@@ -70,6 +66,8 @@ interface ChatHeaderProps {
   onFindInThread?: ((threadRef: ScopedThreadRef) => void) | undefined;
   /** A bot's conversation is headed by the bot, like a DM, not by a project and thread. */
   isBotConversation?: boolean;
+  /** The thread details card sits beside the chat. */
+  detailsCardShown?: boolean;
 }
 
 function resolveRenameCommit(input: {
@@ -82,61 +80,22 @@ function resolveRenameCommit(input: {
   return { action: "commit", title: trimmed };
 }
 
-/**
- * The bot heading its conversation wears that conversation's status, and opens the way to its
- * settings and activity.
- */
+/** The bot heading its conversation wears that conversation's status. */
 function BotConversationAvatar(props: {
   readonly project: EnvironmentProject;
   readonly threadId: ThreadId;
   readonly onNewConversation: () => void;
 }) {
   const { project } = props;
-  const navigate = useNavigate();
   const threads = useQuietThreadShells();
-  const grouping = useClientSettings(selectProjectGroupingSettings);
   const status =
     deriveBotConversations({ project, threads }).find(
       (conversation) => conversation.threadId === props.threadId,
     )?.status ?? "idle";
-  const activityCount = deriveBotActivity({ project, threads }).length;
   return (
-    <Menu>
-      <MenuTrigger
-        render={
-          <button
-            type="button"
-            aria-label={`${project.title} menu`}
-            className="me-2 shrink-0 cursor-pointer rounded-full outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-          />
-        }
-      >
-        <BotAvatar avatar={project.avatar ?? null} name={project.title} status={status} size={32} />
-      </MenuTrigger>
-      <MenuPopup align="start">
-        <MenuItem
-          onClick={() =>
-            void navigate({
-              to: "/projects/$projectKey",
-              params: { projectKey: deriveLogicalProjectKeyFromSettings(project, grouping) },
-            })
-          }
-        >
-          Bot settings
-        </MenuItem>
-        <MenuItem
-          onClick={() =>
-            void navigate({
-              to: "/bots/$environmentId/$projectId/activity",
-              params: { environmentId: project.environmentId, projectId: project.id },
-            })
-          }
-        >
-          {activityCount > 0 ? `Activity (${activityCount})` : "Activity"}
-        </MenuItem>
-        <MenuItem onClick={props.onNewConversation}>New conversation</MenuItem>
-      </MenuPopup>
-    </Menu>
+    <BotMenu project={project} onNewConversation={props.onNewConversation} className="me-2">
+      <BotAvatar avatar={project.avatar ?? null} name={project.title} status={status} size={32} />
+    </BotMenu>
   );
 }
 
@@ -156,6 +115,7 @@ export const ChatHeader = memo(function ChatHeader({
   onOpenProjectSettings,
   onFindInThread,
   isBotConversation = false,
+  detailsCardShown = false,
 }: ChatHeaderProps) {
   const activeProjectName = activeProject?.isScratch ? "No project" : activeProject?.title;
   const activeProjectCwd = activeProject?.workspaceRoot ?? null;
@@ -168,6 +128,17 @@ export const ChatHeader = memo(function ChatHeader({
     AuthOrchestrationOperateScope,
   );
   const canShareWithGuest = useAtomValue(canShareWithGuestAtom(activeThreadEnvironmentId));
+  const identityItemVisible = useClientSettings(
+    (settings) => resolveThreadDetailsVisibility(settings).identity,
+  );
+  const botProject = isBotConversation ? activeProject : null;
+  const botHeadsHeader =
+    botProject !== null &&
+    !threadDetailsShowsIdentity({
+      cardShown: detailsCardShown,
+      visibility: { identity: identityItemVisible },
+      isServerThread,
+    });
   const updateThreadMetadata = useOrchestrationCommand(threadEnvironment.updateMetadata, {
     reportFailure: false,
   });
@@ -490,17 +461,18 @@ export const ChatHeader = memo(function ChatHeader({
           </>
         ) : null}
         <WorkspaceBreadcrumbItem current className="min-w-10 flex-1">
-          {isBotConversation && activeProject ? (
+          {botProject && botHeadsHeader ? (
             <BotConversationAvatar
-              project={activeProject}
+              project={botProject}
               threadId={activeThreadId}
               onNewConversation={onNewThreadInProject}
             />
           ) : null}
-          {isBotConversation && activeProject ? (
+          {botProject ? (
             <BotConversationTabs
-              project={activeProject}
+              project={botProject}
               activeThreadId={activeThreadId}
+              showName={botHeadsHeader}
               drafting={!isServerThread}
               renderActiveTab={renderTitle}
               onNewConversation={onNewThreadInProject}
@@ -520,8 +492,8 @@ export const ChatHeader = memo(function ChatHeader({
           ) : null}
         </WorkspaceBreadcrumbItem>
       </WorkspaceBreadcrumb>
-      {isBotConversation && activeProject && isServerThread ? (
-        <BotCallButton bot={activeProject} threadId={activeThreadId} />
+      {botProject && botHeadsHeader && isServerThread ? (
+        <BotCallButton bot={botProject} threadId={activeThreadId} />
       ) : null}
       {isServerThread ? <GuestShareIndicator threadRef={activeThreadRef} /> : null}
     </div>

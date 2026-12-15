@@ -5,6 +5,7 @@ import { useNowMinute } from "../../hooks/useNowMinute";
 import { useProject, useQuietThreadShell, useQuietThreadShells } from "../../state/entities";
 import { BotAvatar } from "../bots/BotAvatar";
 import { BotCallButton } from "../bots/BotCallButton";
+import { BotMenu } from "../bots/BotMenu";
 import { BotStatusLabel } from "../bots/BotStatusLabel";
 import { RelativeTime } from "../RelativeTime";
 import { ThreadDetailsSection } from "./ThreadDetailsSection";
@@ -44,14 +45,17 @@ export function ThreadBotIdentity(props: {
       showHeading={false}
     >
       <div className="flex min-w-0 items-center gap-2.5 px-2.5">
-        <BotAvatar
-          avatar={row.avatar}
-          name={row.name}
-          size={32}
-          {...(row.status === "hatching"
-            ? ({ status: "idle", hatchStage: "egg" } as const)
-            : ({ status: row.status } as const))}
-        />
+        {/* The header leaves the bot out while this card shows it, so its menu lives here too. */}
+        <BotMenu project={project}>
+          <BotAvatar
+            avatar={row.avatar}
+            name={row.name}
+            size={32}
+            {...(row.status === "hatching"
+              ? ({ status: "idle", hatchStage: "egg" } as const)
+              : ({ status: row.status } as const))}
+          />
+        </BotMenu>
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="truncate text-sm font-medium text-foreground">{row.name}</span>
           <span className="truncate text-2xs text-muted-foreground">

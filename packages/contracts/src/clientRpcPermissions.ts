@@ -42,6 +42,8 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   [WS_METHODS.botsDelete]: AuthOrchestrationOperateScope,
   [WS_METHODS.botsCallStart]: AuthOrchestrationOperateScope,
   [WS_METHODS.botsCallEnd]: AuthOrchestrationOperateScope,
+  // Spends the owner's OpenAI key, like a call.
+  [WS_METHODS.dictationTranscribe]: AuthOrchestrationOperateScope,
   [WS_METHODS.artifactsSaveRender]: AuthOrchestrationOperateScope,
   [WS_METHODS.artifactsWriteData]: AuthOrchestrationOperateScope,
   [WS_METHODS.artifactsDelete]: AuthOrchestrationOperateScope,

@@ -252,7 +252,10 @@ export function PinnedBotTiles(
   },
 ) {
   return (
-    <View accessibilityLabel="Pinned bots" className="flex-row flex-wrap justify-center pt-1 pb-4">
+    <View
+      accessibilityLabel="Pinned bots"
+      className={cn("flex-row flex-wrap pt-1 pb-4", props.rows.length < 3 && "justify-center")}
+    >
       {props.rows.map((row) => {
         const selected = row.key === props.selectedKey;
         const attention = botAttention(row);
@@ -288,9 +291,9 @@ export function PinnedBotTiles(
                   )}
                 </View>
                 <Text
-                  numberOfLines={1}
+                  numberOfLines={2}
                   className={cn(
-                    "mt-1 text-[15px]",
+                    "mt-1 text-center text-[15px] leading-tight",
                     attention === null ? "font-t3-medium" : "font-t3-bold",
                     selected ? "text-thread-selected-foreground" : "text-foreground",
                   )}

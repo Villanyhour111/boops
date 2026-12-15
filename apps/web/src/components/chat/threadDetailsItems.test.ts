@@ -4,6 +4,7 @@ import {
   resolveThreadDetailsVisibility,
   setThreadDetailsItem,
   THREAD_DETAILS_ITEMS,
+  threadDetailsShowsIdentity,
 } from "./threadDetailsItems";
 
 const usage = THREAD_DETAILS_ITEMS.find((item) => item.id === "usage")!;
@@ -33,5 +34,20 @@ describe("thread details items", () => {
 
     const hidden = { threadDetailsItems: { servers: false }, threadDetailsUsageEnabled: false };
     expect(setThreadDetailsItem(hidden, servers, true)).toEqual({});
+  });
+
+  it.each([
+    { cardShown: true, identity: true, isServerThread: true, inCard: true },
+    { cardShown: false, identity: true, isServerThread: true, inCard: false },
+    { cardShown: true, identity: false, isServerThread: true, inCard: false },
+    { cardShown: true, identity: true, isServerThread: false, inCard: false },
+  ])("puts the bot identity in the card only when the card shows it: %o", (row) => {
+    expect(
+      threadDetailsShowsIdentity({
+        cardShown: row.cardShown,
+        visibility: { identity: row.identity },
+        isServerThread: row.isServerThread,
+      }),
+    ).toBe(row.inCard);
   });
 });

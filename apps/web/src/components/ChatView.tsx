@@ -3216,6 +3216,7 @@ export default function ChatView(props: ChatViewProps) {
                 : {})}
               {...(threadFindEnabled ? { onFindInThread: openThreadFindStable } : {})}
               isBotConversation={isBotConversation}
+              detailsCardShown={threadPanelPresentation === "inline" && threadPanelOpen}
             />
           </header>
         )}

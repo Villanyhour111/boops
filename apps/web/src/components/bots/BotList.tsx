@@ -34,13 +34,16 @@ const ENTRY_CLASS =
 
 const ROW_CLASS = cn(ENTRY_CLASS, "flex w-full items-center gap-3 px-2 py-2 text-left");
 
-const TILE_CLASS = cn(ENTRY_CLASS, "flex w-full flex-col items-center px-1 pt-2 pb-1.5");
+const TILE_CLASS = cn(ENTRY_CLASS, "flex size-full flex-col items-center px-1 pt-2 pb-1.5");
 
 export function BotList(props: BotListProps) {
   return (
     <div className="flex flex-col gap-3">
       {props.pinnedRows.length > 0 ? (
-        <ul aria-label="Pinned bots" className="flex flex-wrap justify-center">
+        <ul
+          aria-label="Pinned bots"
+          className={cn("flex flex-wrap", props.pinnedRows.length < 3 && "justify-center")}
+        >
           {props.pinnedRows.map((row) => (
             <PinnedBotTile
               key={row.key}
@@ -136,10 +139,10 @@ function PinnedBotTile(props: BotEntryProps) {
   const { row } = props;
   const attention = botAttention(row);
   return (
-    <li className="w-20 list-none">
+    <li className="w-1/3 list-none">
       <BotEntryTarget {...props} className={TILE_CLASS}>
         <span className="relative">
-          <BotAvatar avatar={row.avatar} name={row.name} size={52} {...rowAvatarProps(row)} />
+          <BotAvatar avatar={row.avatar} name={row.name} size={48} {...rowAvatarProps(row)} />
           {attention === null ? null : (
             <span
               aria-hidden
@@ -153,7 +156,7 @@ function PinnedBotTile(props: BotEntryProps) {
         </span>
         <span
           className={cn(
-            "-mt-1 w-full truncate text-center text-xs text-sidebar-foreground",
+            "-mt-1 line-clamp-2 w-full text-center text-xs leading-tight wrap-break-word text-sidebar-foreground",
             attention === null ? "font-medium" : "font-semibold",
           )}
         >
@@ -213,7 +216,7 @@ export function BotListRow(
               "flex min-w-0 items-baseline gap-1.5 text-sm text-sidebar-muted-foreground",
               attention !== null && "text-sidebar-foreground",
               row.activityThreadCount > 0 &&
-                "group-hover/bot:pr-8 group-focus-within/bot:pr-8 pointer-coarse:pr-8",
+                "group-hover/bot:pr-6 group-focus-within/bot:pr-6 pointer-coarse:pr-6",
             )}
           >
             {row.status === "needs-you" ? <BotStatusLabel status={row.status} /> : null}
@@ -248,14 +251,13 @@ function BotActivityLink(props: {
             params={{ environmentId: props.row.environmentId, projectId: props.row.projectId }}
             aria-label={label}
             onClick={props.onNavigate}
-            className="absolute right-2 bottom-2.5 inline-flex h-5 items-center gap-0.5 rounded-md px-1 text-2xs text-sidebar-muted-foreground tabular-nums opacity-0 hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring focus-visible:outline-hidden group-hover/bot:opacity-100 group-focus-within/bot:opacity-100 pointer-coarse:opacity-100"
+            className="absolute right-2 bottom-2.5 inline-flex size-5 items-center justify-center rounded-md text-sidebar-muted-foreground opacity-0 hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring focus-visible:outline-hidden group-hover/bot:opacity-100 group-focus-within/bot:opacity-100 pointer-coarse:opacity-100"
           />
         }
       >
         <HistoryIcon aria-hidden className="size-3" />
-        {props.row.activityThreadCount}
       </TooltipTrigger>
-      <TooltipPopup side="top">Activity</TooltipPopup>
+      <TooltipPopup side="top">Activity ({props.row.activityThreadCount})</TooltipPopup>
     </Tooltip>
   );
 }

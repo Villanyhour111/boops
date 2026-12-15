@@ -5,6 +5,9 @@ import { useState, type ComponentProps } from "react";
 import { ThreadDetailsCard } from "./ThreadDetailsCard";
 import { ThreadAutomationsPanel } from "./ThreadAutomationsPanel";
 import { ThreadBotIdentity } from "./ThreadBotIdentity";
+import { ThreadNotificationsPanel } from "./ThreadNotificationsPanel";
+import { ThreadOpenItemsPanel } from "./ThreadOpenItemsPanel";
+import { ThreadSourcesPanel } from "./ThreadSourcesPanel";
 import { ThreadRelationshipsPanel } from "./ThreadRelationshipsControl";
 import { ThreadServersPanel } from "./ThreadServersPanel";
 import {
@@ -15,6 +18,7 @@ import {
 import { ThreadDetailsItemsMenuItems } from "./ThreadDetailsItemsMenu";
 import { resolveThreadDetailsVisibility, THREAD_DETAILS_ITEMS } from "./threadDetailsItems";
 import { useClientSettings } from "../../hooks/useSettings";
+import { useProject, useQuietThreadShell } from "../../state/entities";
 import { cn } from "../../lib/utils";
 import { SlidersHorizontalIcon } from "lucide-react";
 import { ThreadDetailsControl } from "./ThreadDetailsControl";
@@ -36,6 +40,13 @@ interface ThreadDetailsPanelProps extends Pick<
 
 export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
   const visible = useClientSettings(resolveThreadDetailsVisibility);
+  const thread = useQuietThreadShell({
+    environmentId: props.environmentId,
+    threadId: props.threadId,
+  });
+  const project = useProject(
+    thread ? { environmentId: thread.environmentId, projectId: thread.projectId } : null,
+  );
   const [menuPosition, setMenuPosition] = useState<{ x: number; y: number } | null>(null);
 
   return (
@@ -69,15 +80,29 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
         return (
           <>
             <div className="group/details-items">
-              {density === "full" && !props.draftId && visible.identity ? (
+              {/* Every density keeps it: the header leaves the bot out while this card is shown. */}
+              {!props.draftId && visible.identity ? (
                 <ThreadBotIdentity environmentId={props.environmentId} threadId={props.threadId} />
+              ) : null}
+
+              {density === "full" && !props.draftId && project && visible.openItems ? (
+                <ThreadOpenItemsPanel project={project} />
               ) : null}
 
               {density === "full" && !props.draftId && visible.automations ? (
                 <ThreadAutomationsPanel
                   environmentId={props.environmentId}
                   threadId={props.threadId}
+                  projectId={project?.id ?? null}
                 />
+              ) : null}
+
+              {density === "full" && !props.draftId && project && visible.sources ? (
+                <ThreadSourcesPanel project={project} />
+              ) : null}
+
+              {density === "full" && !props.draftId && visible.notifications ? (
+                <ThreadNotificationsPanel />
               ) : null}
 
               {density === "full" && !props.draftId && visible.servers ? (

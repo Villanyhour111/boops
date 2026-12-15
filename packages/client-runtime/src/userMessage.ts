@@ -228,6 +228,15 @@ export function resolveUserMessagePresentation(message: {
   };
 }
 
+/**
+ * A routine wake, a note from the bot's own background thread, or a call recap reads as one
+ * centred line, so it carries a time marker's time instead of sitting under one.
+ */
+export function readsAsEventLine(message: Parameters<typeof resolveUserMessagePresentation>[0]) {
+  const { attribution, bot } = resolveUserMessagePresentation(message);
+  return attribution === "automation" || attribution === "call" || bot?.background === true;
+}
+
 const TIME_MARKER_GAP_MS = 60 * 60 * 1000;
 
 /** A conversation picks up again at its first entry, after an hour of quiet, or on a new day. */

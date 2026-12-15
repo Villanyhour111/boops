@@ -93,6 +93,7 @@ import {
   foldRepeatedRoutineRuns,
   picksUpConversation,
   isAgentSelfSentMessage,
+  readsAsEventLine,
   resolveUserMessagePresentation,
   type RoutineRunFold,
   withoutSilentRoutineWakes,
@@ -188,6 +189,8 @@ type RawThreadFeedEntry =
       readonly message: ThreadFeedMessage;
       /** On a call's transcript: what the bot did on the call, folded out of the conversation. */
       readonly callWork?: ReadonlyArray<BotCallWorkEntry<ThreadFeedMessage>>;
+      /** A one-line event (routine wake, call recap) that stands in for the time marker. */
+      readonly marksTime?: true;
     }
   | {
       readonly type: "activity";
@@ -1927,20 +1930,34 @@ export function withMessageReactions(
 }
 
 const timeMarkers = new WeakMap<ThreadFeedEntry, ThreadFeedTimeMarker>();
+const timeMarkedEntries = new WeakMap<ThreadFeedEntry, ThreadFeedEntry>();
 
 /**
  * Marks where a conversation picks up again: before its first entry, and before any entry that
- * follows an hour of quiet or starts a new day. The typing row never gets one.
+ * follows an hour of quiet or starts a new day. The typing row never gets one, and a one-line
+ * event such as a routine wake carries the marker's time itself.
  */
 export function withTimeMarkers(entries: ReadonlyArray<ThreadFeedEntry>): ThreadFeedEntry[] {
   let previous: Date | null = null;
   return entries.flatMap((entry): ThreadFeedEntry[] => {
-    if (entry.type === "thinking" || entry.type === "time-marker") return [entry];
+    // A fold of earlier runs sits right above the newest run, whose line carries the time.
+    if (
+      entry.type === "thinking" ||
+      entry.type === "time-marker" ||
+      entry.type === "routine-runs"
+    ) {
+      return [entry];
+    }
     const at = new Date(entry.createdAt);
     if (Number.isNaN(at.getTime())) return [entry];
     const quiet = picksUpConversation(previous, at);
     previous = at;
     if (!quiet) return [entry];
+    if (entry.type === "message" && readsAsEventLine(entry.message)) {
+      const marked = timeMarkedEntries.get(entry) ?? { ...entry, marksTime: true as const };
+      timeMarkedEntries.set(entry, marked);
+      return [marked];
+    }
     // Reusing the marker keeps the list from re-rendering a row that did not change.
     const marker = timeMarkers.get(entry) ?? {
       type: "time-marker" as const,
