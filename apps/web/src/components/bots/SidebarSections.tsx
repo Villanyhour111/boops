@@ -35,6 +35,7 @@ import {
   type SidebarDropHint,
   SidebarDropHintContext,
   sidebarEntryDndClassName,
+  useSidebarItemDragActive,
   useSidebarSectionDnd,
   useSidebarUnsortedDrop,
 } from "./sidebarDnd";
@@ -187,6 +188,7 @@ export function SidebarSectionBlock(props: {
     sectionId: section.id,
     label: section.title,
   });
+  const itemDragActive = useSidebarItemDragActive();
   if (api === null) return null;
   const count = api.layout.sections.length;
   const editing = api.editingSectionId === section.id;
@@ -257,7 +259,9 @@ export function SidebarSectionBlock(props: {
         )}
       </div>
       {section.collapsed ? null : items.length === 0 ? (
-        <p className="px-2 pb-1 text-xs text-sidebar-muted-foreground">Drag bots here.</p>
+        itemDragActive ? (
+          <p className="px-2 pb-1 text-xs text-sidebar-muted-foreground">Drag bots here.</p>
+        ) : null
       ) : (
         <ul className="flex flex-col gap-px">
           {items.map((item) => props.renderItem(item, section.id))}

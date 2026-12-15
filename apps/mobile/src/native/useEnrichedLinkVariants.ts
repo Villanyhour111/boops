@@ -73,11 +73,12 @@ function presentation(
       chip: { accent: contextChipPresentation("skill").accent, tintsIcon: true },
     };
   const link = resolveMarkdownLinkPresentation(url);
+  // Files read in the link color like web links; the icon tells them apart.
   if (link.kind === "file")
     return {
       label: link.label,
       icon: markdownFileIconSource(link.icon),
-      chip: { accent: contextChipPresentation("mention").accent, tintsIcon: false },
+      color: props.textStyle.linkColor,
     };
   if (link.kind !== "external") return undefined;
   const icon = markdownLinkIcon(link.host);
@@ -107,7 +108,7 @@ export function useEnrichedLinkVariants(
       const value = label
         ? {
             label,
-            color: textStyle.fileTextColor,
+            color: textStyle.linkColor,
             icon: markdownFileIconSource(resolveMarkdownFileIcon(label)),
           }
         : presentation(url, { linkCustomization, skills, textStyle }, bareLabels.get(url));

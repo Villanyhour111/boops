@@ -5,7 +5,7 @@ import {
   deriveBotConversations,
   type BotConversationTab,
 } from "@t3tools/client-runtime/state/bot-list";
-import { EnvironmentId, ProjectId } from "@t3tools/contracts";
+import { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts";
 import { StackActions, useNavigation, type StaticScreenProps } from "@react-navigation/native";
 import { Platform, Pressable, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -23,6 +23,7 @@ import { environmentThreadShells } from "../../state/threads";
 import { ListRow, ListSection } from "../projects/AddProjectScreen";
 import { useSelectWorkspaceDetail } from "../workspace/useSelectWorkspaceDetail";
 import { BotAvatarSlot } from "./BotAvatarSlot";
+import { BotProfileDetails } from "./BotProfileDetails";
 import { BotStatusLabel, UnreadDot } from "./BotListRow";
 
 type BotProfileRouteScreenProps = StaticScreenProps<{
@@ -187,6 +188,10 @@ export function BotProfileRouteScreen(props: BotProfileRouteScreenProps) {
                 onPress={startConversation}
               />
             </ListSection>
+            <BotProfileDetails
+              project={project}
+              threadId={currentThreadId === null ? null : ThreadId.make(currentThreadId)}
+            />
             <View className="h-2" />
             <ListSection>
               <ListRow

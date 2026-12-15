@@ -93,7 +93,11 @@ import type { ChatMarkdownContextReference } from "../ChatMarkdown";
 import { cn } from "~/lib/utils";
 import { markdownProseDirection } from "~/textDirection";
 import { useMediaQuery } from "~/hooks/useMediaQuery";
-import { formatChatTimestampTooltip, formatDayAwareTimestamp } from "../../timestampFormat";
+import {
+  formatChatTimestampTooltip,
+  formatDayAwareTimestamp,
+  formatTimeMarker,
+} from "../../timestampFormat";
 import { WorkflowOpeningBlock } from "./WorkflowOpeningBlock";
 import { TimelineRowCtx, TimelineRowActivityCtx, type TimelineRow } from "./timelineRowContext";
 import { MESSAGE_HEADING_LEVEL, MessageAuthorHeading } from "./TimelineRowParts";
@@ -317,6 +321,18 @@ function callLength(seconds: number | undefined): string | null {
   return `${Math.round(seconds / 60)} min`;
 }
 
+function EventLineTime({ row }: { row: Extract<TimelineRow, { kind: "message" }> }) {
+  const { timestampFormat } = use(TimelineRowCtx);
+  const createdAt = row.message.createdAt;
+  return (
+    <time dateTime={createdAt} className="shrink-0 tabular-nums">
+      {row.marksTime
+        ? formatTimeMarker(createdAt, timestampFormat)
+        : formatDayAwareTimestamp(createdAt, timestampFormat)}
+    </time>
+  );
+}
+
 /** A finished voice call: one line in the thread, its transcript folded behind it. */
 function CallRecapRow({ row }: { row: Extract<TimelineRow, { kind: "message" }> }) {
   const ctx = use(TimelineRowCtx);
@@ -359,14 +375,8 @@ function CallRecapRow({ row }: { row: Extract<TimelineRow, { kind: "message" }> 
       >
         <PhoneIcon aria-hidden="true" className="size-3 shrink-0" />
         <span className="truncate">{summary}</span>
-        {row.timeMarkerAbove ? null : (
-          <>
-            <span aria-hidden="true">·</span>
-            <span className="shrink-0 tabular-nums">
-              {formatDayAwareTimestamp(row.message.createdAt, ctx.timestampFormat)}
-            </span>
-          </>
-        )}
+        <span aria-hidden="true">·</span>
+        <EventLineTime row={row} />
         <ChevronDownIcon
           aria-hidden="true"
           className={cn("size-3 shrink-0 transition-transform", expanded && "rotate-180")}
@@ -471,14 +481,8 @@ function AutomationMessageRow({ row }: { row: Extract<TimelineRow, { kind: "mess
       >
         <CalendarClockIcon aria-hidden="true" className="size-3 shrink-0" />
         <span className="truncate">{summary}</span>
-        {row.timeMarkerAbove ? null : (
-          <>
-            <span aria-hidden="true">·</span>
-            <span className="shrink-0 tabular-nums">
-              {formatDayAwareTimestamp(row.message.createdAt, ctx.timestampFormat)}
-            </span>
-          </>
-        )}
+        <span aria-hidden="true">·</span>
+        <EventLineTime row={row} />
         <ChevronDownIcon
           aria-hidden="true"
           className={cn("size-3 shrink-0 transition-transform", expanded && "rotate-180")}

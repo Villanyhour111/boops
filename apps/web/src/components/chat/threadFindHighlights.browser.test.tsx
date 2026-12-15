@@ -20,4 +20,16 @@ describe("collectThreadFindRanges", () => {
       [2, "const"],
     ]);
   });
+
+  it("counts a fold's text toward the entry it shows, apart from the row", () => {
+    const container = document.createElement("div");
+    container.innerHTML = `<div data-timeline-row-id="fold"><div data-thread-find-text>run</div><div data-thread-find-text data-thread-find-entry="reply-1">run run</div></div>`;
+    expect(
+      collectThreadFindRanges(container, "run").map((match) => [match.rowId, match.occurrence]),
+    ).toEqual([
+      ["fold", 0],
+      ["reply-1", 0],
+      ["reply-1", 1],
+    ]);
+  });
 });

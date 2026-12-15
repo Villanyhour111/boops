@@ -172,6 +172,16 @@ Stashes containing uploaded files must be restored in their original environment
 Those files are retained for 24 hours. After an upload expires, restore the prompt
 and use **Attach again** or remove the missing file before sending.
 
+## Dictation on web and desktop
+
+Click the microphone next to send to dictate. Click it again or press Esc to stop; the
+transcript is inserted at the cursor for you to review before sending. Recordings can be
+up to five minutes long.
+
+Dictation is transcribed on the machine that runs Boops with its OpenAI API key, the one
+**Settings → Providers → Voice calls** holds, and is billed to that key. The browser needs
+microphone access, which it only grants over HTTPS or on `localhost`.
+
 ## Voice input on mobile
 
 On supported iPhones with iOS 26 or later and Android devices with Android 12 or

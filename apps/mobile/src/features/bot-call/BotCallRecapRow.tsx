@@ -13,6 +13,8 @@ export function BotCallRecapRow(props: {
   readonly text: string;
   readonly durationSeconds: number | undefined;
   readonly timestampLabel: string;
+  /** The line heads a stretch of the conversation in place of a time marker. */
+  readonly marksTime?: boolean;
   readonly expanded: boolean;
   readonly onToggle: () => void;
   readonly bubbleMaxWidth: number | "85%";
@@ -23,7 +25,7 @@ export function BotCallRecapRow(props: {
 }) {
   const label = callRecapLabel(props.durationSeconds, props.work?.length ?? 0);
   return (
-    <View className="mb-5 items-center">
+    <View className={cn("mb-2 items-center", props.marksTime && "pt-3")}>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={`${label}, ${props.timestampLabel}`}

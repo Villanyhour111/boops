@@ -51,6 +51,7 @@ import {
   MenuTrigger,
 } from "../ui/menu";
 import { linkDomain, sparkline, timeUntilLabel } from "./homeFeed.logic";
+import { homeFeedCardAnchor, useChecklistTicks } from "./useChecklistTicks";
 
 export interface HomeFeedCardActions {
   readonly update: (entry: HomeFeedEntry, change: HomeFeedChange) => Promise<boolean>;
@@ -83,6 +84,7 @@ export function HomeFeedCardView(props: {
   const bodyProps = { entry, actions, timestampFormat: props.timestampFormat };
   return (
     <article
+      id={homeFeedCardAnchor(entry)}
       className={cn(
         "relative flex flex-col gap-3 rounded-2xl border bg-card p-4 text-card-foreground shadow-xs/5 sm:p-5",
         tone && cn("bg-linear-to-b", TONE_TINT[tone]),
@@ -502,26 +504,7 @@ function EventBody({ entry, content, actions, timestampFormat }: BodyProps<"even
 }
 
 function ChecklistBody({ entry, content, actions }: BodyProps<"checklist">) {
-  const response = entry.card.response;
-  // A tick shows at once; the next snapshot replaces it with the server's record.
-  const [pending, setPending] = useState<{
-    readonly over: HomeFeedResponse | null;
-    readonly items: ReadonlyArray<number>;
-  } | null>(null);
-  const checked = new Set(
-    pending !== null && pending.over === response
-      ? pending.items
-      : response?.type === "checked"
-        ? response.items
-        : [],
-  );
-  const toggle = (index: number, on: boolean) => {
-    const items = content.items
-      .map((_, itemIndex) => itemIndex)
-      .filter((itemIndex) => (itemIndex === index ? on : checked.has(itemIndex)));
-    setPending({ over: response, items });
-    void actions.update(entry, { type: "respond", response: { type: "checked", items } });
-  };
+  const { checked, toggle } = useChecklistTicks(entry, content.items.length, actions.update);
   return (
     <>
       <div className="flex items-baseline justify-between gap-3">

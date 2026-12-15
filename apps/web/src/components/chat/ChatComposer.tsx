@@ -214,6 +214,8 @@ import {
 } from "./ComposerAttachmentStrip";
 import { ComposerPrimaryActions } from "./ComposerPrimaryActions";
 import { ComposerFooterPrimaryActions } from "./ComposerFooterControls";
+import { ComposerDictationButton } from "./ComposerDictationButton";
+import { promptEditBetween } from "./composerDictation";
 import { ComposerPendingUserInputPanel } from "./ComposerPendingUserInputPanel";
 import { ComposerPlanFollowUpBanner } from "./ComposerPlanFollowUpBanner";
 import { resolveComposerMenuActiveItemId } from "./composerMenuHighlight";
@@ -1860,6 +1862,21 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       contextIds: isLiteralPendingAnswer ? [] : collectInlineContextIds(promptRef.current),
     };
   };
+  const readDictationDraftStable = useStableCallback(() => {
+    if (activePendingIsResponding || isChoiceOnlyPendingQuestion || projectSelectionRequired) {
+      return null;
+    }
+    const cursor = readComposerSnapshot().expandedCursor;
+    return { text: promptRef.current, selection: { start: cursor, end: cursor } };
+  });
+  const commitDictationDraftStable = useStableCallback(
+    (text: string, selection: { start: number; end: number }) => {
+      const edit = promptEditBetween(promptRef.current, text);
+      applyPromptReplacement(edit.start, edit.end, edit.text, {
+        expandedCursorAfterReplace: selection.end,
+      });
+    },
+  );
   const readComposerSnapshotStable = useStableCallback(readComposerSnapshot);
 
   const resolveActiveComposerTrigger = (): {
@@ -3586,6 +3603,12 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                   >
                     {composerControls}
                   </div>
+                  <ComposerDictationButton
+                    environmentId={environmentId}
+                    ownerKey={composerDraftTargetKey}
+                    readDraft={readDictationDraftStable}
+                    commitDraft={commitDictationDraftStable}
+                  />
                   <ComposerFooterPrimaryActions
                     compact={isComposerPrimaryActionsCompact}
                     canOperateThread={canOperateThread}

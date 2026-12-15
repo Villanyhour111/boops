@@ -90,11 +90,16 @@ export function useSidebarSectionDnd(
   };
 }
 
+/** Whether a bot row, not a section, is being dragged. */
+export function useSidebarItemDragActive() {
+  const { active } = useDndContext();
+  return (active?.data.current as SidebarDragData | undefined)?.kind === "item";
+}
+
 /** A default list's header: dropping a row here takes it out of its section. */
 export function useSidebarUnsortedDrop(id: string) {
-  const { active } = useDndContext();
   const droppable = useDroppable({ id, data: { kind: "unsorted" } satisfies SidebarDropData });
-  const isItem = (active?.data.current as SidebarDragData | undefined)?.kind === "item";
+  const isItem = useSidebarItemDragActive();
   return { setNodeRef: droppable.setNodeRef, isOver: droppable.isOver && isItem };
 }
 

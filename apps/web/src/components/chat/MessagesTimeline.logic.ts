@@ -3,6 +3,7 @@ import { worktreeSetupAgentStarted } from "@t3tools/client-runtime/worktree-setu
 import {
   foldRepeatedRoutineRuns,
   picksUpConversation,
+  readsAsEventLine,
   resolveUserMessagePresentation,
   withoutSilentRoutineWakes,
 } from "@t3tools/client-runtime/user-message";
@@ -623,6 +624,8 @@ type MessagesTimelineRowContent =
       continuesSteer?: boolean;
       /** A time marker heads this message, so it need not repeat the time. */
       timeMarkerAbove?: true;
+      /** A one-line event (routine wake, call recap) that stands in for the time marker. */
+      marksTime?: true;
       /** On a call's transcript: what the bot did on the call, folded out of the conversation. */
       callWork?: ReadonlyArray<BotCallWorkEntry<ChatMessage>>;
       /** In a bot's conversation, the tapbacks on this message. */
@@ -2584,17 +2587,38 @@ function directMessageRows(
 function withTimeMarkers(rows: ReadonlyArray<MessagesTimelineRow>): MessagesTimelineRow[] {
   let previous: Date | null = null;
   return rows.flatMap((row): MessagesTimelineRow[] => {
-    if (row.kind === "working" || row.createdAt === null) return [row];
+    // A fold of earlier runs sits right above the newest run, whose line carries the time.
+    if (row.kind === "working" || row.kind === "routine-runs" || row.createdAt === null) {
+      return [row];
+    }
     const at = new Date(row.createdAt);
     if (Number.isNaN(at.getTime())) return [row];
     const quiet = picksUpConversation(previous, at);
     previous = at;
     if (!quiet) return [row];
+    if (row.kind === "message" && readsAsEventLine(row.message)) {
+      return [{ ...row, marksTime: true }];
+    }
     return [
       { kind: "time-marker", id: `time-marker:${row.id}`, createdAt: row.createdAt },
       row.kind === "message" ? { ...row, timeMarkerAbove: true } : row,
     ];
   });
+}
+
+/** The row that shows a timeline entry, including the fold of earlier routine runs holding it. */
+export function timelineRowIndexForEntry(
+  rows: ReadonlyArray<MessagesTimelineRow>,
+  entryId: string,
+): number {
+  return rows.findIndex(
+    (row) =>
+      row.id === entryId ||
+      (row.kind === "routine-runs" &&
+        row.runs.some(
+          (run) => run.wake.id === entryId || run.replies.some((reply) => reply.id === entryId),
+        )),
+  );
 }
 
 function timelineRowIsOwnUserMessage(
@@ -3134,6 +3158,7 @@ function isRowUnchanged(a: MessagesTimelineRow, b: MessagesTimelineRow): boolean
         a.groupedWithPrevious === bm.groupedWithPrevious &&
         a.continuesSteer === bm.continuesSteer &&
         a.timeMarkerAbove === bm.timeMarkerAbove &&
+        a.marksTime === bm.marksTime &&
         a.reactions === bm.reactions &&
         sameCallWork(a.callWork, bm.callWork)
       );

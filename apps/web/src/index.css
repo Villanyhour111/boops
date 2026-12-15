@@ -2078,6 +2078,12 @@ code {
   color: var(--info-foreground);
 }
 
+/* Inline links share one color; a file link's icon still tells its type. Bubbles keep their ink. */
+.chat-markdown .chat-markdown-file-link:not([data-state]) {
+  --context-chip-ink: var(--context-chip-message-ink, var(--info-foreground));
+  --document-icon-stroke: var(--context-chip-message-ink, var(--context-chip-accent));
+}
+
 .chat-markdown
   a:not(
     .chat-markdown-file-link,

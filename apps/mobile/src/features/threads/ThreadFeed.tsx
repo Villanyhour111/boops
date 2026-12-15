@@ -1754,6 +1754,8 @@ function ThreadAutomationMessageRow(props: {
   readonly backgroundThread: { readonly name: string; readonly threadId?: ThreadId } | undefined;
   /** Omitted where a time marker above already says when. */
   readonly timestampLabel: string | undefined;
+  /** The line heads a stretch of the conversation in place of a time marker. */
+  readonly marksTime: boolean;
   readonly expanded: boolean;
   readonly onToggle: () => void;
   readonly bubbleMaxWidth: number | "85%";
@@ -1773,7 +1775,7 @@ function ThreadAutomationMessageRow(props: {
       : routineLabelText(props.routine));
 
   return (
-    <View className="mb-5 items-center">
+    <View className={cn("mb-2 items-center", props.marksTime && "pt-3")}>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={
@@ -2507,7 +2509,14 @@ function renderFeedEntry(
                   ...(message.senderThreadId ? { threadId: message.senderThreadId } : {}),
                 }
           }
-          timestampLabel={showTimestamp ? timestampLabel : undefined}
+          timestampLabel={
+            entry.marksTime
+              ? formatTimeMarker(message.createdAt)
+              : showTimestamp
+                ? timestampLabel
+                : undefined
+          }
+          marksTime={entry.marksTime === true}
           expanded={props.expandedWorkRows[rowId] ?? false}
           onToggle={() => props.onToggleWorkRow(rowId, entry.id)}
           bubbleMaxWidth={props.duoColumns ? "85%" : props.userBubbleMaxWidth}
@@ -2527,7 +2536,8 @@ function renderFeedEntry(
         <BotCallRecapRow
           text={presentation.text}
           durationSeconds={presentation.call?.durationSeconds}
-          timestampLabel={timestampLabel}
+          timestampLabel={entry.marksTime ? formatTimeMarker(message.createdAt) : timestampLabel}
+          marksTime={entry.marksTime === true}
           expanded={props.expandedWorkRows[rowId] ?? false}
           onToggle={() => props.onToggleWorkRow(rowId, entry.id)}
           bubbleMaxWidth={props.duoColumns ? "85%" : props.userBubbleMaxWidth}

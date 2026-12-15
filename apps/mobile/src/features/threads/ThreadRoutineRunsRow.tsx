@@ -20,7 +20,7 @@ export function ThreadRoutineRunsRow(props: {
   const count = entry.runs.length;
   const countLabel = count === 1 ? "1 earlier run" : `${count} earlier runs`;
   return (
-    <View className="mb-5">
+    <View className="mb-2">
       <View className="items-center">
         <Pressable
           accessibilityRole="button"

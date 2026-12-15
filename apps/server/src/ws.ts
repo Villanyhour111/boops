@@ -11,6 +11,7 @@ import * as Connectors from "./connectors/Connectors.ts";
 import * as SidebarLayouts from "./sidebarLayout/SidebarLayouts.ts";
 import * as Artifacts from "./artifacts/Artifacts.ts";
 import * as ArtifactShares from "./artifacts/ArtifactShares.ts";
+import * as Dictation from "./dictation/Dictation.ts";
 import * as FurAvatars from "./furAvatars/FurAvatars.ts";
 import * as HomeFeed from "./homeFeed/HomeFeed.ts";
 import * as NotificationDeviceKeys from "./notifications/NotificationDeviceKeys.ts";
@@ -1576,6 +1577,7 @@ export const layerWsRpc = (
       const artifacts = yield* Artifacts.Artifacts;
       const artifactShares = yield* ArtifactShares.ArtifactShares;
       const furAvatars = yield* FurAvatars.FurAvatars;
+      const dictation = yield* Dictation.Dictation;
       const homeFeed = yield* HomeFeed.HomeFeed;
       const notificationDeviceKeys = yield* NotificationDeviceKeys.NotificationDeviceKeys;
       const startup = yield* ServerRuntimeStartup.ServerRuntimeStartup;
@@ -3066,6 +3068,7 @@ export const layerWsRpc = (
             ),
         [WS_METHODS.botsCallStart]: (input) => botCalls.start(input),
         [WS_METHODS.botsCallEnd]: (input) => botCalls.end(input),
+        [WS_METHODS.dictationTranscribe]: (input) => dictation.transcribe(input),
         [WS_METHODS.projectsCreateFromThread]: (input) =>
           scratchThreadPromotion
             .promote(input)

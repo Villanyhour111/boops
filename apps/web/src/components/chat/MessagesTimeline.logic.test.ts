@@ -25,11 +25,12 @@ import {
 } from "../../test-fixtures";
 import type { TurnDiffSummary } from "../../types";
 import { describe, expect, it } from "vite-plus/test";
-import { EnvironmentId, MessageId, RunId } from "@t3tools/contracts";
+import { EnvironmentId, MessageId, RunId, ScheduledTaskId } from "@t3tools/contracts";
 import { serializeAssistantCitation } from "@t3tools/shared/assistantCitations";
 import {
   computeStableMessagesTimelineRows,
   deriveMessagesTimelineRows,
+  timelineRowIndexForEntry,
   timelineTurnFoldRunIdsByEntryId,
   deriveMessagesTimelineRowsWithState,
   messageReactionsById,
@@ -2717,7 +2718,7 @@ describe("v2 run and attempt history", () => {
       ["assistant-final-entry", true, false],
     ]);
     expect(directMessage(true).at(-1)).toEqual(["working-indicator-row", "working"]);
-    // The marker's time stands for the row it heads, so a routine chip there drops its own.
+    // The marker's time stands for the row it heads, so that row drops its own.
     expect(
       deriveMessagesTimelineRows({
         timelineEntries,
@@ -2731,6 +2732,59 @@ describe("v2 run and attempt history", () => {
       ["assistant-thought-entry", undefined],
       ["assistant-final-entry", undefined],
     ]);
+    // A routine wake or call recap is one line that carries the marker's time itself, and
+    // earlier back-to-back runs of one routine fold above the newest without a marker.
+    const event = (id: string, at: string, extra: object) => ({
+      id,
+      kind: "message" as const,
+      createdAt: at,
+      message: {
+        id: id as never,
+        role: id.startsWith("reply") ? ("assistant" as const) : ("user" as const),
+        text: id,
+        runId: null,
+        createdAt: at,
+        updatedAt: at,
+        streaming: false,
+        ...extra,
+      },
+    });
+    const heartbeat = {
+      routine: {
+        taskId: ScheduledTaskId.make("heartbeat"),
+        name: "Heartbeat",
+        trigger: "interval",
+      },
+    } as const;
+    const eventRows = deriveMessagesTimelineRows({
+      timelineEntries: [
+        ...timelineEntries,
+        event("wake-1", "2026-01-01T03:00:00Z", heartbeat),
+        event("reply-1", "2026-01-01T03:00:10Z", {}),
+        event("wake-2", "2026-01-01T04:00:00Z", heartbeat),
+        event("reply-2", "2026-01-01T04:00:10Z", {}),
+        event("wake-3", "2026-01-01T05:00:00Z", heartbeat),
+        event("reply-3", "2026-01-01T05:00:10Z", {}),
+        event("recap", "2026-01-01T07:00:00Z", {
+          context: { call: { kind: "recap", durationSeconds: 60 } },
+        }),
+      ],
+      isWorking: false,
+      turnDiffSummaries: [],
+      supportsConversationRollback: false,
+      directMessage: true,
+    });
+    expect(
+      eventRows
+        .slice(4)
+        .map((row) => (row.kind === "message" ? [row.id, row.marksTime] : [row.id, row.kind])),
+    ).toEqual([
+      ["routine-runs:wake-1", "routine-runs"],
+      ["wake-3", true],
+      ["reply-3", undefined],
+      ["recap", true],
+    ]);
+    expect(timelineRowIndexForEntry(eventRows, "reply-2")).toBe(4);
 
     // Reactions reach their bubbles, and a new reaction replaces only the row it is on.
     const heart = [{ emoji: "❤️", by: { kind: "user" as const }, at: "2026-01-01T00:00:00.000Z" }];

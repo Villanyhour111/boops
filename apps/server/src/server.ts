@@ -159,6 +159,7 @@ import * as SidebarLayouts from "./sidebarLayout/SidebarLayouts.ts";
 import * as Artifacts from "./artifacts/Artifacts.ts";
 import * as ArtifactShareHttp from "./artifacts/shareHttp.ts";
 import * as ArtifactShares from "./artifacts/ArtifactShares.ts";
+import * as Dictation from "./dictation/Dictation.ts";
 import * as FurAvatars from "./furAvatars/FurAvatars.ts";
 import * as HtmlRender from "./htmlRender/HtmlRender.ts";
 import * as ConnectorHttp from "./connectors/ConnectorHttp.ts";
@@ -1340,6 +1341,7 @@ const layerMakeServer = Layer.unwrap(
         ),
       ),
       Layer.provide(FurAvatars.layer.pipe(Layer.provide(PreviewBrowser.layer))),
+      Layer.provide(Dictation.layer),
       Layer.provideMerge(layerRuntimeServices),
       Layer.provideMerge(
         McpSessionRegistry.layer.pipe(

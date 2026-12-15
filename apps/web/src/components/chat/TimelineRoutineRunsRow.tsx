@@ -6,6 +6,7 @@ import { cn } from "~/lib/utils";
 import { formatDayAwareTimestamp } from "../../timestampFormat";
 import ChatMarkdown from "../ChatMarkdown";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "../ui/collapsible";
+import { findRevealRef } from "./markdownFindContext";
 import { MESSAGE_HEADING_LEVEL, MessageAuthorHeading } from "./TimelineRowParts";
 import { TimelineRowCtx, type TimelineRow } from "./timelineRowContext";
 
@@ -26,6 +27,8 @@ export function RoutineRunsTimelineRow({
     setExpanded(open);
   };
   const count = row.runs.length;
+  // Base UI only listens for `beforematch` on a panel mounted at its first render.
+  const revealRef = findRevealRef(() => toggle(true));
 
   return (
     <Collapsible
@@ -46,7 +49,7 @@ export function RoutineRunsTimelineRow({
           className={cn("size-3 shrink-0 transition-transform", expanded && "rotate-180")}
         />
       </CollapsibleTrigger>
-      <CollapsiblePanel className="w-full">
+      <CollapsiblePanel ref={revealRef} hiddenUntilFound={ctx.findActive} className="w-full">
         <ol className="mt-2 flex flex-col gap-3 rounded-2xl border border-border/70 p-3">
           {row.runs.map((run) => (
             <li key={run.wake.id} className="flex min-w-0 flex-col gap-1">
@@ -54,19 +57,21 @@ export function RoutineRunsTimelineRow({
                 {formatDayAwareTimestamp(run.wake.createdAt, ctx.timestampFormat)}
               </span>
               {run.replies.map((reply) => (
-                <ChatMarkdown
-                  key={reply.id}
-                  text={reply.text}
-                  cwd={ctx.markdownCwd}
-                  threadRef={ctx.threadRef ?? undefined}
-                  isStreaming={false}
-                  lineBreaks={shouldPreserveAssistantLineBreaks(reply.text)}
-                  skills={ctx.skills}
-                  headingLevelOffset={MESSAGE_HEADING_LEVEL}
-                  onUseArtifactTemplate={ctx.onUseArtifactTemplate}
-                  onRunShellCommand={ctx.onRunShellCommand}
-                  onImageExpand={ctx.onImageExpand}
-                />
+                // Find matches the reply's own entry, which has no row while folded here.
+                <div key={reply.id} data-thread-find-text="true" data-thread-find-entry={reply.id}>
+                  <ChatMarkdown
+                    text={reply.text}
+                    cwd={ctx.markdownCwd}
+                    threadRef={ctx.threadRef ?? undefined}
+                    isStreaming={false}
+                    lineBreaks={shouldPreserveAssistantLineBreaks(reply.text)}
+                    skills={ctx.skills}
+                    headingLevelOffset={MESSAGE_HEADING_LEVEL}
+                    onUseArtifactTemplate={ctx.onUseArtifactTemplate}
+                    onRunShellCommand={ctx.onRunShellCommand}
+                    onImageExpand={ctx.onImageExpand}
+                  />
+                </div>
               ))}
             </li>
           ))}
