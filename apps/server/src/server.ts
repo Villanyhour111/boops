@@ -158,6 +158,7 @@ import * as Connectors from "./connectors/Connectors.ts";
 import * as SidebarLayouts from "./sidebarLayout/SidebarLayouts.ts";
 import * as Artifacts from "./artifacts/Artifacts.ts";
 import * as BotWidgets from "./botWidgets/BotWidgets.ts";
+import * as BotWidgetPhoneRefresh from "./relay/BotWidgetPhoneRefresh.ts";
 import * as ArtifactShareHttp from "./artifacts/shareHttp.ts";
 import * as ArtifactShares from "./artifacts/ArtifactShares.ts";
 import * as Dictation from "./dictation/Dictation.ts";
@@ -1335,7 +1336,10 @@ const layerMakeServer = Layer.unwrap(
       Layer.provide(SidebarLayouts.layer),
       // Artifacts and the widgets that read their data: from /mcp (agents) and WebSocket (the panel).
       Layer.provide(
-        Layer.merge(ArtifactShares.layer, BotWidgets.layer).pipe(
+        Layer.merge(
+          ArtifactShares.layer,
+          BotWidgetPhoneRefresh.layer.pipe(Layer.provideMerge(BotWidgets.layer)),
+        ).pipe(
           Layer.provideMerge(Artifacts.layer),
           Layer.provide(HtmlRender.layer),
           Layer.provide(PreviewBrowser.layer),

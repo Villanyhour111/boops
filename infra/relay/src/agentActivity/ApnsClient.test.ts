@@ -368,8 +368,10 @@ describe("ApnsClient", () => {
       environment: "sandbox",
     } satisfies ApnsCredentials;
     const authorizations: Array<string> = [];
+    const pushTypes: Array<string> = [];
     const capturingHttpClient = HttpClient.make((request) => {
       authorizations.push(request.headers.authorization ?? "");
+      pushTypes.push(request.headers["apns-push-type"] ?? "");
       return Effect.succeed(
         HttpClientResponse.fromWeb(
           request,
@@ -405,6 +407,13 @@ describe("ApnsClient", () => {
       expect(authorizations).toHaveLength(3);
       expect(authorizations[1]).toBe(authorizations[0]);
       expect(authorizations[2]).not.toBe(authorizations[0]);
+      // A bot widget refresh wakes the app silently.
+      yield* apns.sendPushNotificationRequest({
+        credentials,
+        request: { token: "push-token", priority: "5", pushType: "background", payload: {} },
+        issuedAtUnixSeconds: window * 2,
+      });
+      expect(pushTypes).toEqual(["alert", "alert", "alert", "background"]);
       ApnsProviderTokens.__resetApnsProviderTokenCacheForTest();
     }).pipe(Effect.provide(layer));
   });

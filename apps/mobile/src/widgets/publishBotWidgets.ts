@@ -4,7 +4,8 @@ import { BotWidgetId, type EnvironmentId } from "@t3tools/contracts";
 import * as Linking from "expo-linking";
 
 import { appAtomRegistry } from "../state/atom-registry";
-import { botWidgetEnvironment } from "../state/botWidgets";
+import { awaitBotWidgetChange, botWidgetEnvironment, readAllBotWidgets } from "../state/botWidgets";
+import { environmentProjects } from "../state/projects";
 import {
   type BotWidgetPendingToggle,
   type BotWidgetProps,
@@ -45,8 +46,8 @@ export interface BotWidgetPublishInput {
 }
 
 let latest: BotWidgetPublishInput | null = null;
-let running = false;
-let rerun = false;
+let chain: Promise<void> = Promise.resolve();
+let queued = false;
 let lastWritten: string | null = null;
 let lastOptions: string | null = null;
 
@@ -123,25 +124,33 @@ async function publish(input: BotWidgetPublishInput) {
   lastWritten = json;
 }
 
-/** Publishes bot widgets to the Home Screen, one run at a time, always with the latest input. */
-export function requestBotWidgetPublish(input?: BotWidgetPublishInput) {
+/**
+ * Publishes bot widgets to the Home Screen, one run at a time, always with the latest input.
+ * Resolves when the run that covers this request finishes.
+ */
+export function requestBotWidgetPublish(input?: BotWidgetPublishInput): Promise<void> {
   if (input !== undefined) latest = input;
-  if (latest === null) return;
-  if (running) {
-    rerun = true;
-    return;
-  }
-  running = true;
-  const current = latest;
-  void publish(current)
-    .catch((error: unknown) => console.warn("Could not update bot widgets", error))
-    .finally(() => {
-      running = false;
-      if (rerun) {
-        rerun = false;
-        requestBotWidgetPublish();
-      }
-    });
+  if (latest === null || queued) return chain;
+  queued = true;
+  chain = chain
+    .then(() => {
+      queued = false;
+      return publish(latest!);
+    })
+    .catch((error: unknown) => console.warn("Could not update bot widgets", error));
+  return chain;
+}
+
+/** After a silent push: waits for the environment's new widgets, then republishes. */
+export async function refreshBotWidgetsForPush(environmentId: EnvironmentId): Promise<boolean> {
+  const changed = await awaitBotWidgetChange(environmentId);
+  const { widgets, loaded } = readAllBotWidgets();
+  if (!changed && !loaded) return false;
+  await requestBotWidgetPublish({
+    widgets,
+    projects: appAtomRegistry.get(environmentProjects.projectsAtom),
+  });
+  return changed;
 }
 
 /** Forces the next publish to write, after a Home Screen tap changed the stored props. */

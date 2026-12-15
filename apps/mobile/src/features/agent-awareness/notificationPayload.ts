@@ -154,3 +154,22 @@ export function extractAgentNotificationTaskThread(
   }
   return threadFromDeepLink(alertPath);
 }
+
+/** The environment a silent bot widget refresh push came from, or null for any other push. */
+export function extractBotWidgetRefreshEnvironment(payload: unknown): string | null {
+  if (typeof payload !== "object" || payload === null) return null;
+  const data = (payload as { readonly data?: unknown }).data;
+  if (typeof data !== "object" || data === null) return null;
+  const { dataString } = data as Record<string, unknown>;
+  if (typeof dataString !== "string") return null;
+  try {
+    const body: unknown = JSON.parse(dataString);
+    if (typeof body !== "object" || body === null) return null;
+    const { kind, environmentId } = body as Record<string, unknown>;
+    return kind === "bot-widgets" && typeof environmentId === "string" && environmentId.length > 0
+      ? environmentId
+      : null;
+  } catch {
+    return null;
+  }
+}
