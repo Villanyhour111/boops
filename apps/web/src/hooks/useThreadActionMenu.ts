@@ -104,9 +104,9 @@ export function useThreadActionMenu(input: {
   });
   const { copyToClipboard: copyThreadIdToClipboard } = useCopyToClipboard<{ threadId: ThreadId }>({
     onCopy: ({ threadId }) => {
-      toastManager.add({ type: "success", title: "Thread ID copied", description: threadId });
+      toastManager.add({ type: "success", title: "Conversation ID copied", description: threadId });
     },
-    onError: (error) => failureToast("Failed to copy thread ID", error),
+    onError: (error) => failureToast("Failed to copy conversation ID", error),
   });
 
   const openMenu = (position: { x: number; y: number }) => {
@@ -159,8 +159,8 @@ export function useThreadActionMenu(input: {
         !readEnvironmentScope(threadRef.environmentId, AuthOrchestrationOperateScope)
       ) {
         failureToast(
-          "Thread action unavailable",
-          new Error("This connection cannot change threads."),
+          "Conversation action unavailable",
+          new Error("This connection cannot change conversations."),
         );
         return;
       }
@@ -177,7 +177,7 @@ export function useThreadActionMenu(input: {
         if (!preset) return;
         const result = await snoozeThread(threadRef, preset.snoozedUntil);
         if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
-          failureToast("Failed to snooze thread", squashAtomCommandFailure(result));
+          failureToast("Failed to snooze conversation", squashAtomCommandFailure(result));
         }
         return;
       }
@@ -210,19 +210,21 @@ export function useThreadActionMenu(input: {
           return;
         }
         case "settle":
-          await reportFailure("Failed to settle thread", () => settleThread(threadRef));
+          await reportFailure("Failed to settle conversation", () => settleThread(threadRef));
           return;
         case "unsettle":
-          await reportFailure("Failed to un-settle thread", () => unsettleThread(threadRef));
+          await reportFailure("Failed to un-settle conversation", () => unsettleThread(threadRef));
           return;
         case "unsnooze":
-          await reportFailure("Failed to wake thread", () => unsnoozeThread(threadRef));
+          await reportFailure("Failed to wake conversation", () => unsnoozeThread(threadRef));
           return;
         case "pin":
-          await reportFailure("Failed to pin thread", () => pinThread(threadRef));
+          await reportFailure("Failed to pin conversation", () => pinThread(threadRef));
           return;
         case "unpin": {
-          await reportFailure("Failed to unpin thread", () => confirmAndUnpinThread(threadRef));
+          await reportFailure("Failed to unpin conversation", () =>
+            confirmAndUnpinThread(threadRef),
+          );
           return;
         }
         case "auto-settle:enabled":
@@ -236,7 +238,7 @@ export function useThreadActionMenu(input: {
           return;
         case "regenerate-title":
           if (isRegeneratingTitle) return;
-          await reportFailure("Failed to regenerate thread title", () =>
+          await reportFailure("Failed to regenerate conversation title", () =>
             updateThreadMetadata({
               environmentId: threadRef.environmentId,
               input: { threadId: threadRef.threadId, regenerateTitle: true },
@@ -266,7 +268,10 @@ export function useThreadActionMenu(input: {
               description: thread.title,
             });
           } else if (!isAtomCommandInterrupted(result)) {
-            failureToast("Could not turn thread into a project", squashAtomCommandFailure(result));
+            failureToast(
+              "Could not turn conversation into a project",
+              squashAtomCommandFailure(result),
+            );
           }
           return;
         }
@@ -277,7 +282,7 @@ export function useThreadActionMenu(input: {
               stackedThreadToast({
                 type: "error",
                 title: "Path unavailable",
-                description: "This thread does not have a workspace path to copy.",
+                description: "This conversation does not have a workspace path to copy.",
               }),
             );
             return;
@@ -308,7 +313,9 @@ export function useThreadActionMenu(input: {
           });
           if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
             failureToast(
-              didArchive ? "Thread archived, but navigation failed" : "Failed to archive thread",
+              didArchive
+                ? "Conversation archived, but navigation failed"
+                : "Failed to archive conversation",
               squashAtomCommandFailure(result),
             );
           }
@@ -320,7 +327,7 @@ export function useThreadActionMenu(input: {
               api.dialogs.confirm(
                 [
                   `Delete thread "${thread.title}"?`,
-                  "This permanently clears conversation history for this thread.",
+                  "This permanently clears conversation history for this conversation.",
                 ].join("\n"),
                 { variant: "destructive" },
               ),
@@ -334,7 +341,7 @@ export function useThreadActionMenu(input: {
             // A missing thread means cleanup failed after deletion; deleteThread already toasted that failure.
             readThreadShell(threadRef) !== null
           ) {
-            failureToast("Failed to delete thread", squashAtomCommandFailure(deleted));
+            failureToast("Failed to delete conversation", squashAtomCommandFailure(deleted));
           }
           return;
         }

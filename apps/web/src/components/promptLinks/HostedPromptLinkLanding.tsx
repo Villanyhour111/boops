@@ -46,12 +46,16 @@ function summarize(
       value:
         prompt.value === null
           ? {
-              title: "Open this thread",
+              title: "Open this conversation",
               description: "It opens in Boops if you're connected to the machine it runs on.",
               prompt: null,
               details: [],
             }
-          : { ...PROMPT_HEADER, prompt: prompt.value, details: ["Opens one of your threads."] },
+          : {
+              ...PROMPT_HEADER,
+              prompt: prompt.value,
+              details: ["Opens one of your conversations."],
+            },
     };
   }
   const link = parseNewThreadLink(url.search);

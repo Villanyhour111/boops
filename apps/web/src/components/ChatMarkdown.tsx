@@ -1105,7 +1105,7 @@ const CHAT_MARKDOWN_COMPONENTS = {
       return environmentId ? (
         <MarkdownThreadLink environmentId={environmentId} link={threadLink} label={label} />
       ) : (
-        <span>{label ?? "Thread"}</span>
+        <span>{label ?? "Conversation"}</span>
       );
     }
     const contextReference = href ? parseComposerContextHref(href) : null;

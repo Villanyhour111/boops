@@ -514,7 +514,7 @@ function AutomationMessageRow({ row }: { row: Extract<TimelineRow, { kind: "mess
             ) : null}
             {senderThreadId ? (
               <InlineButton onClick={() => ctx.onOpenThread(senderThreadId)} tone="muted">
-                Open thread
+                Open conversation
               </InlineButton>
             ) : null}
             <div className="flex items-center gap-0.5">
@@ -977,7 +977,7 @@ function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" 
     >
       {folded && senderThreadId ? (
         <InlineButton onClick={() => ctx.onOpenThread(senderThreadId)} tone="muted">
-          Open thread
+          Open conversation
         </InlineButton>
       ) : null}
       <Tooltip>

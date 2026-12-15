@@ -116,7 +116,7 @@ function ThreadLineageRowList(props: {
     <>
       {/* ScrollArea's max-height viewport measures badly inside this scrolling panel. */}
       <ul
-        aria-label="Related threads"
+        aria-label="Related conversations"
         className="m-0 max-h-[13.5rem] list-none overflow-y-auto overscroll-contain p-0 has-data-workflow-expanded:max-h-[min(28rem,55dvh)]"
       >
         {props.children}
@@ -189,7 +189,7 @@ function relationshipLabel(edge: ThreadRelationshipEdge, currentThreadId: Thread
   if (edge.kind === "subagent") {
     return edge.sourceThreadId === currentThreadId ? "Subagent" : "Parent agent";
   }
-  return edge.sourceThreadId === currentThreadId ? "Fork" : "Parent thread";
+  return edge.sourceThreadId === currentThreadId ? "Fork" : "Parent conversation";
 }
 
 function relationshipThreadTitle(input: {
@@ -306,7 +306,7 @@ function RemoteSubagentRow(props: {
             title={title}
             hint={
               environment === null
-                ? `Runs on ${remoteChild.label}. Connect to it to open the thread there.`
+                ? `Runs on ${remoteChild.label}. Connect to it to open the conversation there.`
                 : `Open on ${remoteChild.label}`
             }
           />
@@ -368,7 +368,7 @@ function DelegatedFromRow(props: {
             title={title}
             hint={
               environment === null
-                ? `Delegated from ${label ?? "a linked environment"}. Connect to it to open the parent thread.`
+                ? `Delegated from ${label ?? "a linked environment"}. Connect to it to open the parent conversation.`
                 : "Open parent agent"
             }
           />
@@ -908,7 +908,7 @@ export function ThreadRelationshipsPanel(props: {
                       size="icon-xs"
                       variant="ghost"
                       part="icon"
-                      aria-label="More thread actions"
+                      aria-label="More conversation actions"
                       disabled={busyAction !== null}
                     />
                   }

@@ -331,7 +331,7 @@ function LinkRequestDialog(props: {
       <WizardPopup>
         <WizardHeader
           title={pickMachine ? "Link a machine" : `Link ${targetName}`}
-          description="Agents here can then launch, message and wait on threads there. Revoke it in that machine's Connections."
+          description="Agents here can then launch, message and wait on conversations there. Revoke it in that machine's Connections."
         >
           {steps.length > 1 && !useExisting ? (
             <WizardSteps

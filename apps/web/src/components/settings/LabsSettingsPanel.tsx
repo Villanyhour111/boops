@@ -36,7 +36,7 @@ function GuestLinksRowWithSignIn() {
   return (
     <SettingsRow
       {...searchableSetting("guest-links")}
-      description="Share a thread with a guest who watches it live in their browser and sends messages you approve. Sign in to Boops Connect to use guest links."
+      description="Share a conversation with a guest who watches it live in their browser and sends messages you approve. Sign in to Boops Connect to use guest links."
       control={
         <Button size="sm" variant="outline" onClick={openAuthPrompt}>
           Sign in
@@ -67,8 +67,8 @@ function GuestLinksRow() {
       managed={settings.guestSharingEnabled ? undefined : connectDenial}
       description={
         <>
-          Share a thread with a guest who watches it live in their browser and sends messages you
-          approve. Needs Boops Connect: sign in and link this machine in{" "}
+          Share a conversation with a guest who watches it live in their browser and sends messages
+          you approve. Needs Boops Connect: sign in and link this machine in{" "}
           <Link to="/settings/access" className="underline underline-offset-2">
             Sharing & access
           </Link>

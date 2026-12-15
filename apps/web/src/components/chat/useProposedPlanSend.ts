@@ -373,7 +373,7 @@ export function useImplementPlanInNewThread(input: ImplementPlanInNewThreadInput
       });
       if (cleanupResult._tag === "Failure" && !isAtomCommandInterrupted(cleanupResult)) {
         console.warn(
-          "Failed to clean up implementation thread after start failure.",
+          "Failed to clean up implementation conversation after start failure.",
           squashAtomCommandFailure(cleanupResult),
         );
       }
@@ -382,11 +382,11 @@ export function useImplementPlanInNewThread(input: ImplementPlanInNewThreadInput
         toastManager.add(
           stackedThreadToast({
             type: "error",
-            title: "Could not start implementation thread",
+            title: "Could not start implementation conversation",
             description:
               error instanceof Error
                 ? error.message
-                : "An error occurred while creating the new thread.",
+                : "An error occurred while creating the new conversation.",
           }),
         );
       }
