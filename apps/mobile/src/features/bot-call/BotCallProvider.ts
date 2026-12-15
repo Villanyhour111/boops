@@ -95,13 +95,6 @@ const botCallAtom = Atom.make((get) => {
       // react-native-webrtc mirrors the browser API the controller is written against.
       createPeerConnection: () => {
         const pc = new RTCPeerConnection();
-        // DEBUG(bot-call-drop): remove before commit.
-        pc.addEventListener("connectionstatechange", () =>
-          console.log("[bot-call-debug] connectionState", pc.connectionState),
-        );
-        pc.addEventListener("iceconnectionstatechange", () =>
-          console.log("[bot-call-debug] iceConnectionState", pc.iceConnectionState),
-        );
         meterCall(pc);
         return pc as unknown as BotCallPeerConnection;
       },

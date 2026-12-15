@@ -119,7 +119,6 @@ export class BotCallSession {
 
   /** The system ended the call, from the lock screen or by answering another call. */
   endedBySystem(id: string): void {
-    console.log("[bot-call-debug] endedBySystem", id);
     if (this.snapshot.call?.id !== id) return;
     this.endedNatively = true;
     this.hangUp();
@@ -166,13 +165,6 @@ export class BotCallSession {
   }
 
   private onState(state: BotCallState): void {
-    // DEBUG(bot-call-drop): remove before commit.
-    console.log(
-      "[bot-call-debug] state",
-      state.phase,
-      state.error?.message ?? "",
-      new Error().stack?.split("\n").slice(1, 6).join(" | "),
-    );
     const call = this.snapshot.call;
     if (call === null) return;
     if (state.phase === "live" && !this.reportedConnected) {

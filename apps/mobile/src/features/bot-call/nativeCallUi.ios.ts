@@ -54,17 +54,7 @@ export function createNativeCallUi(handlers: NativeCallUiHandlers): NativeCallUi
   RNCallKeep.addEventListener("didDeactivateAudioSession", () => {
     RTCAudioSession.audioSessionDidDeactivate();
   });
-  RNCallKeep.addEventListener("didActivateAudioSession", () =>
-    console.log("[bot-call-debug] callkit audio activated"),
-  );
-  RNCallKeep.addEventListener("didDeactivateAudioSession", () =>
-    console.log("[bot-call-debug] callkit audio deactivated"),
-  );
-  RNCallKeep.addEventListener("startCallFailed", (e) =>
-    console.log("[bot-call-debug] callkit startCallFailed", JSON.stringify(e)),
-  );
   RNCallKeep.addEventListener("endCall", ({ callUUID }) => {
-    console.log("[bot-call-debug] callkit endCall", callUUID, "active", activeId);
     if (callUUID === activeId) {
       activeId = null;
       handlers.onEnded(callUUID);
