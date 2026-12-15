@@ -99,9 +99,9 @@ export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind
             {markdown}
           </div>
           {row.message.streaming ? null : (
-            // Fine pointers float the actions over the bubble's top corner so the bubble can use
+            // Fine pointers float the actions on the bubble's bottom edge so the bubble can use
             // the full column; touch keeps them inline because there is no hover to reveal them.
-            <div className="flex shrink-0 items-center gap-1 opacity-0 transition-opacity duration-200 pointer-coarse:opacity-100 focus-within:opacity-100 group-hover/assistant:opacity-100 pointer-fine:absolute pointer-fine:end-2 pointer-fine:top-0 pointer-fine:z-10 pointer-fine:-translate-y-1/2 pointer-fine:rounded-full pointer-fine:border pointer-fine:border-border pointer-fine:bg-popover pointer-fine:px-1.5 pointer-fine:shadow-xs pointer-fine:pointer-events-none pointer-fine:group-hover/assistant:pointer-events-auto pointer-fine:focus-within:pointer-events-auto">
+            <div className="flex shrink-0 items-center gap-1 opacity-0 transition-opacity duration-200 pointer-coarse:opacity-100 focus-within:opacity-100 group-hover/assistant:opacity-100 pointer-fine:absolute pointer-fine:start-3 pointer-fine:bottom-0 pointer-fine:z-10 pointer-fine:translate-y-1/2 pointer-fine:rounded-full pointer-fine:border pointer-fine:border-border pointer-fine:bg-popover pointer-fine:px-1.5 pointer-fine:shadow-xs pointer-fine:pointer-events-none pointer-fine:group-hover/assistant:pointer-events-auto pointer-fine:focus-within:pointer-events-auto">
               <MessageReactionTrigger controller={reaction} />
               {text ? <MessageCopyButton text={text} variant="ghost" /> : null}
               <Tooltip>
