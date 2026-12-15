@@ -311,6 +311,7 @@ import { ThreadTypingRow } from "./thread-typing-row";
 import { htmlRenderFrameHeight } from "@t3tools/shared/htmlRender";
 import { htmlRenderRowHeight, ThreadHtmlRender } from "./HtmlRenderWebView";
 import { ThreadArtifactCard } from "../artifacts/ThreadArtifactCard";
+import { ThreadWidgetCard } from "../artifacts/ThreadWidgetCard";
 import { ThreadMcpApp } from "./McpAppWebView";
 import { assetEnvironment, useAssetUrl, useRefreshAssetUrl } from "../../state/assets";
 import { useAtomQueryRunner } from "../../state/use-atom-query-runner";
@@ -2233,6 +2234,14 @@ function renderFeedEntry(
         artifact={entry.artifact}
         iconColor={iconSubtleColor}
       />
+    );
+  }
+
+  if (entry.type === "widget") {
+    return (
+      <View className="px-1">
+        <ThreadWidgetCard environmentId={props.environmentId} widget={entry.widget} />
+      </View>
     );
   }
 

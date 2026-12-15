@@ -55,6 +55,7 @@ import {
 } from "../../types";
 import {
   type ArtifactReference,
+  type BotWidgetReference,
   idleCompactionOf,
   isCompactionCommandMessage,
   isTellUserToolName,
@@ -99,6 +100,7 @@ function timelineEntryRunId(entry: TimelineEntry): RunId | null {
   if (
     entry.kind === "html-render" ||
     entry.kind === "artifact" ||
+    entry.kind === "widget" ||
     entry.kind === "mcp-app" ||
     entry.kind === "sent-message"
   ) {
@@ -667,6 +669,12 @@ type MessagesTimelineRowContent =
       artifact: ArtifactReference;
     }
   | {
+      kind: "widget";
+      id: string;
+      createdAt: string;
+      widget: BotWidgetReference;
+    }
+  | {
       kind: "sent-message";
       id: string;
       createdAt: string;
@@ -881,6 +889,7 @@ function deriveSupersededAttemptFolds(
       (entry.kind === "event" && entry.projectedItem.item.type === "handoff") ||
       entry.kind === "html-render" ||
       entry.kind === "artifact" ||
+      entry.kind === "widget" ||
       entry.kind === "mcp-app" ||
       entry.kind === "sent-message" ||
       timelineEntryIsPersistentResourceCard(entry) ||
@@ -2093,6 +2102,16 @@ export function deriveMessagesTimelineRows(input: {
       continue;
     }
 
+    if (timelineEntry.kind === "widget") {
+      nextRows.push({
+        kind: "widget",
+        id: timelineEntry.id,
+        createdAt: timelineEntry.createdAt,
+        widget: timelineEntry.widget,
+      });
+      continue;
+    }
+
     if (timelineEntry.kind === "sent-message") {
       nextRows.push({
         kind: "sent-message",
@@ -2519,6 +2538,7 @@ function directMessageRows(
         case "proposed-plan":
         case "html-render":
         case "artifact":
+        case "widget":
         case "sent-message":
         case "mcp-app":
         case "answered-question":
@@ -3083,6 +3103,15 @@ function isRowUnchanged(a: MessagesTimelineRow, b: MessagesTimelineRow): boolean
         a.artifact.artifactId === ba.artifact.artifactId &&
         a.artifact.title === ba.artifact.title &&
         a.artifact.version === ba.artifact.version
+      );
+    }
+
+    case "widget": {
+      const bw = b as typeof a;
+      return (
+        a.createdAt === bw.createdAt &&
+        a.widget.widgetId === bw.widget.widgetId &&
+        a.widget.title === bw.widget.title
       );
     }
 

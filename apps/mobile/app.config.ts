@@ -190,6 +190,22 @@ const widgetsPlugin: NonNullable<ExpoConfig["plugins"]>[number] = [
         },
       },
       {
+        name: "BotWidget",
+        displayName: "Bot widget",
+        description: "A widget one of your bots made for you.",
+        android: null,
+        ios: {
+          supportedFamilies: [
+            "systemSmall",
+            "systemMedium",
+            "systemLarge",
+            "accessoryRectangular",
+            "accessoryCircular",
+            "accessoryInline",
+          ],
+        },
+      },
+      {
         name: "AgentActivity",
         displayName: "Agent Activity",
         description: "Shows the current state of active Boops agents.",

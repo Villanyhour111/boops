@@ -2,6 +2,7 @@ import type { ThreadStructure, ThreadStructureRuntime } from "@t3tools/client-ru
 import { resolveThreadWorkingStartedAt } from "@t3tools/client-runtime/state/models";
 import {
   type ArtifactReference,
+  type BotWidgetReference,
   type AssetResource,
   type OrchestrationV2Checkpoint,
   type OrchestrationV2ExecutionNode,
@@ -29,6 +30,7 @@ import { turnItemDetailRevision } from "@t3tools/client-runtime/work-log/item-de
 import type { McpAppReference } from "@t3tools/shared/mcpApp";
 import {
   artifactFromToolItem,
+  widgetFromToolItem,
   htmlRenderFromToolItem,
   mcpAppFromToolItem,
   sentMessageFromToolItem,
@@ -145,6 +147,13 @@ export type TimelineEntry = (
       readonly createdAt: string;
       readonly runId: RunId | null;
       readonly artifact: ArtifactReference;
+    }
+  | {
+      readonly id: string;
+      readonly kind: "widget";
+      readonly createdAt: string;
+      readonly runId: RunId | null;
+      readonly widget: BotWidgetReference;
     }
   | {
       readonly id: string;
@@ -748,6 +757,22 @@ export function deriveTimelineEntriesFromVisibleTurnItems(
         createdAt,
         runId: item.runId,
         artifact,
+        ...attemptMetadata,
+      });
+      continue;
+    }
+
+    const widget =
+      item.type === "dynamic_tool" && item.status === "completed"
+        ? widgetFromToolItem(item)
+        : undefined;
+    if (widget !== undefined) {
+      entries.push({
+        id: item.id,
+        kind: "widget",
+        createdAt,
+        runId: item.runId,
+        widget,
         ...attemptMetadata,
       });
       continue;

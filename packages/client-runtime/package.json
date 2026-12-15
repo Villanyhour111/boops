@@ -175,6 +175,10 @@
       "types": "./src/furAvatarPlayback.ts",
       "default": "./src/furAvatarPlayback.ts"
     },
+    "./state/botWidgets": {
+      "types": "./src/state/botWidgets.ts",
+      "default": "./src/state/botWidgets.ts"
+    },
     "./state/homeFeed": {
       "types": "./src/state/homeFeed.ts",
       "default": "./src/state/homeFeed.ts"
