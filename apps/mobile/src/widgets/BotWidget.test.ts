@@ -22,6 +22,7 @@ const COMPONENTS = [
   "Spacer",
   "Text",
   "VStack",
+  "ZStack",
 ];
 const MODIFIERS = [
   "accessibilityLabel",
@@ -142,5 +143,35 @@ describe("bot widget layout", () => {
       { text: "Eggs", done: true },
     ]);
     expect(patch.pending).toMatchObject([{ ref: "env/w1", path: "tasks", index: 1, done: true }]);
+  });
+
+  it("a ring's percentage survives the extension and a line chart spans its own range", () => {
+    const layout = extensionLayout();
+    const props: BotWidgetProps = {
+      order: ["env/w1"],
+      widgets: {
+        "env/w1": entry({
+          data: { spent: 69, btc: [90, 100, 95] },
+          layouts: {
+            medium: {
+              type: "row",
+              children: [
+                { type: "progress", value: "{spent}", total: 100, style: "ring" },
+                { type: "chart", points: "{btc}" },
+                { type: "chart", points: "{btc}", style: "bar" },
+              ],
+            },
+          },
+        }),
+      },
+    };
+    const root = layout(props, { widgetFamily: "systemMedium" });
+    // The extension renders Gauge without its label slots, so the percentage must be a plain child.
+    expect(texts(root)).toContain("69%");
+    const [line, bar] = nodes(root)
+      .filter((node) => node.type === "Chart")
+      .map((node) => (node.props.data as Array<{ y: number }>).map((point) => point.y));
+    expect(line).toEqual([1.5, 11.5, 6.5]);
+    expect(bar).toEqual([90, 100, 95]);
   });
 });
