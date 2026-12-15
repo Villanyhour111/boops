@@ -4,10 +4,10 @@ import { useState } from "react";
 
 import { BotListPanel } from "../components/bots/BotSidebar";
 import { openCreateBotDialog } from "../components/CreateBotDialog";
+import { HomeEmptyState } from "../components/bots/HomeEmptyState";
 import { HomeFeed } from "../components/homeFeed/HomeFeed";
 import { HostedEmptyState } from "../components/HostedEmptyState";
 import { Button } from "../components/ui/button";
-import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "../components/ui/empty";
 import { SidebarInset, useSidebar } from "../components/ui/sidebar";
 import { Toggle, ToggleGroup } from "../components/ui/toggle-group";
 import { WorkspacePageHeader } from "../components/WorkspacePageHeader";
@@ -80,20 +80,7 @@ function BotHome() {
       ) : hasBots ? (
         <HomeFeed />
       ) : bootstrapped ? (
-        <Empty className="flex-1">
-          <EmptyHeader>
-            <EmptyTitle>No bots yet</EmptyTitle>
-            <EmptyDescription>
-              Add a bot to start talking to it from any of your devices.
-            </EmptyDescription>
-            <div className="mt-5 flex justify-center">
-              <Button size="sm" onClick={openCreateBotDialog}>
-                <PlusIcon className="size-4" />
-                Add bot
-              </Button>
-            </div>
-          </EmptyHeader>
-        </Empty>
+        <HomeEmptyState />
       ) : null}
     </SidebarInset>
   );
