@@ -59,7 +59,9 @@ export function botWidgetLayout(props: BotWidgetProps, environment: BotWidgetEnv
     : environment.configuration
       ? environment.configuration.widget
       : undefined;
-  const ref = configured && props.widgets && props.widgets[configured] ? configured : refs[0];
+  // "newest" and older placements without a choice show the newest; a picked widget stays put.
+  const picked = configured !== undefined && configured !== null && configured.indexOf("/") > 0;
+  const ref = picked ? configured : refs[0];
   const entry = ref && props.widgets ? props.widgets[ref] : undefined;
   const monochrome =
     environment.widgetRenderingMode !== undefined &&
@@ -75,13 +77,11 @@ export function botWidgetLayout(props: BotWidgetProps, environment: BotWidgetEnv
     return (
       <VStack alignment="leading" spacing={4}>
         <Text modifiers={[font({ textStyle: "headline" })]}>
-          {refs.length === 0 ? "No bot widgets yet" : "Widget removed"}
+          {picked ? "Widget removed" : "No bot widgets yet"}
         </Text>
         {lockScreen ? null : (
           <Text modifiers={[font({ textStyle: "caption" }), foregroundStyle("secondary")]}>
-            {refs.length === 0
-              ? "Ask a bot in Boops to make you one."
-              : "Edit this widget to pick another."}
+            {picked ? "Edit this widget to pick another." : "Ask a bot in Boops to make you one."}
           </Text>
         )}
       </VStack>
@@ -677,4 +677,4 @@ export function botWidgetLayout(props: BotWidgetProps, environment: BotWidgetEnv
   );
 }
 
-export default createWidget("BotWidget", botWidgetLayout);
+export default createWidget<BotWidgetProps, BotWidgetConfiguration>("BotWidget", botWidgetLayout);

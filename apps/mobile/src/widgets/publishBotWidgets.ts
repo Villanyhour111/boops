@@ -48,6 +48,7 @@ let latest: BotWidgetPublishInput | null = null;
 let running = false;
 let rerun = false;
 let lastWritten: string | null = null;
+let lastOptions: string | null = null;
 
 /** Saves taps made on the Home Screen; resolves the ones still waiting. */
 async function flushPending(
@@ -101,6 +102,20 @@ async function publish(input: BotWidgetPublishInput) {
     }),
     pending,
   );
+  // What Edit Widget lists: the newest, then each widget with its bot.
+  const options = [
+    { name: "Newest", value: "newest" },
+    ...props.order.map((ref) => ({
+      name: props.widgets[ref]!.title,
+      value: ref,
+      subtitle: props.widgets[ref]!.bot,
+    })),
+  ];
+  const optionsJson = JSON.stringify(options);
+  if (optionsJson !== lastOptions) {
+    widget.setConfigurationParameterEnum("widget", options);
+    lastOptions = optionsJson;
+  }
   const json = JSON.stringify(props);
   // Each write reloads the widget, and background reloads come from a daily budget.
   if (json === lastWritten) return;
