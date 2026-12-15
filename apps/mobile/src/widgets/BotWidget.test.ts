@@ -25,6 +25,7 @@ const COMPONENTS = [
 ];
 const MODIFIERS = [
   "accessibilityLabel",
+  "buttonStyle",
   "clipShape",
   "font",
   "foregroundStyle",
@@ -108,11 +109,10 @@ describe("bot widget layout", () => {
       configuration: { widget: "env/gone" },
     });
     expect(texts(removed)).toEqual(["Widget removed", "Edit this widget to pick another."]);
-    const newest = layout(props, {
-      widgetFamily: "systemSmall",
-      configuration: { widget: "newest" },
-    });
-    expect(texts(newest)).toEqual(["Us vs Ana", "7"]);
+    for (const widget of ["Newest", "newest"]) {
+      const newest = layout(props, { widgetFamily: "systemSmall", configuration: { widget } });
+      expect(texts(newest)).toEqual(["Us vs Ana", "7"]);
+    }
   });
 
   it("a checklist tap returns the toggled data and queues the tap for the app", () => {

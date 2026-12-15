@@ -105,7 +105,7 @@ async function publish(input: BotWidgetPublishInput) {
   );
   // What Edit Widget lists: the newest, then each widget with its bot.
   const options = [
-    { name: "Newest", value: "newest" },
+    { name: "Newest", value: "Newest" },
     ...props.order.map((ref) => ({
       name: props.widgets[ref]!.title,
       value: ref,
