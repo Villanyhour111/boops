@@ -150,6 +150,14 @@ it.effect("caps open cards per bot, but updating a card by its key is always all
       });
       assert.strictEqual(updated?.content.title, "changed");
       assert.lengthOf(yield* feed.listForBot(bot), HOME_FEED_MAX_LIVE_CARDS_PER_BOT);
+      // Posting the same card again renews it without moving it up the feed.
+      yield* TestClock.adjust("30 hours");
+      const [renewed] = yield* feed.post({
+        projectId: bot,
+        cards: [{ key: keys[0]!, content: note("changed") }],
+      });
+      assert.strictEqual(renewed?.updatedAt, updated?.updatedAt);
+      assert.isAbove(Date.parse(renewed!.expiresAt), Date.parse(updated!.expiresAt));
     }),
   ),
 );
@@ -229,11 +237,42 @@ it.effect("answering a question tells the bot's conversation once and records th
       assert.include(messages[0]?.text, "Tacos");
       const [stored] = yield* feed.listForBot(bot);
       assert.deepStrictEqual(stored?.response, { type: "answer", text: "Tacos" });
+      const shown = yield* feed.subscribe.pipe(Stream.runHead);
+      assert.lengthOf(Option.getOrThrow(shown).cards, 0);
       // An answered card no longer takes one of the bot's slots.
       yield* feed.post({
         projectId: bot,
         cards: [1, 2, 3].map((i) => ({ key: key(`n${i}`), content: note("n") })),
       });
+    }),
+  ),
+);
+
+it.effect("an event card comes off the feed when it ends, and an ended one is refused", () =>
+  run(() =>
+    Effect.gen(function* () {
+      const feed = yield* HomeFeed.HomeFeed;
+      const at = (hours: number) =>
+        DateTime.formatIso(DateTime.makeUnsafe(START + hours * 60 * 60 * 1000));
+      const [withEnd, withoutEnd] = yield* feed.post({
+        projectId: bot,
+        cards: [
+          {
+            key: key("dentist"),
+            content: { type: "event", title: "Dentist", at: at(2), endsAt: at(3) },
+          },
+          { key: key("call"), content: { type: "event", title: "Call", at: at(2) } },
+        ],
+      });
+      assert.strictEqual(withEnd?.expiresAt, at(3));
+      assert.strictEqual(withoutEnd?.expiresAt, at(3));
+      const ended = yield* Effect.flip(
+        feed.post({
+          projectId: bot,
+          cards: [{ key: key("past"), content: { type: "event", title: "Past", at: at(-2) } }],
+        }),
+      );
+      assert.include(ended.message, "already ended");
     }),
   ),
 );
