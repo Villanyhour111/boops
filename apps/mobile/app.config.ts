@@ -195,6 +195,20 @@ const widgetsPlugin: NonNullable<ExpoConfig["plugins"]>[number] = [
         description: "A widget one of your bots made for you.",
         android: null,
         ios: {
+          // The app replaces the options with the user's bot widgets as they change.
+          configuration: {
+            title: "Bot widget",
+            description: "Pick which bot widget to show.",
+            parameters: {
+              widget: {
+                title: "Widget",
+                type: "enum",
+                dynamic: true,
+                values: [{ name: "Newest", value: "newest" }],
+                default: "newest",
+              },
+            },
+          },
           supportedFamilies: [
             "systemSmall",
             "systemMedium",

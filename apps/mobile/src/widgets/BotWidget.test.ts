@@ -102,6 +102,17 @@ describe("bot widget layout", () => {
     expect(texts(medium)).toEqual(["Us vs Ana", "7"]);
     const inline = layout(props, { widgetFamily: "accessoryInline" });
     expect(texts(inline)).toEqual(["Groceries"]);
+    // A placement the user pointed at a deleted widget says so instead of showing another one.
+    const removed = layout(props, {
+      widgetFamily: "systemSmall",
+      configuration: { widget: "env/gone" },
+    });
+    expect(texts(removed)).toEqual(["Widget removed", "Edit this widget to pick another."]);
+    const newest = layout(props, {
+      widgetFamily: "systemSmall",
+      configuration: { widget: "newest" },
+    });
+    expect(texts(newest)).toEqual(["Us vs Ana", "7"]);
   });
 
   it("a checklist tap returns the toggled data and queues the tap for the app", () => {
