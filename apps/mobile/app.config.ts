@@ -204,8 +204,9 @@ const widgetsPlugin: NonNullable<ExpoConfig["plugins"]>[number] = [
                 title: "Widget",
                 type: "enum",
                 dynamic: true,
-                values: [{ name: "Newest", value: "newest" }],
-                default: "newest",
+                // iOS shows a string default raw before options load, so the value reads as its label.
+                values: [{ name: "Newest", value: "Newest" }],
+                default: "Newest",
               },
             },
           },

@@ -13,6 +13,7 @@ import {
 } from "@expo/ui/swift-ui";
 import {
   accessibilityLabel,
+  buttonStyle,
   clipShape,
   font,
   foregroundStyle,
@@ -375,6 +376,8 @@ export function botWidgetLayout(props: BotWidgetProps, environment: BotWidgetEnv
                   return toggled(path as string, index, !done);
                 }}
                 modifiers={[
+                  // Widgets default to a bordered capsule that truncates rows in the small size.
+                  buttonStyle("plain"),
                   accessibilityLabel(`${text(item.text)}, ${done ? "done" : "not done"}`),
                 ]}
               >
