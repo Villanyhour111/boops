@@ -10,6 +10,7 @@ import {
   Spacer,
   Text,
   VStack,
+  ZStack,
 } from "@expo/ui/swift-ui";
 import {
   accessibilityLabel,
@@ -415,19 +416,16 @@ export function botWidgetLayout(props: BotWidgetProps, environment: BotWidgetEnv
     const color = toneColor(block.tone as string | undefined, accent);
     const label = block.label === undefined ? undefined : text(block.label);
     if (block.style === "ring" || family === "accessoryCircular") {
+      // The widget extension drops Gauge label slots, so the percentage is overlaid instead.
       return (
-        <Gauge
-          key={nextKey()}
-          value={ratio}
-          modifiers={[gaugeStyle("circularCapacity"), tint(color)]}
-          currentValueLabel={
-            <Text
-              modifiers={[font({ size: 13, weight: "bold", design: "rounded" })]}
-            >{`${Math.round(ratio * 100)}%`}</Text>
-          }
-        >
-          {label === undefined ? null : <Text>{label}</Text>}
-        </Gauge>
+        <ZStack key={nextKey()}>
+          <Gauge value={ratio} modifiers={[gaugeStyle("circularCapacity"), tint(color)]}>
+            {label === undefined ? null : <Text>{label}</Text>}
+          </Gauge>
+          <Text
+            modifiers={[font({ size: 13, weight: "bold", design: "rounded" })]}
+          >{`${Math.round(ratio * 100)}%`}</Text>
+        </ZStack>
       );
     }
     return (
@@ -456,17 +454,20 @@ export function botWidgetLayout(props: BotWidgetProps, environment: BotWidgetEnv
 
   const renderChart = (block: Block) => {
     const color = toneColor(block.tone as string | undefined, accent);
-    const points = items(block.points, 60, 60).map((value, index) => ({
-      x: index,
-      y: typeof value === "number" ? value : Number(value) || 0,
-      color,
-    }));
-    if (points.length === 0) return null;
+    const values = items(block.points, 60, 60).map((value) =>
+      typeof value === "number" ? value : Number(value) || 0,
+    );
+    if (values.length === 0) return null;
+    const line = block.style !== "bar";
+    // Charts always include zero and axes are hidden, so lift a line's floor to its own range.
+    const low = Math.min.apply(null, values);
+    const floor = line ? low - (Math.max.apply(null, values) - low) * 0.15 : 0;
+    const points = values.map((y, index) => ({ x: index, y: y - floor, color }));
     return (
       <Chart
         key={nextKey()}
         data={points}
-        type={block.style === "bar" ? "bar" : "line"}
+        type={line ? "line" : "bar"}
         showGrid={false}
         lineStyle={{ width: 2, color }}
         barStyle={{ cornerRadius: 2 }}
