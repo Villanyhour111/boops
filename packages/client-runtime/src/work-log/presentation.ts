@@ -463,7 +463,7 @@ function toolGroupActionLabel(action: ToolGroupAction, count: number): string {
     case "command":
       return `Ran ${count} ${count === 1 ? "command" : "commands"}`;
     case "thread-create":
-      return `Created ${count} ${count === 1 ? "thread" : "threads"}`;
+      return `Created ${count} ${count === 1 ? "conversation" : "conversations"}`;
     case "device":
       return `Used device controls ${count} ${count === 1 ? "time" : "times"}`;
     case "browser":

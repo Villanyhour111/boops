@@ -66,7 +66,7 @@ export function matchComposerThreadItems(input: {
         type: "thread",
         thread: { environmentId: shell.environmentId, threadId: shell.id },
         label: shell.title,
-        description: machine === undefined ? "Thread" : `Thread on ${machine}`,
+        description: machine === undefined ? "Thread" : `Conversation on ${machine}`,
       };
     });
 }

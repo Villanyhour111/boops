@@ -147,7 +147,7 @@ export function connectionCardCopy(
   switch (state.kind) {
     case "waiting-elsewhere":
       return {
-        status: "Waiting for an answer in the original thread",
+        status: "Waiting for an answer in the original conversation",
         action: null,
         declinable: false,
       };

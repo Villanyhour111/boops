@@ -42,7 +42,7 @@ describe("resolveT3McpToolPresentation", () => {
     expect(resolveT3McpToolPresentation("t3-code-thread_opencode2-adapter_not_a_tool")).toBeNull();
     expect(
       resolveT3McpToolPresentation("boops-thread_opencode2-adapter_boops_thread_read")?.displayName,
-    ).toBe("Read a Boops thread");
+    ).toBe("Read a Boops conversation");
   });
 
   it("resolves the t3_ tool names older threads recorded", () => {

@@ -252,7 +252,7 @@ function useSettingsIndexSections(connections: readonly SettingsListRow[]): Sett
       title: "Agents",
       rows: [
         serverPage("SettingsProviderAccounts", "person.crop.circle", "Providers"),
-        serverPage("SettingsThreads", "text.bubble", "Threads"),
+        serverPage("SettingsThreads", "text.bubble", "Conversations"),
         page("SettingsScheduledTasks", "clock", "Scheduled tasks"),
         page("SettingsVaults", { ios: "lock.rectangle.stack", android: "lock" }, "Vaults"),
       ],

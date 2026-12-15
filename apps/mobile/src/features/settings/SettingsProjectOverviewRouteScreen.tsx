@@ -606,10 +606,10 @@ function ProjectOverviewContent(props: {
             }
             description={
               props.hasOtherMembers
-                ? "Deletes the selected machine's checkout entries and their threads. Other machines and files on disk are not touched."
+                ? "Deletes the selected machine's checkout entries and their conversations. Other machines and files on disk are not touched."
                 : props.members.length > 1
-                  ? `Deletes all ${props.members.length} checkout entries and their threads on every machine. Files on disk are not touched.`
-                  : "Deletes the project entry and its threads. Files on disk are not touched."
+                  ? `Deletes all ${props.members.length} checkout entries and their conversations on every machine. Files on disk are not touched.`
+                  : "Deletes the project entry and its conversations. Files on disk are not touched."
             }
             tone="danger"
             disabled={!canRemoveGroup || isRemoving}
@@ -662,7 +662,7 @@ function DeleteBotRow(props: {
       <SettingsActionRow
         icon="trash"
         label="Delete bot"
-        description="Deletes its conversation, threads and routines. You choose whether its home folder goes too."
+        description="Deletes its conversation, conversations and routines. You choose whether its home folder goes too."
         tone="danger"
         disabled={props.disabled}
         onPress={() => setConfirming(true)}

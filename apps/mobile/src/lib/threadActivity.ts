@@ -746,9 +746,9 @@ function itemSummary(
     case "handoff":
       return "Context handed off";
     case "fork":
-      return "Thread forked";
+      return "Conversation forked";
     case "thread_created":
-      return "Thread created";
+      return "Conversation created";
     case "secret_request":
       return item.label;
     case "link_request":

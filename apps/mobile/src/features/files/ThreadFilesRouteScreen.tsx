@@ -412,7 +412,7 @@ function useThreadFilesWorkspace(params: {
 }
 
 function FilesUnavailable({
-  detail = "This thread does not have an active workspace path.",
+  detail = "This conversation does not have an active workspace path.",
 }: {
   detail?: string;
 }) {

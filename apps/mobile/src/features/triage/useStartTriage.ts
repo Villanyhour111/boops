@@ -71,7 +71,7 @@ export function useStartTriage() {
         pipe(
           squashAtomCommandFailure(scratch),
           (failure) =>
-            errorMessage(failure, "This machine cannot start threads without a project."),
+            errorMessage(failure, "This machine cannot start conversations without a project."),
           fail,
         );
       }

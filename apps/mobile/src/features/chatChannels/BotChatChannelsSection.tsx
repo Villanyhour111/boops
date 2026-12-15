@@ -61,7 +61,7 @@ export function BotChatChannelsSection(props: {
     (!loaded
       ? "Loading chat apps…"
       : telegram === undefined
-        ? `Add ${bot.title} to Telegram chats. Anyone in a chat can talk to it; in groups it answers when named or replied to. Each chat gets its own thread, sandboxed to its home folder, with only shared connectors.`
+        ? `Add ${bot.title} to Telegram chats. Anyone in a chat can talk to it; in groups it answers when named or replied to. Each chat gets its own conversation, sandboxed to its home folder, with only shared connectors.`
         : telegram.status === "error"
           ? `Telegram: ${telegram.statusDetail ?? "stopped answering"}.`
           : `On Telegram as ${telegram.accountLabel}. Add it to a group, or message it directly.`);
@@ -97,7 +97,7 @@ export function BotChatChannelsSection(props: {
           onPress={() =>
             Dialog.confirm({
               title: `Take ${bot.title} off Telegram?`,
-              message: `${telegram.accountLabel} stops answering. Its chats' threads stay in Boops.`,
+              message: `${telegram.accountLabel} stops answering. Its chats' conversations stay in Boops.`,
               confirmText: "Disconnect",
               destructive: true,
               onConfirm: () =>

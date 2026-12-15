@@ -45,7 +45,7 @@ function dismissThreadNotifications(deepLink: string | null): void {
       ),
     )
     .catch((cause: unknown) => {
-      console.warn("Could not dismiss the open thread's notifications", cause);
+      console.warn("Could not dismiss the open conversation's notifications", cause);
     });
 }
 

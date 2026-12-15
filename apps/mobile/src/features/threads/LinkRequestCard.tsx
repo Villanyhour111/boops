@@ -335,7 +335,7 @@ function LinkRequestSheet(props: {
             {pickMachine ? "Link a machine" : `Link ${targetName}`}
           </Text>
           <Text className="font-sans text-sm leading-5 text-foreground-muted">
-            Agents here can then launch, message and wait on threads there. It appears in that
+            Agents here can then launch, message and wait on conversations there. It appears in that
             machine's Connections, where it can be revoked.
           </Text>
           {!pickMachine && item.url !== undefined ? (
@@ -434,8 +434,8 @@ function LinkRequestSheet(props: {
               ))}
             </SettingsSection>
             <Text className="font-sans text-xs text-foreground-muted">
-              An agent here never gets more there than its own mode here either. Threads it starts
-              there cannot change that environment's own threads, projects or settings.
+              An agent here never gets more there than its own mode here either. Conversations it
+              starts there cannot change that environment's own conversations, projects or settings.
             </Text>
           </>
         )}

@@ -219,7 +219,10 @@ export function linkRequestDisplay(
     case "pending":
       return visibility === "local"
         ? { kind: "pending" }
-        : { kind: "pending-elsewhere", label: "Waiting for an answer in the original thread" };
+        : {
+            kind: "pending-elsewhere",
+            label: "Waiting for an answer in the original conversation",
+          };
     case "linked":
       return {
         kind: "answered",
