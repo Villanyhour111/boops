@@ -2,6 +2,17 @@ import type { ChatChannelError, ChatChannelKind } from "@t3tools/contracts";
 import type * as Effect from "effect/Effect";
 import type * as Stream from "effect/Stream";
 
+/** A photo or file in a chat message; its bytes stay with the channel until the bot needs them. */
+export interface InboundChatMedia {
+  readonly type: "image" | "file";
+  /** The channel's handle for `download`. */
+  readonly ref: string;
+  readonly name: string;
+  readonly mimeType: string;
+  /** What the channel says it weighs, when it says. */
+  readonly sizeBytes: number | undefined;
+}
+
 /** A message someone wrote in a chat the bot's account is in. */
 export interface InboundChatMessage {
   readonly chatId: string;
@@ -9,7 +20,9 @@ export interface InboundChatMessage {
   readonly chatTitle: string | undefined;
   readonly messageId: string;
   readonly senderName: string;
+  /** Empty when the message is only media. */
   readonly text: string;
+  readonly media: ReadonlyArray<InboundChatMedia>;
   /** Meant for the bot: any direct message, or a group message that names or answers it. */
   readonly addressed: boolean;
 }
@@ -31,6 +44,9 @@ export interface ChatChannelSession {
     readonly text: string;
     readonly replyTo?: string;
   }) => Effect.Effect<void, ChatChannelError>;
+  /** Fetches a message's media; the channel refuses files above `maxDownloadBytes`. */
+  readonly download: (ref: string) => Effect.Effect<Uint8Array, ChatChannelError>;
+  readonly maxDownloadBytes: number;
   /** Shows the account typing for a few seconds; best effort. */
   readonly typing: (chatId: string) => Effect.Effect<void>;
 }

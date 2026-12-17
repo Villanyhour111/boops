@@ -1,4 +1,6 @@
 import {
+  type ChatAttachment,
+  ChatAttachmentId,
   type ChatChannelKind,
   type ChatChannelLink,
   type ChatChannelsLinkInput,
@@ -8,8 +10,11 @@ import {
   CommandId,
   DEFAULT_PROVIDER_INTERACTION_MODE,
   DEFAULT_RUNTIME_MODE,
+  getProviderAttachmentLimitError,
   MessageId,
   type Project,
+  PROVIDER_SEND_TURN_MAX_FILE_BYTES,
+  PROVIDER_SEND_TURN_MAX_IMAGE_BYTES,
   ProjectId,
   type RunId,
   ThreadId,
@@ -21,18 +26,25 @@ import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import type * as FileSystem from "effect/FileSystem";
 import * as FiberMap from "effect/FiberMap";
 import * as FiberSet from "effect/FiberSet";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import type * as Path from "effect/Path";
 import * as PubSub from "effect/PubSub";
 import * as Schedule from "effect/Schedule";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as Stream from "effect/Stream";
 
+import * as AttachmentUpload from "../assets/AttachmentUpload.ts";
+import { attachmentFileExtension, createPendingAttachmentId } from "../attachmentStore.ts";
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
+import type * as ServerConfig from "../config.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
+import * as ThreadMessageIntake from "../orchestration-v2/ThreadMessageIntake.ts";
 import * as ProjectService from "../project/ProjectService.ts";
+import type * as DocumentText from "../provider/DocumentText.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import type { ChatChannelDriver, ChatChannelSession, InboundChatMessage } from "./ChatChannel.ts";
 import * as ChatThreadStore from "./ChatThreadStore.ts";
@@ -84,6 +96,79 @@ const toLink = (row: LinkRow): ChatChannelLink => ({
 const secretName = (projectId: string, channel: string) => `chat-channel-${projectId}-${channel}`;
 const linkKey = (projectId: string, channel: string) => `${projectId}:${channel}`;
 
+const megabytes = (bytes: number) => `${Math.round(bytes / (1024 * 1024))} MB`;
+
+/**
+ * Downloads a message's media into pending uploads, the way the app uploads attachments, so the
+ * send claims them for the thread. Whatever can't come along is named in `skipped`.
+ */
+const stageMedia = Effect.fn("ChatChannels.stageMedia")(function* (
+  session: ChatChannelSession,
+  message: InboundChatMessage,
+) {
+  const staged: ChatAttachment[] = [];
+  const skipped: string[] = [];
+  for (const media of message.media) {
+    const limit = Math.min(
+      session.maxDownloadBytes,
+      media.type === "image"
+        ? PROVIDER_SEND_TURN_MAX_IMAGE_BYTES
+        : PROVIDER_SEND_TURN_MAX_FILE_BYTES,
+    );
+    const tooLarge = `${media.name} (larger than ${megabytes(limit)})`;
+    if ((media.sizeBytes ?? 0) > limit) {
+      skipped.push(tooLarge);
+      continue;
+    }
+    const downloaded = yield* session.download(media.ref).pipe(
+      Effect.tapError((cause) => Effect.logWarning("Could not download chat media", { cause })),
+      Effect.option,
+    );
+    if (Option.isNone(downloaded)) {
+      skipped.push(`${media.name} (could not be downloaded)`);
+      continue;
+    }
+    const bytes = downloaded.value;
+    if (bytes.byteLength === 0 || bytes.byteLength > limit) {
+      skipped.push(bytes.byteLength === 0 ? `${media.name} (empty)` : tooLarge);
+      continue;
+    }
+    const id = createPendingAttachmentId(
+      media.type === "file" ? attachmentFileExtension(media.name) : undefined,
+    );
+    const attachment: ChatAttachment = {
+      type: media.type,
+      id: ChatAttachmentId.make(id),
+      name: media.name,
+      mimeType: media.mimeType.toLowerCase(),
+      sizeBytes: bytes.byteLength,
+    };
+    if (getProviderAttachmentLimitError([...staged, attachment]) !== undefined) {
+      skipped.push(`${media.name} (over the limit for one message)`);
+      continue;
+    }
+    const stored = yield* AttachmentUpload.storeAttachmentUpload(
+      {
+        version: 1,
+        kind: "attachment-upload",
+        type: media.type,
+        attachmentId: id,
+        name: attachment.name,
+        mimeType: attachment.mimeType,
+        sizeBytes: attachment.sizeBytes,
+        expiresAt: 0,
+      },
+      bytes,
+    );
+    if (!stored.ok) {
+      skipped.push(`${media.name} (could not be saved)`);
+      continue;
+    }
+    staged.push(attachment);
+  }
+  return { staged, skipped };
+});
+
 /** Only the thread a chat starts has this title; the bot or the user can rename it. */
 const chatThreadTitle = (channel: ChatChannelKind, message: InboundChatMessage) =>
   `${chatChannelLabel(channel)} · ${message.chatTitle ?? message.senderName}`;
@@ -97,6 +182,14 @@ const make = Effect.gen(function* () {
   const projects = yield* ProjectService.ProjectService;
   const settings = yield* ServerSettings.ServerSettingsService;
   const random = yield* SecureRandom.SecureRandom;
+  const attachmentServices = yield* Effect.context<
+    | ThreadManagementService.ThreadManagementService
+    | ServerConfig.ServerConfig
+    | FileSystem.FileSystem
+    | Path.Path
+    | SecureRandom.SecureRandom
+    | DocumentText.DocumentText
+  >();
   const changes = yield* PubSub.unbounded<void>();
   const listeners = yield* FiberMap.make<string>();
   const replies = yield* FiberSet.make();
@@ -254,8 +347,15 @@ const make = Effect.gen(function* () {
       });
     }
     const id = yield* random.uuidV4();
+    const { staged, skipped } = yield* stageMedia(session, message);
+    const text = [
+      message.text,
+      skipped.length === 0 ? undefined : `[Sent too, but not passed on: ${skipped.join("; ")}]`,
+    ]
+      .filter(Boolean)
+      .join("\n\n");
     // Queued, so a message never cuts into the turn answering someone else.
-    const sent = yield* threads.sendToThread({
+    const sent = yield* ThreadMessageIntake.sendToThread({
       projectId,
       threadId,
       commandId: CommandId.make(`chat-message:${id}`),
@@ -265,13 +365,20 @@ const make = Effect.gen(function* () {
         ...(message.chatTitle === undefined ? {} : { chatTitle: message.chatTitle }),
         senderName: message.senderName,
       },
-      text: message.text,
-      attachments: [],
+      text,
+      attachments: staged,
       mode: "queue",
       // Someone outside wrote it, not the user; the user's own messages wake notifications.
       createdBy: "agent",
       creationSource: "server",
-    });
+    }).pipe(
+      // The send copies uploads into the thread; nothing else will claim these.
+      Effect.ensuring(
+        Effect.forEach(staged, (attachment) =>
+          AttachmentUpload.deletePendingAttachment(attachment.id),
+        ),
+      ),
+    );
     yield* FiberSet.run(
       replies,
       replyWhenDone({ session, projectId, threadId, runId: sent.run.id, message }).pipe(
@@ -300,6 +407,7 @@ const make = Effect.gen(function* () {
       yield* session.inbound.pipe(
         Stream.runForEach((message) =>
           handle(projectId, channel, session, message).pipe(
+            Effect.provide(attachmentServices),
             Effect.catchCause((cause) =>
               Effect.logWarning("Could not hand a chat message to the bot", {
                 projectId,
