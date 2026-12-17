@@ -14,6 +14,7 @@ import { EmptyState } from "../../components/ui/EmptyState";
 import { ScreenContent } from "../../components/ui/ScreenContent";
 import { cn } from "../../lib/cn";
 import { NativeScrollView } from "../../native/NativeScrollViewMarker";
+import { useChatThreadIds } from "../../state/chatChannels";
 import { useProject } from "../../state/entities";
 import { environmentThreadShells } from "../../state/threads";
 import { BotStatusLabel, UnreadDot } from "./BotListRow";
@@ -32,7 +33,8 @@ export function BotActivityRouteScreen(props: BotActivityRouteScreenProps) {
     scopeProjectRef(environmentId, ProjectId.make(props.route.params.projectId)),
   );
   const threads = useAtomValue(environmentThreadShells.quietThreadShellsAtom);
-  const rows = project === null ? [] : deriveBotActivity({ project, threads });
+  const chatThreadIds = useChatThreadIds(environmentId);
+  const rows = project === null ? [] : deriveBotActivity({ project, threads, chatThreadIds });
   const openThread = (row: BotThreadRow) =>
     navigation.dispatch(
       StackActions.push("Thread", {

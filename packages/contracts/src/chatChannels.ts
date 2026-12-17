@@ -1,6 +1,6 @@
 import * as Schema from "effect/Schema";
 
-import { IsoDateTime, ProjectId, TrimmedNonEmptyString } from "./baseSchemas.ts";
+import { IsoDateTime, ProjectId, ThreadId, TrimmedNonEmptyString } from "./baseSchemas.ts";
 
 /**
  * A chat channel puts a bot in an outside messenger, such as a Telegram bot account, so anyone in
@@ -33,8 +33,18 @@ export const ChatChannelLink = Schema.Struct({
 });
 export type ChatChannelLink = typeof ChatChannelLink.Type;
 
+/** The thread one outside chat talks to its bot in. */
+export const ChatChannelThread = Schema.Struct({
+  projectId: ProjectId,
+  channel: ChatChannelKind,
+  threadId: ThreadId,
+});
+export type ChatChannelThread = typeof ChatChannelThread.Type;
+
 export const ChatChannelsSnapshot = Schema.Struct({
   links: Schema.Array(ChatChannelLink),
+  /** Absent from older servers. */
+  threads: Schema.optionalKey(Schema.Array(ChatChannelThread)),
 });
 export type ChatChannelsSnapshot = typeof ChatChannelsSnapshot.Type;
 

@@ -423,6 +423,19 @@ describe("deriveBotActivity and deriveBotConversations", () => {
     ]);
   });
 
+  it("puts outside chats in Activity, tabbing one only while it is open", () => {
+    const chatThreadIds = new Set([ThreadId.make("older-chat")]);
+    const tabs = (openThreadId?: ThreadId) =>
+      deriveBotConversations({ project: bot, threads, chatThreadIds, openThreadId }).map(
+        (tab) => tab.threadId,
+      );
+    expect(tabs()).toEqual(["main", "newer-chat"]);
+    expect(tabs(ThreadId.make("older-chat"))).toEqual(["main", "older-chat", "newer-chat"]);
+    expect(
+      deriveBotActivity({ project: bot, threads, chatThreadIds }).map((row) => row.threadId),
+    ).toContain("older-chat");
+  });
+
   it("heads a conversation with the bot's name, adding only a side conversation's title", () => {
     const named = project(laptop, "bot", "Domino");
     const [main, side] = deriveBotConversations({
