@@ -19,6 +19,9 @@ machine running the bot must stay online; there is nothing else to host.
 - In a group, the bot answers when someone mentions it (`@yourbot`), replies to one of its
   messages, or sends it a command. In a direct chat it answers everything. Telegram's privacy
   mode, on by default, keeps other group messages from reaching the server at all.
+- Photos, stickers and files reach the bot like attachments in the app; in a group, mention the
+  bot in the caption. An album arrives as one message. Telegram lets bots fetch files up to 20 MB;
+  the bot is told about anything larger without seeing it.
 - Each chat gets its own thread in the bot, named after the chat. People's messages show there with
   their names, and the bot's answer goes back to the chat as plain text. These threads don't
   notify you; the bot uses its main conversation to tell you something.

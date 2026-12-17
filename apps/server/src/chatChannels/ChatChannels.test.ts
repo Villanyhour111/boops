@@ -2,6 +2,7 @@ import * as PlatformNodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, it } from "@effect/vitest";
 import {
+  ChatChannelError,
   type ChatChannelKind,
   type OrchestrationV2Command,
   type Project,
@@ -10,15 +11,18 @@ import {
   type ThreadId,
 } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
 
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
+import * as ServerConfig from "../config.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as ProjectService from "../project/ProjectService.ts";
+import * as DocumentText from "../provider/DocumentText.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import type { ChatChannelDriver, InboundChatMessage } from "./ChatChannel.ts";
 import * as ChatChannels from "./ChatChannels.ts";
@@ -47,6 +51,7 @@ const inbound = (overrides: Partial<InboundChatMessage>): InboundChatMessage => 
   messageId: "1",
   senderName: "Anna",
   text: "Who's driving?",
+  media: [],
   addressed: true,
   ...overrides,
 });
@@ -65,6 +70,11 @@ const makeHarness = Effect.gen(function* () {
         account: { accountId: "42", accountLabel: "@jarvis_bot" },
         inbound: Stream.fromQueue(incoming),
         send: (input) => Queue.offer(sent, input).pipe(Effect.asVoid),
+        download: (ref) =>
+          ref === "missing"
+            ? Effect.fail(new ChatChannelError({ reason: "unreachable" }))
+            : Effect.succeed(new TextEncoder().encode(`bytes of ${ref}`)),
+        maxDownloadBytes: 2 * 1024 * 1024,
         typing: () => Effect.void,
       }),
   };
@@ -84,7 +94,10 @@ const makeHarness = Effect.gen(function* () {
     sendToThread: (input) =>
       Effect.sync(() => {
         sends.push(input);
-        return { run: { id: RunId.make(`run:${sends.length}`) } } as never;
+        return {
+          run: { id: RunId.make(`run:${sends.length}`) },
+          message: { attachments: input.attachments },
+        } as never;
       }),
     waitForThread: (input) =>
       Effect.succeed({
@@ -115,6 +128,8 @@ const makeHarness = Effect.gen(function* () {
       }),
     ),
     Layer.provide(ServerSettings.layerTest()),
+    Layer.provide(Layer.mock(DocumentText.DocumentText)({ ensure: () => Effect.undefined })),
+    Layer.provideMerge(ServerConfig.layerTest(process.cwd(), { prefix: "chat-channels-test-" })),
     Layer.provide(
       Layer.mock(ServerSecretStore.ServerSecretStore)({
         get: (name) => Effect.sync(() => Option.fromNullishOr(secrets.get(name))),
@@ -124,7 +139,7 @@ const makeHarness = Effect.gen(function* () {
     ),
     Layer.provideMerge(SqlitePersistence.layerMemory),
     Layer.provide(PlatformNodeCrypto.layer),
-    Layer.provide(NodeServices.layer),
+    Layer.provideMerge(NodeServices.layer),
   );
   return { incoming, sent, creates, sends, secrets, layer };
 });
@@ -174,6 +189,54 @@ it.effect("answers people who address the bot, one thread per chat, and keeps th
       yield* channels.unlink({ projectId: botId, channel: "telegram" });
       expect(harness.secrets.size).toBe(0);
       expect((yield* Stream.runHead(channels.subscribe)).pipe(Option.getOrThrow).links).toEqual([]);
+    }).pipe(Effect.provide(harness.layer));
+  }),
+);
+
+it.effect("passes a chat's photos and files to the bot as attachments", () =>
+  Effect.gen(function* () {
+    const harness = yield* makeHarness;
+    yield* Effect.gen(function* () {
+      const channels = yield* ChatChannels.ChatChannels;
+      const config = yield* ServerConfig.ServerConfig;
+      const fileSystem = yield* FileSystem.FileSystem;
+      yield* channels.link({ projectId: botId, channel: "telegram", token: "t-1" });
+      const media = (ref: string, type: "image" | "file", name: string, sizeBytes?: number) => ({
+        type,
+        ref,
+        name,
+        mimeType: type === "image" ? "image/jpeg" : "application/pdf",
+        sizeBytes,
+      });
+      yield* Queue.offer(
+        harness.incoming,
+        inbound({
+          text: "",
+          media: [
+            media("photo-1", "image", "photo-1.jpg"),
+            media("menu", "file", "menu.pdf"),
+            media("huge", "file", "huge.pdf", 3 * 1024 * 1024),
+            media("missing", "image", "gone.jpg"),
+          ],
+        }),
+      );
+      yield* Queue.take(harness.sent);
+
+      const sent = harness.sends[0]!;
+      expect(sent.text).toBe(
+        "[Sent too, but not passed on: huge.pdf (larger than 2 MB); gone.jpg (could not be downloaded)]",
+      );
+      expect(sent.attachments).toMatchObject([
+        { type: "image", name: "photo-1.jpg", mimeType: "image/jpeg", sizeBytes: 16 },
+        { type: "file", name: "menu.pdf", mimeType: "application/pdf", sizeBytes: 13 },
+      ]);
+      // Claimed into the thread, with no pending upload left behind.
+      const files = yield* fileSystem.readDirectory(config.attachmentsDir);
+      expect(files.filter((name) => name.startsWith("pending-"))).toEqual([]);
+      for (const attachment of sent.attachments) {
+        expect(attachment.id.startsWith("pending-")).toBe(false);
+        expect(files.some((name) => name.startsWith(attachment.id))).toBe(true);
+      }
     }).pipe(Effect.provide(harness.layer));
   }),
 );
