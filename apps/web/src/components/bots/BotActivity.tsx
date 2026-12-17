@@ -14,6 +14,7 @@ import { ArrowLeftIcon } from "lucide-react";
 import { cn } from "~/lib/utils";
 import { isElectron } from "../../env";
 import { workspaceAreaProps } from "../../lib/workspaceFocus";
+import { useChatThreadIds } from "../../state/chatChannels";
 import { useProject, useQuietThreadShells } from "../../state/entities";
 import { useUiStateStore } from "../../uiStateStore";
 import { RelativeTime } from "../RelativeTime";
@@ -66,9 +67,11 @@ export function BotActivityView(props: {
 }) {
   const { project } = props;
   const mainThreadId = resolveBotMainThreadId(project, props.threads);
+  const chatThreadIds = useChatThreadIds(project.environmentId);
   const rows = deriveBotActivity({
     project,
     threads: props.threads,
+    chatThreadIds,
     ...(props.localLastVisitedAt ? { localLastVisitedAt: props.localLastVisitedAt } : {}),
   });
   return (

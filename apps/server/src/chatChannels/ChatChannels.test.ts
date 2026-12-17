@@ -179,6 +179,9 @@ it.effect("answers people who address the bot, one thread per chat, and keeps th
       expect(
         Option.getOrUndefined(yield* chatThreads.chatOf(harness.creates[0]!.threadId)),
       ).toEqual({ projectId: botId, channel: "telegram", chatId: "-100" });
+      expect((yield* Stream.runHead(channels.subscribe)).pipe(Option.getOrThrow).threads).toEqual([
+        { projectId: botId, channel: "telegram", threadId: harness.creates[0]!.threadId },
+      ]);
 
       // One bot per account.
       const taken = yield* channels

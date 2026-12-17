@@ -9,6 +9,7 @@ import type { ReactNode } from "react";
 
 import { useClientSettings } from "../../hooks/useSettings";
 import { cn } from "../../lib/utils";
+import { useChatThreadIds } from "../../state/chatChannels";
 import { useQuietThreadShells } from "../../state/entities";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
 
@@ -23,7 +24,8 @@ export function BotMenu(props: {
   const navigate = useNavigate();
   const threads = useQuietThreadShells();
   const grouping = useClientSettings(selectProjectGroupingSettings);
-  const activityCount = deriveBotActivity({ project, threads }).length;
+  const chatThreadIds = useChatThreadIds(project.environmentId);
+  const activityCount = deriveBotActivity({ project, threads, chatThreadIds }).length;
   return (
     <Menu>
       <MenuTrigger

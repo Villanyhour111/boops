@@ -370,33 +370,46 @@ function botThreadRow(
   };
 }
 
-/** A bot's background threads, most recently active first. */
+/** A bot's background threads and outside chats, most recently active first. */
 export function deriveBotActivity(input: {
   readonly project: Pick<EnvironmentProject, "environmentId" | "id" | "mainThreadId">;
   readonly threads: ReadonlyArray<EnvironmentThreadShell>;
   readonly localLastVisitedAt?: Readonly<Record<string, string>>;
+  /** Threads outside chats, such as Telegram groups, talk to the bot in. */
+  readonly chatThreadIds?: ReadonlySet<ThreadId> | undefined;
 }): ReadonlyArray<BotThreadRow> {
   const threads = botThreads(input.project, input.threads);
   const mainThreadId = botMainThreadId(input.project, threads);
   return threads
-    .filter((thread) => !isBotConversationThread(thread, mainThreadId))
+    .filter(
+      (thread) =>
+        !isBotConversationThread(thread, mainThreadId) ||
+        input.chatThreadIds?.has(thread.id) === true,
+    )
     .map((thread) => botThreadRow(thread, input.localLastVisitedAt))
     .sort((a, b) => compareByActivity(a, b, a.threadId, b.threadId));
 }
 
 /**
  * A bot's conversations as tabs: the main one, then the ones the user started, oldest first so
- * tabs stay put as they get busy. Empty until the bot has a thread.
+ * tabs stay put as they get busy. Empty until the bot has a thread. Outside chats live in
+ * Activity, so one shows here only while it is open.
  */
 export function deriveBotConversations(input: {
   readonly project: Pick<EnvironmentProject, "environmentId" | "id" | "mainThreadId">;
   readonly threads: ReadonlyArray<EnvironmentThreadShell>;
   readonly localLastVisitedAt?: Readonly<Record<string, string>>;
+  readonly chatThreadIds?: ReadonlySet<ThreadId> | undefined;
+  readonly openThreadId?: ThreadId | null | undefined;
 }): ReadonlyArray<BotConversationTab> {
   const threads = botThreads(input.project, input.threads);
   const mainThreadId = botMainThreadId(input.project, threads);
   return threads
-    .filter((thread) => isBotConversationThread(thread, mainThreadId))
+    .filter(
+      (thread) =>
+        isBotConversationThread(thread, mainThreadId) &&
+        (thread.id === input.openThreadId || input.chatThreadIds?.has(thread.id) !== true),
+    )
     .sort(
       (a, b) =>
         Number(b.id === mainThreadId) - Number(a.id === mainThreadId) ||

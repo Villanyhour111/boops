@@ -11,6 +11,7 @@ import { PlusIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { cn } from "~/lib/utils";
+import { useChatThreadIds } from "../../state/chatChannels";
 import { useQuietThreadShells } from "../../state/entities";
 import { useUiStateStore } from "../../uiStateStore";
 import { WorkspaceBreadcrumbText } from "../WorkspaceBreadcrumb";
@@ -41,7 +42,14 @@ export function BotConversationTabs(props: {
   const showName = props.showName ?? true;
   const threads = useQuietThreadShells();
   const localLastVisitedAt = useUiStateStore((state) => state.threadLastVisitedAtById);
-  const tabs = deriveBotConversations({ project: props.project, threads, localLastVisitedAt });
+  const chatThreadIds = useChatThreadIds(props.project.environmentId);
+  const tabs = deriveBotConversations({
+    project: props.project,
+    threads,
+    localLastVisitedAt,
+    chatThreadIds,
+    openThreadId: props.activeThreadId,
+  });
   const heading = botConversationHeading({
     project: props.project,
     conversation: tabs.find((tab) => tab.threadId === props.activeThreadId) ?? null,

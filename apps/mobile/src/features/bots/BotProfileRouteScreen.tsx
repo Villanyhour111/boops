@@ -18,6 +18,7 @@ import { EmptyState } from "../../components/ui/EmptyState";
 import { ScreenContent } from "../../components/ui/ScreenContent";
 import { uuidv4 } from "../../lib/uuid";
 import { useArtifacts } from "../../state/artifacts";
+import { useChatThreadIds } from "../../state/chatChannels";
 import { useProject } from "../../state/entities";
 import { environmentThreadShells } from "../../state/threads";
 import { ListRow, ListSection } from "../projects/AddProjectScreen";
@@ -79,8 +80,19 @@ export function BotProfileRouteScreen(props: BotProfileRouteScreenProps) {
   const projectId = ProjectId.make(props.route.params.projectId);
   const project = useProject(scopeProjectRef(environmentId, projectId));
   const threads = useAtomValue(environmentThreadShells.quietThreadShellsAtom);
-  const conversations = project === null ? [] : deriveBotConversations({ project, threads });
-  const activityCount = project === null ? 0 : deriveBotActivity({ project, threads }).length;
+  const chatThreadIds = useChatThreadIds(environmentId);
+  const currentThreadId = props.route.params.threadId ?? null;
+  const conversations =
+    project === null
+      ? []
+      : deriveBotConversations({
+          project,
+          threads,
+          chatThreadIds,
+          openThreadId: currentThreadId === null ? null : ThreadId.make(currentThreadId),
+        });
+  const activityCount =
+    project === null ? 0 : deriveBotActivity({ project, threads, chatThreadIds }).length;
   const artifacts = useArtifacts(environmentId);
   const artifactCount = artifacts.artifacts.filter(
     (artifact) => artifact.projectId === projectId,
@@ -88,7 +100,6 @@ export function BotProfileRouteScreen(props: BotProfileRouteScreenProps) {
   const status = conversations.find((conversation) => conversation.main)?.status ?? "idle";
   // The workspace's own detail path, so switching conversations never stacks duplicates.
   const selectDetail = useSelectWorkspaceDetail();
-  const currentThreadId = props.route.params.threadId ?? null;
   const openThread = (threadId: string) => {
     if (threadId === currentThreadId && navigation.canGoBack()) {
       navigation.goBack();

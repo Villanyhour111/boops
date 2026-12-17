@@ -84,6 +84,12 @@ interface LinkRow {
   readonly created_at: string;
 }
 
+interface ThreadRow {
+  readonly project_id: string;
+  readonly channel: string;
+  readonly thread_id: string;
+}
+
 const toLink = (row: LinkRow): ChatChannelLink => ({
   projectId: ProjectId.make(row.project_id),
   channel: row.channel as ChatChannelKind,
@@ -229,7 +235,20 @@ const make = Effect.gen(function* () {
     (effect) => Effect.ignore(effect),
   );
 
-  const list = readRows.pipe(Effect.map((rows) => ({ links: rows.map(toLink) })));
+  const readThreads = sql<ThreadRow>`
+    SELECT project_id, channel, thread_id FROM chat_channel_threads ORDER BY created_at
+  `.pipe(Effect.mapError(storage));
+
+  const list = Effect.all([readRows, readThreads]).pipe(
+    Effect.map(([links, threads]) => ({
+      links: links.map(toLink),
+      threads: threads.map((row) => ({
+        projectId: ProjectId.make(row.project_id),
+        channel: row.channel as ChatChannelKind,
+        threadId: ThreadId.make(row.thread_id),
+      })),
+    })),
+  );
 
   const subscribe: ChatChannels["Service"]["subscribe"] = Stream.unwrap(
     Effect.gen(function* () {
@@ -282,6 +301,7 @@ const make = Effect.gen(function* () {
       worktreePath: null,
     });
     yield* chatThreads.record({ ...key, threadId });
+    yield* published;
     return threadId;
   });
 

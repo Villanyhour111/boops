@@ -10,6 +10,7 @@ import { Pressable, View } from "react-native";
 
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
+import { useChatThreadIds } from "../../state/chatChannels";
 import { useProject } from "../../state/entities";
 import { environmentThreadShells } from "../../state/threads";
 import { useBotCall } from "../bot-call/BotCallProvider";
@@ -49,7 +50,11 @@ export function BotConversationTitle(props: { readonly bot: ConversationHeaderBo
       : onCall.state.phase === "live"
         ? `On a call · ${formatCallDuration((now - (onCall.state.connectedAt ?? now)) / 1000)}`
         : "Calling…";
-  const conversations = project === null ? [] : deriveBotConversations({ project, threads });
+  const chatThreadIds = useChatThreadIds(bot.environmentId);
+  const conversations =
+    project === null
+      ? []
+      : deriveBotConversations({ project, threads, chatThreadIds, openThreadId: bot.threadId });
   const open = conversations.find((conversation) => conversation.threadId === bot.threadId);
   const subtitle = botConversationHeading({
     project: { title: bot.name },
