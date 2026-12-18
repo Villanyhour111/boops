@@ -50,6 +50,23 @@ function clerkTokenReader(clerk: ClerkInstance): () => Promise<string | null> {
     clerk.session ? await clerk.session.getToken(resolveRelayClerkTokenOptions()) : null;
 }
 
+/**
+ * Clerk drops its active session locally on some failed refreshes (a 401, 403 or
+ * 500 from its API) even when the server still holds it. Refetch the client and
+ * reactivate a session it still has; a truly ended session leaves none.
+ */
+async function recoverClerkSession({ source: clerk }: { readonly source: ClerkInstance }) {
+  // oxlint-disable-next-line t3code/no-rpc-permission-bypass -- Clerk's client resource, not an RPC client
+  const client = clerk.client;
+  if (!client || clerk.session) return;
+  await client.reload();
+  if (clerk.session) return;
+  const session =
+    client.signedInSessions.find((candidate) => candidate.id === client.lastActiveSessionId) ??
+    client.signedInSessions[0];
+  if (session) await clerk.setActive({ session: session.id });
+}
+
 const cleanUpCloudAccount = async (
   clerk: ClerkInstance,
   accountId: string | null,
@@ -91,6 +108,7 @@ export const cloudAccountService = createCloudAccountService<ClerkInstance>({
   },
   // A not-yet-presented onboarding request belongs to the account that left.
   onSignOutTransition: clearConnectOnboardingRequest,
+  recover: recoverClerkSession,
   cleanUp: ({ source, accountId, wasActive }) => cleanUpCloudAccount(source, accountId, wasActive),
   prepare: async ({ source, accountId, isCurrent }) => {
     const storedAccount = await getComposerCloudAccountId();

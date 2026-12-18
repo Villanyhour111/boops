@@ -8,6 +8,7 @@ import { useNavigation } from "@react-navigation/native";
 import { useEffect, useState } from "react";
 import { View } from "react-native";
 
+import { cloudAccountService } from "../cloud/cloudAccountService";
 import { hasCloudPublicConfig } from "../cloud/publicConfig";
 import { T3ConnectProfilePage } from "../cloud/T3ConnectProfilePage";
 
@@ -33,6 +34,14 @@ function ConfiguredSettingsAuthRouteScreen() {
   // flashing the sign-in form.
   const [hasBeenSignedIn, setHasBeenSignedIn] = useState(isSignedIn === true);
   if (isSignedIn && !hasBeenSignedIn) setHasBeenSignedIn(true);
+
+  // Only this screen offers sign-out, so a sign-out while it shows the profile is
+  // the user's and removes the account's data; any other one keeps it.
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- marks sign-outs from the native profile view as explicit while it is mounted
+  useEffect(
+    () => (hasBeenSignedIn ? cloudAccountService.expectSignOut() : undefined),
+    [hasBeenSignedIn],
+  );
 
   // Clerk reports sign-out only through its auth store (the native profile view
   // and the T3 Connect page can both sign out), so this follows that store.

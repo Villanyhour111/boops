@@ -113,6 +113,9 @@ an active link between your account and the host.
   `boops service restart`, or stop `boops serve` and run it again.
 - **This device's sign-in expired, or the host no longer accepts this
   device.** Sign out of Boops Connect and sign in again.
+- **The phone app says "You're signed out of Boops Connect".** The sign-in
+  ended without you signing out. Your environments stay on the phone. Tap
+  **Sign in** and use the same account, and your bots come back.
 - **This device is still loading its Boops Connect sign-in.** Wait a moment;
   Boops retries on its own. If it keeps waiting, reload or restart Boops on
   this device.

@@ -24,6 +24,7 @@ import {
   type EnvironmentHomeFeedCard,
 } from "../../state/homeFeed";
 import { botRowDetail } from "../bots/bot-destinations";
+import { ConnectSignedOutState, useConnectSignIn } from "../cloud/ConnectSignedOutState";
 import { useBotRows } from "../bots/useBotRows";
 import { SettingsScreen } from "../settings/components/SettingsScreen";
 import { useWorkspaceMenuNavigation } from "../workspace/useSystemWorkspaceTabBar";
@@ -54,6 +55,7 @@ export function HomeFeedScreen() {
   const feed = useAllHomeFeeds();
   const refresh = useRefreshHomeFeeds();
   const { rows } = useBotRows();
+  const signIn = useConnectSignIn();
   const [refreshing, setRefreshing] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- expires the undo notice on a wall-clock timer
@@ -126,10 +128,18 @@ export function HomeFeedScreen() {
           }}
           style={{ flex: 1 }}
           ListHeaderComponent={
-            <FeedHeader lastRefreshAt={feed.lastRefreshAt} nextRefreshAt={feed.nextRefreshAt} />
+            signIn === null ? (
+              <FeedHeader lastRefreshAt={feed.lastRefreshAt} nextRefreshAt={feed.nextRefreshAt} />
+            ) : feed.cards.length > 0 ? (
+              <View className="w-full self-center pb-3" style={{ maxWidth: MAX_WIDTH }}>
+                <ConnectSignedOutState variant="card" onSignIn={signIn} />
+              </View>
+            ) : null
           }
           ListEmptyComponent={
-            feed.error !== null ? (
+            signIn !== null ? (
+              <ConnectSignedOutState variant="plain" onSignIn={signIn} />
+            ) : feed.error !== null ? (
               <EmptyState title="Home is unavailable" detail={feed.error} variant="plain" />
             ) : feed.loaded ? (
               <EmptyState

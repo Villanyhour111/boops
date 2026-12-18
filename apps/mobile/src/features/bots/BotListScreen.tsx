@@ -37,6 +37,7 @@ import type { WorkspaceState } from "../../state/workspaceModel";
 import { useFabScroll } from "../home/FabScrollContext";
 import { useSearchScrollRestoration } from "../workspace/useSearchScrollRestoration";
 import { useWorkspaceTabs } from "../workspace/WorkspaceTabsContext";
+import { ConnectSignedOutState, useConnectSignIn } from "../cloud/ConnectSignedOutState";
 import { BotListRow, PinnedBotTiles } from "./BotListRow";
 import { useBotNavigation, useSelectedBotKey } from "./useBotNavigation";
 import { useBotRows } from "./useBotRows";
@@ -153,6 +154,7 @@ export function BotListScreen(props: {
   readonly onAddBot: () => void;
 }) {
   const { rows, threads, machineByEnvironmentId, showMachineBadges } = useBotRows(props.visible);
+  const signIn = useConnectSignIn();
   useWarmBotThreads(rows);
   const botActions = useBotNavigation();
   const selectedKey = useSelectedBotKey(rows, threads);
@@ -210,10 +212,17 @@ export function BotListScreen(props: {
   const sidebar = useBotSidebarItems({ rows, listed, searchQuery: props.searchQuery });
 
   if (rows.length === 0) {
-    const empty = deriveEmptyState(props.catalogState, props.projectCount);
+    const empty =
+      signIn === null
+        ? deriveEmptyState(props.catalogState, props.projectCount)
+        : {
+            title: "You're signed out of Boops Connect",
+            detail: "Sign in to reach your bots again.",
+            loading: false,
+          };
     const canAddBot = props.catalogState.hasReadyEnvironment;
-    const actionLabel = canAddBot ? "Add bot" : "Add environment";
-    const onAction = canAddBot ? props.onAddBot : props.onAddConnection;
+    const actionLabel = signIn ? "Sign in" : canAddBot ? "Add bot" : "Add environment";
+    const onAction = signIn ?? (canAddBot ? props.onAddBot : props.onAddConnection);
     return (
       <View className={containerClassName}>
         <ScreenContent surface={sidebarSurface ? "drawer" : "screen"}>
@@ -242,7 +251,7 @@ export function BotListScreen(props: {
                         action: (
                           <FloatingActionButton
                             label={actionLabel}
-                            icon="plus"
+                            icon={signIn ? "person.crop.circle" : "plus"}
                             variant="extended"
                             tone="primary"
                             onPress={onAction}
@@ -295,6 +304,11 @@ export function BotListScreen(props: {
               ListHeaderComponent={
                 <>
                   {Platform.OS === "ios" ? null : <View className="h-4" />}
+                  {signIn ? (
+                    <View className="px-2 pb-3">
+                      <ConnectSignedOutState variant="card" onSignIn={signIn} />
+                    </View>
+                  ) : null}
                   {pinnedHeader}
                 </>
               }
