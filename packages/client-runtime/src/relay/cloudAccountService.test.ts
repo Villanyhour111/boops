@@ -22,7 +22,7 @@ function makeSource() {
   return { source, emit, isSubscribed: () => listener !== null };
 }
 
-function makeService() {
+function makeService(options: { readonly recover?: () => Promise<void> } = {}) {
   const log: string[] = [];
   const activated: Array<PromiseWithResolvers<void>> = [];
   const cleanedUp: Array<PromiseWithResolvers<void>> = [];
@@ -48,6 +48,14 @@ function makeService() {
       log.push(`activate:${accountId}:${isAccountTransition}`);
       activated.shift()?.resolve();
     },
+    ...(options.recover
+      ? {
+          recover: async () => {
+            log.push("recover");
+            await options.recover?.();
+          },
+        }
+      : {}),
   });
   const nextActivation = () => {
     const deferred = Promise.withResolvers<void>();
@@ -71,29 +79,70 @@ function makeService() {
 }
 
 describe("planCloudAccountStep", () => {
-  it("treats the first observation as a non-transition", () => {
-    expect(planCloudAccountStep(undefined, "a")).toEqual({
-      _tag: "SignIn",
-      accountId: "a",
-      switchFromAccountId: null,
-      isAccountTransition: false,
-    });
-    expect(planCloudAccountStep(undefined, null)).toEqual({
-      _tag: "SignOut",
-      previousAccountId: null,
-      isAccountTransition: false,
-    });
-  });
-
-  it("ignores repeats and switches from the previous account", () => {
-    expect(planCloudAccountStep("a", "a")).toEqual({ _tag: "None" });
-    expect(planCloudAccountStep(null, null)).toEqual({ _tag: "None" });
-    expect(planCloudAccountStep("a", "b")).toEqual({
-      _tag: "SignIn",
-      accountId: "b",
-      switchFromAccountId: "a",
-      isAccountTransition: true,
-    });
+  it.each([
+    {
+      name: "first sign-in observation",
+      previous: undefined,
+      next: "a",
+      context: {},
+      step: {
+        _tag: "SignIn",
+        accountId: "a",
+        switchFromAccountId: null,
+        isAccountTransition: false,
+      },
+    },
+    {
+      name: "signed-out first observation keeps data",
+      previous: undefined,
+      next: null,
+      context: {},
+      step: { _tag: "SessionLost", accountId: null, isAccountTransition: false },
+    },
+    { name: "repeat", previous: "a", next: "a", context: {}, step: { _tag: "None" } },
+    { name: "repeat sign-out", previous: null, next: null, context: {}, step: { _tag: "None" } },
+    {
+      name: "account switch",
+      previous: "a",
+      next: "b",
+      context: {},
+      step: { _tag: "SignIn", accountId: "b", switchFromAccountId: "a", isAccountTransition: true },
+    },
+    {
+      name: "unrequested sign-out keeps the account's data",
+      previous: "a",
+      next: null,
+      context: {},
+      step: { _tag: "SessionLost", accountId: "a", isAccountTransition: true },
+    },
+    {
+      name: "requested sign-out removes the account's data",
+      previous: "a",
+      next: null,
+      context: { explicitSignOut: true },
+      step: { _tag: "SignOut", previousAccountId: "a", isAccountTransition: true },
+    },
+    {
+      name: "signing back in resumes the retained account",
+      previous: null,
+      next: "a",
+      context: { retainedAccountId: "a" },
+      step: {
+        _tag: "SignIn",
+        accountId: "a",
+        switchFromAccountId: null,
+        isAccountTransition: false,
+      },
+    },
+    {
+      name: "another account replaces the retained one",
+      previous: null,
+      next: "b",
+      context: { retainedAccountId: "a" },
+      step: { _tag: "SignIn", accountId: "b", switchFromAccountId: "a", isAccountTransition: true },
+    },
+  ] as const)("$name", ({ previous, next, context, step }) => {
+    expect(planCloudAccountStep(previous, next, context)).toEqual(step);
   });
 });
 
@@ -132,25 +181,67 @@ describe("createCloudAccountService", () => {
     expect(log).toEqual(["deactivate", "cleanUp:a:true", "prepare:b", "activate:b:true"]);
   });
 
-  it("cleans up on sign-out, including a signed-out first observation", async () => {
+  it("keeps a lost session's data, recovers it, and resumes without onboarding", async () => {
+    const { source, emit } = makeSource();
+    // Clerk still holds the session server-side, so recovery reactivates it.
+    const { service, log, nextActivation } = makeService({
+      recover: async () => emit({ id: "a" }),
+    });
+    service.attach(source);
+    const first = nextActivation();
+    emit({ id: "a" });
+    await first;
+    log.length = 0;
+
+    const resumed = nextActivation();
+    emit(null);
+    expect(service.getState()).toEqual({ _tag: "SignedOut", retainedAccountId: "a" });
+    await resumed;
+
+    expect(log).toEqual([
+      "signOutTransition",
+      "deactivate",
+      "recover",
+      "prepare:a",
+      "activate:a:false",
+    ]);
+  });
+
+  it("removes a lost account's data once another account signs in", async () => {
+    const { service, log, nextActivation } = makeService();
+    const { source, emit } = makeSource();
+    service.attach(source);
+    const first = nextActivation();
+    emit({ id: "a" });
+    await first;
+    emit(null);
+    log.length = 0;
+
+    const second = nextActivation();
+    emit({ id: "b" });
+    await second;
+
+    expect(log).toEqual(["deactivate", "cleanUp:a:false", "prepare:b", "activate:b:true"]);
+  });
+
+  it("cleans up only on a sign-out the user asked for", async () => {
     const { service, log, nextActivation, nextCleanUp } = makeService();
     const { source, emit } = makeSource();
     service.attach(source);
 
-    const initialCleanUp = nextCleanUp();
     emit(null);
-    await initialCleanUp;
-    expect(log).toEqual(["deactivate", "cleanUp:null:false"]);
-
+    expect(log).toEqual(["deactivate"]);
     const activation = nextActivation();
     emit({ id: "a" });
     await activation;
     log.length = 0;
 
+    const release = service.expectSignOut();
     const cleanUp = nextCleanUp();
     emit(null);
+    release();
     await cleanUp;
-    expect(service.getState()).toEqual({ _tag: "SignedOut" });
+    expect(service.getState()).toEqual({ _tag: "SignedOut", retainedAccountId: null });
     expect(log).toEqual(["signOutTransition", "deactivate", "cleanUp:a:true"]);
   });
 
@@ -162,11 +253,12 @@ describe("createCloudAccountService", () => {
     emit({ id: "a" });
     await prepared.started.promise;
     const cleanUp = nextCleanUp();
+    using _expected = { [Symbol.dispose]: service.expectSignOut() };
     emit(null);
     prepared.release.resolve();
     await cleanUp;
 
-    expect(service.getState()).toEqual({ _tag: "SignedOut" });
+    expect(service.getState()).toEqual({ _tag: "SignedOut", retainedAccountId: null });
     expect(log).toEqual(["prepare:a", "signOutTransition", "deactivate", "cleanUp:a:false"]);
   });
 
@@ -207,13 +299,7 @@ describe("createCloudAccountService", () => {
     await activated.promise;
 
     expect(service.getState()).toEqual({ _tag: "Active", accountId: "a" });
-    expect(log).toEqual([
-      "deactivate",
-      "cleanUp:null:false",
-      "prepare:a",
-      "prepare:a",
-      "activate:a:true",
-    ]);
+    expect(log).toEqual(["deactivate", "prepare:a", "prepare:a", "activate:a:true"]);
   });
 
   it("detaches from a replaced Clerk instance", () => {

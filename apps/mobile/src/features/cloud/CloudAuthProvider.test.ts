@@ -58,10 +58,19 @@ vi.mock("../agent-awareness/remoteRegistration", () => ({
 
 type ClerkListener = (resources: { readonly user: { readonly id: string } | null }) => void;
 
-function fakeClerk() {
+function fakeClerk(
+  client: {
+    readonly reload: () => Promise<unknown>;
+    readonly signedInSessions: ReadonlyArray<{ readonly id: string }>;
+    readonly lastActiveSessionId: string | null;
+  } | null = null,
+) {
   const listeners = new Set<ClerkListener>();
+  const setActive = vi.fn(async () => undefined);
   const clerk = {
     session: null,
+    client,
+    setActive,
     addListener: (listener: ClerkListener) => {
       listeners.add(listener);
       return () => listeners.delete(listener);
@@ -70,7 +79,7 @@ function fakeClerk() {
   const emit = (userId: string | null) => {
     for (const listener of listeners) listener({ user: userId === null ? null : { id: userId } });
   };
-  return { clerk, emit };
+  return { clerk, emit, setActive };
 }
 
 afterEach(() => {
@@ -122,5 +131,28 @@ describe("cloudAccountService", () => {
     await vi.waitFor(() =>
       expect(appAtomRegistry.get(managedRelaySessionAtom)?.accountId).toBe("account-1"),
     );
+  });
+
+  it("reactivates a lost session that Clerk still holds", async () => {
+    const client = {
+      signedInSessions: [] as Array<{ readonly id: string }>,
+      lastActiveSessionId: null as string | null,
+      reload: vi.fn(async () => {
+        client.signedInSessions = [{ id: "sess_1" }];
+        client.lastActiveSessionId = "sess_1";
+      }),
+    };
+    const { clerk, emit, setActive } = fakeClerk(client);
+    using _detach = { [Symbol.dispose]: cloudAccountService.attach(clerk) };
+    emit("account-1");
+    await vi.waitFor(() => expect(cloudAccountService.getState()._tag).toBe("Active"));
+
+    emit(null);
+
+    await vi.waitFor(() => expect(setActive).toHaveBeenCalledWith({ session: "sess_1" }));
+    expect(cloudAccountService.getState()).toEqual({
+      _tag: "SignedOut",
+      retainedAccountId: "account-1",
+    });
   });
 });
