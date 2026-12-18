@@ -1,6 +1,7 @@
 import { splitPinnedBots, type BotRow } from "@t3tools/client-runtime/state/bot-list";
 import { StackActions, useNavigation } from "@react-navigation/native";
 import { BlurView } from "expo-blur";
+import * as Haptics from "expo-haptics";
 import { GlassView } from "expo-glass-effect";
 import {
   createContext,
@@ -137,6 +138,9 @@ export function WorkspaceMenu(props: {
   const [dragging, setDragging] = useState(false);
   if (props.open && !mounted) setMounted(true);
   const progress = useSharedValue(0);
+  // The open/closed state the user last felt. A drag holds `open` true from its first move, so
+  // the tap waits for it to settle, and a drag that springs back closed never ticks.
+  const settledOpen = useRef(props.open);
   // The bottom buttons leave as soon as a close starts, instead of trailing the slide out.
   const barHidden = useSharedValue(0);
   const window = useWindowDimensions();
@@ -184,11 +188,22 @@ export function WorkspaceMenu(props: {
       if (previous !== null) recede?.set(value);
     },
   );
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a page leaving mid-slide (opening another bot replaces it) would otherwise leave the app zoomed out
-  useEffect(() => () => recede?.set(withTiming(0, CLOSE_TIMING)), [recede]);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a page leaving mid-slide (opening another bot replaces it) would otherwise leave the app zoomed out and skip the close tap
+  useEffect(
+    () => () => {
+      recede?.set(withTiming(0, CLOSE_TIMING));
+      // Picking a destination can replace this page before the close effect runs.
+      if (settledOpen.current) void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    },
+    [recede],
+  );
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- drives the native slide from the open prop and unmounts once the closing slide settles
   useEffect(() => {
     if (!mounted || dragging) return;
+    if (settledOpen.current !== props.open) {
+      settledOpen.current = props.open;
+      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    }
     barHidden.set(props.open ? 0 : withTiming(1, BAR_FADE));
     progress.set(
       props.open

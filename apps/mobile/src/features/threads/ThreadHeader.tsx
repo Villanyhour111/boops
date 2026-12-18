@@ -24,7 +24,7 @@ export function ThreadHeader(
   const menuRoot = menuRootOptions !== null;
   const { layout, panes, toggleAuxiliaryPane, composerKeyboardActive } =
     useAdaptiveWorkspaceLayout();
-  const { onOpenTerminal } = props.controls;
+  const { onOpenTerminal, sideChats } = props.controls;
   const native = useThreadHeaderOptions(props);
   const androidHeaderActions = useMemo<ReadonlyArray<AppBarAction>>(() => {
     const actions: AppBarAction[] = [];
@@ -53,8 +53,18 @@ export function ThreadHeader(
         onPress: () => onOpenTerminal(null),
       });
     }
+    for (const sideChat of sideChats ?? []) {
+      actions.push({
+        accessibilityLabel: `Side chat: ${sideChat.title}`,
+        icon: "bubble.left.and.bubble.right",
+        overflowOnly: true,
+        onPress: sideChat.onPress,
+        ...(sideChat.needs === null ? {} : { subtitle: `Needs ${sideChat.needs}` }),
+      });
+    }
     return actions;
   }, [
+    sideChats,
     props.inspectorMode,
     panes.auxiliaryPaneVisible,
     props.onOpenFilesInspector,

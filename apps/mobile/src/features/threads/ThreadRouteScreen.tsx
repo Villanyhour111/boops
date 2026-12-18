@@ -65,7 +65,8 @@ import { useSelectedThreadWorktree } from "../../state/use-selected-thread-workt
 import { useThreadComposerState } from "../../state/use-thread-composer-state";
 import { threadEnvironment } from "../../state/threads";
 import { EMPTY_ENVIRONMENT_THREAD_STATE } from "@t3tools/client-runtime/state/threads";
-import { useProjects } from "../../state/entities";
+import { useProjects, useSideChats } from "../../state/entities";
+import { useOpenLinkedThread } from "./useOpenLinkedThread";
 import { projectThreadContentPresentation } from "./threadContentPresentation";
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
 import { Inspector, useAdaptiveWorkspaceLayout } from "../layout/AdaptiveWorkspaceLayout";
@@ -342,6 +343,8 @@ function ThreadRouteContent(
     selectedEnvironmentConnection,
   } = useThreadSelection();
   useRememberThreadProject(selectedThreadProject);
+  const sideChats = useSideChats(selectedThreadDetailRef);
+  const openLinkedThread = useOpenLinkedThread();
   const canOperateThread = useEnvironmentScope(
     selectedThread?.environmentId ?? null,
     AuthOrchestrationOperateScope,
@@ -684,6 +687,18 @@ function ThreadRouteContent(
   };
 
   const threadHeaderControls = {
+    sideChats: sideChats.map((sideChat) => ({
+      id: sideChat.id,
+      title: sideChat.title,
+      needs:
+        sideChat.hasPendingApprovals || sideChat.pendingSubagentRequest === "approval"
+          ? ("approval" as const)
+          : sideChat.hasPendingUserInput || sideChat.pendingSubagentRequest
+            ? ("input" as const)
+            : null,
+      onPress: () =>
+        openLinkedThread({ environmentId: sideChat.environmentId, threadId: sideChat.id }),
+    })),
     environmentId: environmentIdRaw ?? "",
     threadId: threadId ?? "",
     auxiliaryPaneControl:
