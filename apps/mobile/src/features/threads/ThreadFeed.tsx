@@ -4682,7 +4682,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
                 drawDistance={500}
                 {...(retainedMediaRowId ? { alwaysRender: { keys: [retainedMediaRowId] } } : {})}
                 keyboardShouldPersistTaps="always"
-                keyboardDismissMode="none"
+                keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "none"}
                 keyboardLiftBehavior={props.sendingWithKeyboard ? "persistent" : "whenAtEnd"}
                 // Seed the initial viewport before native onLayout.
                 {...(viewportHeight > 0 && viewportWidth > 0

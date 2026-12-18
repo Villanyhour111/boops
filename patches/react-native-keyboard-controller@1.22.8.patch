@@ -41,9 +41,9 @@ index 0b78ff38d8f0a2360632df3d9988c0c32bd56b99..98b3b6cd71626fae57e83b214ebfb2a5
    const totalPadding = (0, _reanimated.useDerivedValue)(() => Math.min(layout.value.height, Math.max(blankSpace.value, padding.value + extraContentPadding.value)));
  
 +  // iOS applies the destination contentInset and contentOffset together at
-+  // keyboard-animation start. Keep that native target behavior, but report
-+  // the presentation height so virtualized-list layout follows the keyboard.
-+  const reportedPadding = (0, _reanimated.useDerivedValue)(() => _reactNative.Platform.OS === "ios" ? Math.min(layout.value.height, Math.max(blankSpace.value, currentHeight.value + extraContentPadding.value)) : totalPadding.value);
++  // keyboard-animation start. Report the presentation height only while it is larger
++  // (closing): a smaller one sends end-following short of the native end, so it bounces.
++  const reportedPadding = (0, _reanimated.useDerivedValue)(() => _reactNative.Platform.OS === "ios" ? Math.max(totalPadding.value, Math.min(layout.value.height, Math.max(blankSpace.value, currentHeight.value + extraContentPadding.value))) : totalPadding.value);
 +
 +  // Mirror the effective bottom padding (keyboard + composer + blank floor)
 +  // to the consumer - a virtualized list needs it in its own scroll math or
@@ -308,9 +308,9 @@ index e0c83918d9569e2ff541e45d31460121c73ec225..8df802ae65ea322c3f004395b622dd35
    const totalPadding = useDerivedValue(() => Math.min(layout.value.height, Math.max(blankSpace.value, padding.value + extraContentPadding.value)));
  
 +  // iOS applies the destination contentInset and contentOffset together at
-+  // keyboard-animation start. Keep that native target behavior, but report
-+  // the presentation height so virtualized-list layout follows the keyboard.
-+  const reportedPadding = useDerivedValue(() => Platform.OS === "ios" ? Math.min(layout.value.height, Math.max(blankSpace.value, currentHeight.value + extraContentPadding.value)) : totalPadding.value);
++  // keyboard-animation start. Report the presentation height only while it is larger
++  // (closing): a smaller one sends end-following short of the native end, so it bounces.
++  const reportedPadding = useDerivedValue(() => Platform.OS === "ios" ? Math.max(totalPadding.value, Math.min(layout.value.height, Math.max(blankSpace.value, currentHeight.value + extraContentPadding.value))) : totalPadding.value);
 +
 +  // Mirror the effective bottom padding (keyboard + composer + blank floor)
 +  // to the consumer - a virtualized list needs it in its own scroll math or
@@ -640,15 +640,15 @@ index 935bc71dabad6cd5c82bab77f64b5b6e1e5dc9b6..d411dc4a895c6a4c07bba31676defbac
 -    const indicatorPadding = useDerivedValue(
 -      () => padding.value + extraContentPadding.value,
 +    // iOS applies the destination contentInset and contentOffset together at
-+    // keyboard-animation start. Keep that native target behavior, but report
-+    // the presentation height so virtualized-list layout follows the keyboard.
++    // keyboard-animation start. Report the presentation height only while it is larger
++    // (closing): a smaller one sends end-following short of the native end, so it bounces.
 +    const reportedPadding = useDerivedValue(() =>
 +      Platform.OS === "ios"
-+        ? Math.min(
-+            layout.value.height,
-+            Math.max(
-+              blankSpace.value,
-+              currentHeight.value + extraContentPadding.value,
++        ? Math.max(
++            totalPadding.value,
++            Math.min(
++              layout.value.height,
++              Math.max(blankSpace.value, currentHeight.value + extraContentPadding.value),
 +            ),
 +          )
 +        : totalPadding.value,
