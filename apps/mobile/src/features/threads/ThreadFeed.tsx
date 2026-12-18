@@ -137,7 +137,6 @@ import {
   createContext,
   useEffect,
   useEffectEvent,
-  useImperativeHandle,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -145,10 +144,8 @@ import {
   useSyncExternalStore,
   useId,
   type ComponentPropsWithRef,
-  type ComponentRef,
   type Dispatch,
   type ReactNode,
-  type Ref,
   type RefObject,
   type SetStateAction,
 } from "react";
@@ -279,15 +276,14 @@ import {
 } from "../../lib/threadActivity";
 import type { ThreadContentPresentation } from "./threadContentPresentation";
 import {
-  resolveThreadFeedEndPin,
-  resolveThreadFeedLiveFollow,
   resolveThreadFeedReflowAnchor,
-  resolveThreadFeedReflowOffset,
-  resolveThreadFeedReflowScroll,
-  type ThreadFeedLiveFollowEvent,
   type ThreadFeedReflowAnchor,
   type ThreadWorkGroupScrollPosition,
-} from "./thread-feed-live-follow";
+} from "./thread-feed-scroll-position";
+import {
+  THREAD_FEED_MAINTAIN_SCROLL_AT_END,
+  THREAD_FEED_MAINTAIN_SCROLL_AT_END_THRESHOLD,
+} from "./threadFeedEndFollow";
 import {
   collapsedWorkLogHeight,
   ThreadDisclosureChevron,
@@ -411,13 +407,8 @@ function formatMessageTime(input: string): string {
 
 const TURN_FOLD_HEIGHT = 42;
 const FEED_PADDING_TOP = 12;
-// Rows re-measure within a commit or two of a width change. LegendList also defers imperative
-// scrolls for 100ms after it compensates a size change, and a deferred restore could land
-// under a drag that starts meanwhile.
-const FEED_REFLOW_SETTLE_MS = 200;
-// A fold resizes the feed in steps about 200ms apart. Holding the place taken at the first step
-// across all of them keeps a passing moment off the end from re-anchoring the rest to a row.
-const FEED_REFLOW_HOLD_MS = 600;
+// A row whose height did not change after a reflow never reports; its anchor expires.
+const REFLOW_ANCHOR_TTL_MS = 1_000;
 const USER_BUBBLE_HORIZONTAL_PADDING = 3.5 * 3.5;
 const ASSISTANT_ROW_HORIZONTAL_PADDING = 3.5;
 
@@ -435,11 +426,6 @@ export interface ThreadFeedHistoryControls {
   readonly onLoadEarlier: () => void;
   /** Loads earlier history down to the entry, in one request. */
   readonly onLoadThrough: (entryId: string) => void;
-}
-
-export interface ThreadFeedHandle {
-  /** A send re-arms following the end, whatever the reader had scrolled to. */
-  readonly resetEndFollow: () => void;
 }
 
 export interface ThreadFeedProps {
@@ -492,7 +478,8 @@ export interface ThreadFeedProps {
   readonly layoutVariant?: LayoutVariant;
   readonly usesAutomaticContentInsets?: boolean;
   readonly onHeaderMaterialVisibilityChange?: (visible: boolean) => void;
-  readonly onEndFollowEnabledChange?: (enabled: boolean) => void;
+  /** Whether the feed sits at, or follows, its end. */
+  readonly onIsAtEndChange?: (atEnd: boolean) => void;
   readonly skills?: ReadonlyArray<SelectableMarkdownSkill>;
   readonly onUseArtifactTemplate?: (template: CodexArtifactTemplate) => void;
   /** Null hides Cite, e.g. with no composer draft to cite into. */
@@ -3367,14 +3354,24 @@ function useThreadFeedPresentation(
 }
 
 type DisclosureLayout = {
+  /** Each row's top relative to the anchor row's top, before the toggle. */
   positions: ReadonlyMap<string, number>;
   anchorIndex: number;
+  /** Distance from the anchor's top to the end of the content, before the toggle. */
+  anchorToEnd: number;
   list: LegendListRef;
   playing: boolean;
 };
 const DISCLOSURE_DETAIL_DELAY_MS = 135;
 const DISCLOSURE_DETAIL_FADE_MS = 70;
 const unsubscribeNothing = () => {};
+
+function feedContentEnd(state: ReturnType<LegendListRef["getState"]>): number | undefined {
+  const last = state.data.length - 1;
+  if (last < 0) return undefined;
+  const position = state.positionAtIndex(last);
+  return position === undefined ? undefined : position + state.sizeAtIndex(last);
+}
 
 function DisclosureRow(props: {
   itemKey: string;
@@ -3386,18 +3383,35 @@ function DisclosureRow(props: {
   const previous = layout?.positions.get(itemKey);
   const subscribe = useCallback(
     (notify: () => void) => {
-      if (!layout || layout.playing || previous === undefined || previous <= 0)
-        return unsubscribeNothing;
-      return layout.list.getState().listenToPosition(itemKey, notify);
+      if (!layout || layout.playing || previous === undefined) return unsubscribeNothing;
+      const state = layout.list.getState();
+      const stops = [
+        state.listenToPosition(itemKey, notify),
+        state.listen("totalSize", notify),
+        state.listen("isAtEnd", notify),
+        state.listen("isFollowingEnd", notify),
+      ];
+      return () => {
+        for (const stop of stops) stop();
+      };
     },
     [itemKey, layout, previous],
   );
+  // Rows hold their old screen spot relative to whatever stays still: the content end
+  // while the feed sits at the bottom (end follow, or a collapse that clamps the scroll),
+  // otherwise the anchored disclosure row.
   const getOffset = () => {
-    if (!layout || layout.playing || previous === undefined || previous <= 0) return 0;
+    if (!layout || layout.playing || previous === undefined) return 0;
     const state = layout.list.getState();
     const position = state.positionAtIndex(props.index);
+    if (position === undefined) return 0;
+    if (state.isFollowingEnd || state.isAtEnd) {
+      const end = feedContentEnd(state);
+      return end === undefined ? 0 : previous - layout.anchorToEnd - (position - end);
+    }
+    if (previous <= 0) return 0;
     const anchor = state.positionAtIndex(layout.anchorIndex);
-    return position === undefined || anchor === undefined ? 0 : previous - (position - anchor);
+    return anchor === undefined ? 0 : previous - (position - anchor);
   };
   const offset = useSyncExternalStore(subscribe, getOffset, getOffset);
   const entering = !!layout && previous === undefined;
@@ -3424,11 +3438,8 @@ function DisclosureRow(props: {
   );
 }
 
-export const ThreadFeed = memo(function ThreadFeed({
-  ref,
-  ...props
-}: ThreadFeedProps & { readonly ref?: Ref<ThreadFeedHandle> }) {
-  const { listRef, onEndFollowEnabledChange, onHeaderMaterialVisibilityChange } = props;
+export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
+  const { listRef, onIsAtEndChange, onHeaderMaterialVisibilityChange } = props;
   const workflowOpening = useWorkflowOpening(props.detailRef);
   const guestShare = useThreadGuestShare(props.detailRef);
   const deviceType = useDeviceType();
@@ -3443,8 +3454,6 @@ export const ThreadFeed = memo(function ThreadFeed({
   const copyFeedbackTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const disclosureSettleFrameRef = useRef<number | null>(null);
   const disclosureSettleSecondFrameRef = useRef<number | null>(null);
-  const disclosureAnchorKeyRef = useRef<string | null>(null);
-  const userScrollSettleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const headerMaterialVisibleRef = useRef(false);
   const { width: windowWidth, height: windowHeight, fontScale } = useWindowDimensions();
   const { appearance } = useAppearancePreferences();
@@ -3475,57 +3484,14 @@ export const ThreadFeed = memo(function ThreadFeed({
       splitLayout && seededViewport !== null && Math.abs(seededViewport.width - windowWidth) > 1,
   );
   const firstViewportLayoutRef = useRef(true);
-  const [disclosureToggleSettling, setDisclosureToggleSettling] = useState(false);
   const [disclosureLayout, setDisclosureLayout] = useState<DisclosureLayout | null>(null);
   const disclosureMotionRef = useRef<DisclosureLayout | null>(null);
   const disclosureMotionTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const reduceMotion = useReduceMotionEnabled();
-  const headerEndRef = useRef<ComponentRef<typeof View>>(null);
-  const lastFeedId = props.feed.at(-1)?.id;
-  const [disclosureGap, setDisclosureGap] = useState<{
-    space: number;
-    tail: typeof lastFeedId;
-  } | null>(null);
-  const disclosureTopSpace = disclosureGap?.tail === lastFeedId ? (disclosureGap?.space ?? 0) : 0;
-  // LegendList's geometric follow threshold can reclaim users reading history when streamed rows grow.
-  const [endFollowEnabled, setEndFollowEnabled] = useState(true);
-  const endFollowEnabledRef = useRef(true);
-  // Only user scrolls from drag through momentum break follow; ignore MVCP and programmatic adjustments.
-  const userScrollSessionRef = useRef(false);
-  const positionedAnchorKeyRef = useRef<string | null>(null);
-  const setEndFollow = (enabled: boolean) => {
-    if (endFollowEnabledRef.current === enabled) {
-      return;
-    }
-    endFollowEnabledRef.current = enabled;
-    setEndFollowEnabled(enabled);
-    onEndFollowEnabledChange?.(enabled);
-  };
-  const [endPinned, setEndPinned] = useState(false);
-  const endPinnedRef = useRef(false);
-  const endMaintenanceActive = !props.sendingWithKeyboard && !disclosureToggleSettling;
-  const transitionEndFollow = (event: ThreadFeedLiveFollowEvent) => {
-    setEndFollow(resolveThreadFeedLiveFollow(endFollowEnabledRef.current, event));
-    const pinned = resolveThreadFeedEndPin(endPinnedRef.current, event, endMaintenanceActive);
-    if (pinned !== endPinnedRef.current) {
-      endPinnedRef.current = pinned;
-      setEndPinned(pinned);
-    }
-  };
-  // Capture the reader's anchor before width reflow; LegendList thresholds see only new geometry.
-  // iOS preserves it during re-measures. Android restores after because following disables MVCP.
-  // undefined means no reflow; null means reflow with nothing to restore.
-  const reflowAnchorRef = useRef<ThreadFeedReflowAnchor | null | undefined>(undefined);
-  const reflowAnchorsSizeChanges = Platform.OS === "ios";
-  const [reflowFollowsEnd, setReflowFollowsEnd] = useState(false);
-  const reflowSettleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const listHeaderSizeRef = useRef(0);
-  const loadedListKeyRef = useRef<string | null>(null);
-  const cancelReflow = () => {
-    if (reflowAnchorRef.current === undefined) return;
-    reflowAnchorRef.current = undefined;
-    setReflowFollowsEnd(false);
-  };
+  const reflowAnchorRef = useRef<
+    (ThreadFeedReflowAnchor & { readonly rowTopOffset: number }) | null
+  >(null);
+  const reflowFrameRef = useRef<number | null>(null);
   const [interactionState, setInteractionState] = useState<{
     readonly copiedRowId: string | null;
     readonly expandedWorkGroups: Record<string, boolean>;
@@ -4098,82 +4064,58 @@ export const ThreadFeed = memo(function ThreadFeed({
     headerMaterialVisibleRef.current = visible;
     onHeaderMaterialVisibilityChange?.(visible);
   };
-  const handleScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
-    reportHeaderMaterialVisibility(event.nativeEvent.contentOffset.y + anchorTopInset > 6);
-    // Re-arm follow only at the actual end; the broader threshold can reclaim upward drags during streaming.
-    const listState = listRef.current?.getState();
-    if (listState) {
-      transitionEndFollow({
-        type: "scroll",
-        isAtEnd: listState.isAtEnd,
-        userScrollSessionActive: userScrollSessionRef.current,
-      });
-    }
-  };
-  const clearUserScrollSettle = () => {
-    if (userScrollSettleTimerRef.current !== null) {
-      clearTimeout(userScrollSettleTimerRef.current);
-      userScrollSettleTimerRef.current = null;
-    }
-  };
-  const handleScrollBeginDrag = () => {
-    clearUserScrollSettle();
-    userScrollSessionRef.current = true;
-    cancelReflow();
-    // Pause before the first scroll event. Otherwise a stream update can run
-    // maintainScrollAtEnd between touch-down and the drag leaving its threshold.
-    transitionEndFollow({ type: "user-scroll-begin" });
-  };
-  const finishUserScroll = (releaseIsAtEnd?: boolean) => {
-    clearUserScrollSettle();
-    const userScrollSessionActive = userScrollSessionRef.current;
-    userScrollSessionRef.current = false;
-    transitionEndFollow({
-      type: "user-scroll-end",
-      // Without momentum, retain release position; stream growth during detection must not disable follow.
-      isAtEnd: releaseIsAtEnd ?? listRef.current?.getState().isAtEnd ?? false,
-      userScrollSessionActive,
-    });
-  };
-  // Zero release velocity may still produce momentum; wait for native detection before ending the session.
-  const handleScrollEndDrag = () => {
-    clearUserScrollSettle();
-    const releaseIsAtEnd = listRef.current?.getState().isAtEnd ?? false;
-    userScrollSettleTimerRef.current = setTimeout(() => finishUserScroll(releaseIsAtEnd), 160);
-  };
-  const handleMomentumScrollBegin = () => {
-    if (userScrollSessionRef.current) {
-      clearUserScrollSettle();
-    }
-  };
-  const handleMomentumScrollEnd = () => {
-    finishUserScroll();
-  };
-
   const feedThreadKey = scopedThreadKey(props.environmentId, props.threadId);
   const workGroupScrollPositions = new Map<string, ThreadWorkGroupScrollPosition>();
-  // ThreadDetailScreen remounts the feed per thread, so only a send resets following.
-  useImperativeHandle(ref, () => ({
-    resetEndFollow: () => {
-      clearUserScrollSettle();
-      userScrollSessionRef.current = false;
-      setDisclosureGap(null);
-      cancelReflow();
-      transitionEndFollow({ type: "reset" });
-    },
-  }));
 
   // Opening at a message: once the filled list has loaded, the render that sees
   // the jump unfolds a run hiding the message and stops following the end, so
   // the committed list holds the target row with end maintenance off.
   const [loadedListKey, setLoadedListKey] = useState<string | null>(null);
-  const [openingTailDoneKey, setOpeningTailDoneKey] = useState<string | null>(null);
+  const [landedListKey, setLandedListKey] = useState<string | null>(null);
+  const landingFallback = useRef<ReturnType<typeof setTimeout> | null>(null);
   const { jumpToMessageId } = props;
-  const jumpReady = !!jumpToMessageId && loadedListKey === `${feedThreadKey}:filled`;
+  const jumpReady = !!jumpToMessageId && loadedListKey === feedThreadKey;
   const presentedFeed = appendGuestPendingMessages(
     useThreadFeedPresentation(props, expandedTurnIds, expandedWorkGroups),
     guestShare,
   );
+  // LegendList reports ready, and shows its rows, while rows measured during its initial scroll can
+  // still leave it hundreds of points short of the end; the feed stays hidden until it lands.
+  const settling = presentedFeed.length > 0 && landedListKey !== feedThreadKey;
+  const reportMetrics = (ready: boolean) => {
+    const state = listRef.current?.getState();
+    if (!state) return;
+    if (
+      settling &&
+      ready &&
+      (state.distanceFromEnd <= 2 || !state.isFollowingEnd || jumpToMessageId)
+    ) {
+      setLandedListKey(feedThreadKey);
+    }
+    // Offset 0 before the first positioning, and the gaps while rows measure in, are not the
+    // user leaving the end; only a scroll away stops end following.
+    onIsAtEndChange?.(settling || state.isAtEnd || state.isFollowingEnd);
+  };
+  const handleMetricsChange = () => reportMetrics(loadedListKey === feedThreadKey);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- subscribes to the list's end state and size so the parent and the landing gate hear of changes
+  useLayoutEffect(() => {
+    const state = listRef.current?.getState();
+    if (!state) return;
+    handleMetricsChange();
+    const stops = [
+      state.listen("isAtEnd", handleMetricsChange),
+      state.listen("isFollowingEnd", handleMetricsChange),
+      state.listen("totalSize", handleMetricsChange),
+      state.listen("footerSize", handleMetricsChange),
+    ];
+    return () => {
+      for (const stop of stops) stop();
+    };
+  }, [listRef, handleMetricsChange]);
+  const handleScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+    reportHeaderMaterialVisibility(event.nativeEvent.contentOffset.y + anchorTopInset > 6);
+    handleMetricsChange();
+  };
   const jumpRunId =
     jumpReady &&
     !presentedFeed.some((entry) => entry.type === "message" && entry.id === jumpToMessageId)
@@ -4195,11 +4137,8 @@ export const ThreadFeed = memo(function ThreadFeed({
     setupAnchorIndex:
       props.worktreeSetup || props.setupWorkingStartedAt ? setupAnchorIndex : undefined,
   });
-  // The empty↔filled key below remounts the list and resets its imperative
-  // content-inset override. Seed each fresh instance as it attaches with the
-  // current overlay height before the scroll integration's next reaction;
-  // on Android the declarative contentInset floor covers this same window.
-  const listMountKey = `${feedThreadKey}:${presentedFeed.some((entry) => entry.type !== "thinking") ? "filled" : "empty"}`;
+  // A fresh list instance starts without the imperative content-inset override; seed it with the
+  // current overlay height before the scroll integration's next reaction.
   const { contentInsetEndAdjustment } = props;
   const attachList = (list: LegendListRef | null) => {
     listRef.current = list;
@@ -4209,71 +4148,19 @@ export const ThreadFeed = memo(function ThreadFeed({
   const jumpIndex = jumpReady
     ? presentedFeed.findIndex((entry) => entry.type === "message" && entry.id === jumpToMessageId)
     : null;
-  const followsEnd = endFollowEnabled && !jumpReady;
   const landJump = useEffectEvent((index: number) => {
     if (index !== -1) {
-      setEndFollow(false);
       void listRef.current?.scrollToIndex({ index, viewPosition: 0.2, animated: false });
     }
     props.onJumpedToMessage?.();
   });
   // Z: a native list scroll after the commit that rendered its target row. The
-  // row is often already measured, so no LegendList callback fires for that
-  // commit, and setEndFollow notifies the parent, so it can't run during render.
+  // row is often already measured, so no LegendList callback fires for that commit.
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- scrolls the native list to the jump target after the commit that rendered its row
   useEffect(() => {
     if (jumpIndex !== null) landJump(jumpIndex);
     // oxlint-disable-next-line react/exhaustive-effect-dependencies -- Jumping to a different message whose row index is unchanged must still land the jump.
   }, [jumpToMessageId, jumpIndex]);
-
-  const reflowLayout = () => ({
-    rowsTop: FEED_PADDING_TOP + listHeaderSizeRef.current,
-    headerInset: anchorTopInset,
-  });
-  const settleReflow = () => {
-    reflowSettleTimerRef.current = null;
-    const anchor = reflowAnchorRef.current;
-    cancelReflow();
-    const list = listRef.current;
-    if (reflowAnchorsSizeChanges || !anchor || anchor === "end" || !list) return;
-    if (userScrollSessionRef.current) return;
-    if (loadedListKeyRef.current !== listMountKey) return;
-    const target = resolveThreadFeedReflowScroll(anchor, list.getState(), reflowLayout());
-    if (target) void list.scrollToIndex({ ...target, viewPosition: 0, animated: false });
-  };
-  const beginReflow = () => {
-    // Until the list loads, its own initial end positioning owns the offset.
-    if (loadedListKeyRef.current !== listMountKey) return;
-    if (reflowAnchorRef.current === undefined) {
-      const listState = listRef.current?.getState();
-      const anchor =
-        listState && !userScrollSessionRef.current
-          ? resolveThreadFeedReflowAnchor(listState, reflowLayout(), endFollowEnabledRef.current)
-          : null;
-      reflowAnchorRef.current = anchor;
-      if (anchor === "end" && !reflowAnchorsSizeChanges) {
-        // The list may already have judged the first new sizes against its own threshold, so
-        // pin the end once; the lifted threshold keeps it there as later rows re-measure.
-        setReflowFollowsEnd(true);
-        void listRef.current?.scrollToEnd({ animated: false });
-      }
-    }
-    // Every re-measure restarts the countdown.
-    if (reflowSettleTimerRef.current !== null) clearTimeout(reflowSettleTimerRef.current);
-    reflowSettleTimerRef.current = setTimeout(
-      settleReflow,
-      reflowAnchorsSizeChanges ? FEED_REFLOW_HOLD_MS : FEED_REFLOW_SETTLE_MS,
-    );
-  };
-
-  const holdReflowAnchor = () => {
-    const anchor = reflowAnchorRef.current;
-    if (anchor === "end") return Number.POSITIVE_INFINITY;
-    const list = listRef.current;
-    return anchor && list
-      ? resolveThreadFeedReflowOffset(anchor, list.getState(), reflowLayout())
-      : undefined;
-  };
 
   const handleViewportLayout = (event: LayoutChangeEvent) => {
     const nextWidth = Math.round(event.nativeEvent.layout.width);
@@ -4281,43 +4168,17 @@ export const ThreadFeed = memo(function ThreadFeed({
     const firstLayout = firstViewportLayoutRef.current;
     firstViewportLayoutRef.current = false;
     if (firstLayout && ignoresWindowWidthLayout && Math.abs(nextWidth - windowWidth) <= 1) return;
-    // A native resize re-wraps the rows before JS hears of it. This event reaches JS ahead
-    // of the row measurements it caused, since layout events are sent parent first.
-    if (Math.abs(measuredViewportWidth - nextWidth) > 1) beginReflow();
-    if (
-      Math.abs(measuredViewportWidth - nextWidth) > 1 ||
-      Math.abs(viewportHeight - nextHeight) > 1
-    ) {
-      setDisclosureGap(null);
-    }
     setViewportWidth((current) => (Math.abs(current - nextWidth) > 1 ? nextWidth : current));
     setViewportHeight((current) => (Math.abs(current - nextHeight) > 1 ? nextHeight : current));
     rememberFeedViewport({ splitLayout, windowWidth, width: nextWidth, height: nextHeight });
   };
 
-  const anchoredEndSpaceConfig = resolveChatListAnchoredEndSpace(
+  const anchoredEndSpace = resolveChatListAnchoredEndSpace(
     presentedFeed,
     props.anchorMessageId,
     (entry) => (entry.type === "message" ? entry.id : null),
     { anchorOffset: anchorTopInset + CHAT_LIST_ANCHOR_OFFSET },
   );
-  // The blank is a scroll inset, so growing it moves nothing; lift the sent message once it is sized.
-  const handleAnchoredEndSpaceReady = useEffectEvent(
-    (info: { anchorKey?: string | undefined; size: number }) => {
-      if (info.anchorKey === undefined || info.size <= 0) return;
-      if (positionedAnchorKeyRef.current === info.anchorKey) return;
-      if (!endFollowEnabledRef.current || userScrollSessionRef.current) return;
-      // Keyboard dismissal freezes the inset; the send path scrolls once it has closed.
-      if (props.sendingWithKeyboard) return;
-      positionedAnchorKeyRef.current = info.anchorKey;
-      requestAnimationFrame(() => {
-        void listRef.current?.scrollToEnd({ animated: !reduceMotion });
-      });
-    },
-  );
-  const anchoredEndSpace = anchoredEndSpaceConfig
-    ? { ...anchoredEndSpaceConfig, onReady: handleAnchoredEndSpaceReady }
-    : undefined;
   const failedRunIds = failedFeedRunIds(props.feed, props.latestRun);
   const terminalAssistantMessageIds = (() => {
     const terminalIdsByTurn = new Map<RunId, string>();
@@ -4353,11 +4214,11 @@ export const ThreadFeed = memo(function ThreadFeed({
   }
 
   // Timers and frames the feed schedules die with it.
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- clears the feed's scroll, reflow and copy timers and disclosure animation frames on unmount
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- clears the feed's landing, reflow and copy timers and disclosure animation frames on unmount
   useEffect(
     () => () => {
-      if (userScrollSettleTimerRef.current !== null) clearTimeout(userScrollSettleTimerRef.current);
-      if (reflowSettleTimerRef.current !== null) clearTimeout(reflowSettleTimerRef.current);
+      if (landingFallback.current !== null) clearTimeout(landingFallback.current);
+      if (reflowFrameRef.current !== null) cancelAnimationFrame(reflowFrameRef.current);
       if (copyFeedbackTimeoutRef.current) clearTimeout(copyFeedbackTimeoutRef.current);
       if (disclosureMotionTimer.current !== null) clearTimeout(disclosureMotionTimer.current);
       if (disclosureSettleFrameRef.current !== null) {
@@ -4367,7 +4228,7 @@ export const ThreadFeed = memo(function ThreadFeed({
         cancelAnimationFrame(disclosureSettleSecondFrameRef.current);
       }
     },
-    [userScrollSettleTimerRef],
+    [landingFallback],
   );
 
   const settleDisclosureAfterLayout = () => {
@@ -4379,16 +4240,6 @@ export const ThreadFeed = memo(function ThreadFeed({
     }
     disclosureSettleFrameRef.current = requestAnimationFrame(() => {
       disclosureSettleSecondFrameRef.current = requestAnimationFrame(() => {
-        const listState = listRef.current?.getState();
-        if (listState) {
-          transitionEndFollow({
-            type: "disclosure-settled",
-            isAtEnd: listState.isAtEnd,
-            userScrollSessionActive: userScrollSessionRef.current,
-          });
-        }
-        disclosureAnchorKeyRef.current = null;
-        setDisclosureToggleSettling(false);
         const motion = disclosureMotionRef.current;
         if (motion && !motion.playing) {
           const playing = { ...motion, playing: true };
@@ -4409,13 +4260,17 @@ export const ThreadFeed = memo(function ThreadFeed({
     });
   };
 
-  // The quiet-frame countdown's first frame lands after the disclosure's commit.
-  // Every measured item-size change restarts it, so end maintenance cannot
-  // wake between the data mutation and LegendList's final layout correction.
-  const suspendEndScrollMaintenanceForDisclosure = (anchorKey: string | null) => {
-    cancelReflow();
+  // The toggled row holds still and the rest of the feed moves around it. While a turn streams
+  // with the feed following its end, a fold keeps the live end instead, unless the reader opened
+  // something they mean to look at.
+  const preserveDisclosurePosition = (anchorKey: string, pauseLiveFollow = false) => {
     const list = listRef.current;
-    if (list && anchorKey && !reduceMotion) {
+    const working = props.activeWorkStartedAt !== null || props.runlessWorkActive === true;
+    if (list && (pauseLiveFollow || !(working && list.getState().isFollowingEnd))) {
+      list.cancelScroll();
+      list.anchorVisibleContent({ key: anchorKey });
+    }
+    if (list && !reduceMotion) {
       const state = list.getState();
       const anchorIndex = state.indexByKey(anchorKey);
       if (anchorIndex !== undefined) {
@@ -4438,41 +4293,41 @@ export const ThreadFeed = memo(function ThreadFeed({
         const motion = {
           positions,
           anchorIndex,
+          anchorToEnd: (feedContentEnd(state) ?? anchor) - anchor,
           list,
           playing: false,
         };
         if (disclosureMotionTimer.current !== null) clearTimeout(disclosureMotionTimer.current);
         disclosureMotionRef.current = motion;
         setDisclosureLayout(motion);
+        settleDisclosureAfterLayout();
       }
     }
-    // Keep a short feed's bottom-alignment gap through collapse too; replacing it mid-frame moves the tap target.
-    const first = list?.getState().elementAtIndex(0);
-    if (first && headerEndRef.current) {
-      const gap =
-        first.getBoundingClientRect().top - headerEndRef.current.getBoundingClientRect().bottom;
-      if (gap > 1) setDisclosureGap({ space: disclosureTopSpace + gap, tail: lastFeedId });
-    }
-    disclosureAnchorKeyRef.current = anchorKey;
-    setDisclosureToggleSettling(true);
-    settleDisclosureAfterLayout();
   };
 
-  const handleItemSizeChanged = () => {
-    if (disclosureAnchorKeyRef.current !== null) {
+  const handleItemSizeChanged = (info: { readonly itemKey: string; readonly size: number }) => {
+    if (disclosureMotionRef.current && !disclosureMotionRef.current.playing) {
       settleDisclosureAfterLayout();
     }
-  };
-
-  const shouldRestoreVisibleContentPosition = (entry: ThreadFeedRow) => {
-    const disclosureAnchorKey = disclosureAnchorKeyRef.current;
-    return disclosureAnchorKey === null || entry.id === disclosureAnchorKey;
-  };
-
-  const maintainVisibleContentPosition = {
-    data: true,
-    size: true,
-    shouldRestorePosition: shouldRestoreVisibleContentPosition,
+    const reflowAnchor = reflowAnchorRef.current;
+    if (reflowAnchor?.key !== info.itemKey) return;
+    // Positions update after this callback; correct once the batch has settled.
+    if (reflowFrameRef.current !== null) cancelAnimationFrame(reflowFrameRef.current);
+    reflowFrameRef.current = requestAnimationFrame(() => {
+      reflowFrameRef.current = null;
+      const list = listRef.current;
+      if (reflowAnchorRef.current !== reflowAnchor || !list) return;
+      reflowAnchorRef.current = null;
+      const state = list.getState();
+      const position = state.positionByKey(reflowAnchor.key);
+      const size = state.sizes.get(reflowAnchor.key);
+      if (position === undefined || size === undefined) return;
+      void list.scrollToOffset({
+        offset:
+          position + reflowAnchor.rowTopOffset + reflowAnchor.ratio * (size - reflowAnchor.size),
+        animated: false,
+      });
+    });
   };
 
   const onCopyWorkRow = (rowId: string, value: string) => {
@@ -4493,7 +4348,7 @@ export const ThreadFeed = memo(function ThreadFeed({
   };
 
   const onToggleWorkGroup = (groupId: string, anchorKey?: string) => {
-    suspendEndScrollMaintenanceForDisclosure(anchorKey ?? `work-toggle:${groupId}`);
+    preserveDisclosurePosition(anchorKey ?? `work-toggle:${groupId}`, true);
     setInteractionState((current) => ({
       ...current,
       expandedWorkGroups: {
@@ -4505,7 +4360,7 @@ export const ThreadFeed = memo(function ThreadFeed({
 
   // Lone rows share their group's disclosure state so opened details survive a second call joining.
   const onToggleWorkRow = (rowId: string, anchorKey?: string, groupId?: string) => {
-    suspendEndScrollMaintenanceForDisclosure(anchorKey ?? null);
+    if (anchorKey) preserveDisclosurePosition(anchorKey, true);
     setInteractionState((current) => {
       const expanded = !(current.expandedWorkRows[rowId] ?? false);
       return {
@@ -4519,7 +4374,7 @@ export const ThreadFeed = memo(function ThreadFeed({
   };
 
   const onToggleTurnFold = (runId: RunId) => {
-    suspendEndScrollMaintenanceForDisclosure(`run-fold:${runId}`);
+    preserveDisclosurePosition(`run-fold:${runId}`);
     setInteractionState((current) => {
       const next = new Set(current.expandedTurnIds);
       if (next.has(runId)) {
@@ -4583,17 +4438,58 @@ export const ThreadFeed = memo(function ThreadFeed({
   const { textSizeKey } = workRowSizing;
   const hasHtmlRenders = presentedFeed.some((entry) => entry.type === "html-render");
   const previousRowGeometry = useRef({ textSizeKey, contentWidth });
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- clears LegendList size caches and starts a reflow after the commit that brings new row geometry
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- clears LegendList size caches and anchors the reading line after the commit that brings new row geometry
   useLayoutEffect(() => {
     const previous = previousRowGeometry.current;
     if (previous.textSizeKey === textSizeKey && previous.contentWidth === contentWidth) return;
     previousRowGeometry.current = { textSizeKey, contentWidth };
-    // Rows re-rendered at this width are measured in the next commit, after this effect.
-    if (previous.contentWidth !== contentWidth) beginReflow();
-    if (previous.textSizeKey !== textSizeKey || hasHtmlRenders) {
-      listRef.current?.clearCaches({ mode: "sizes" });
+    const list = listRef.current;
+    // Rows re-wrap, so MVCP's hold on the first visible row's top would let a long message above
+    // the reading line move the passage being read. Take the row under the line while the list
+    // still has the old sizes, and put the same part of it back on the line once it re-measures.
+    reflowAnchorRef.current = null;
+    let reflowAnchor: ThreadFeedReflowAnchor | undefined;
+    if (list) {
+      const state = list.getState();
+      const first =
+        state.isFollowingEnd || state.isAtEnd || state.isAtStart
+          ? undefined
+          : list.anchorVisibleContent({ hold: false });
+      const firstPosition = first && state.positionByKey(first.key);
+      if (first && firstPosition !== undefined) {
+        const readingLine = anchorTopInset + (state.scrollLength - anchorTopInset) / 2;
+        reflowAnchor = resolveThreadFeedReflowAnchor(
+          groupedFeed,
+          state,
+          firstPosition + first.offset + readingLine,
+        );
+      }
     }
-  }, [textSizeKey, contentWidth, hasHtmlRenders, beginReflow, listRef]);
+    if (previous.textSizeKey !== textSizeKey || hasHtmlRenders) {
+      list?.clearCaches({ mode: "sizes" });
+    }
+    if (list && reflowAnchor) {
+      list.anchorVisibleContent({ key: reflowAnchor.key });
+      const state = list.getState();
+      const position = state.positionByKey(reflowAnchor.key);
+      if (position !== undefined) {
+        const anchor = { ...reflowAnchor, rowTopOffset: state.scroll - position };
+        reflowAnchorRef.current = anchor;
+        setTimeout(() => {
+          if (reflowAnchorRef.current === anchor) reflowAnchorRef.current = null;
+        }, REFLOW_ANCHOR_TTL_MS);
+      }
+    }
+  }, [
+    textSizeKey,
+    contentWidth,
+    hasHtmlRenders,
+    listRef,
+    previousRowGeometry,
+    anchorTopInset,
+    groupedFeed,
+    reflowAnchorRef,
+  ]);
 
   const listFooter =
     props.pendingHandoff || props.footer ? (
@@ -4696,15 +4592,14 @@ export const ThreadFeed = memo(function ThreadFeed({
 
   // The tail matches the list's resting end only for the plain iOS end landing.
   const showOpeningTail =
+    settling &&
     usesNativeAutomaticInsets &&
     viewportWidth > 0 &&
-    listMountKey.endsWith(":filled") &&
-    openingTailDoneKey !== listMountKey &&
     !jumpToMessageId &&
     !anchoredEndSpace &&
     !props.fitShortFeedToViewport &&
     !KeyboardController.isVisible();
-  const deferListMount = useListMountAfterOpeningTail(listMountKey, showOpeningTail);
+  const deferListMount = useListMountAfterOpeningTail(feedThreadKey, showOpeningTail);
 
   if (props.contentPresentation.kind === "unavailable" && props.queuedMessages.length === 0) {
     return (
@@ -4732,65 +4627,36 @@ export const ThreadFeed = memo(function ThreadFeed({
               // oxlint-disable-next-line t3code/require-registered-list-scroll -- ThreadFeedScrollView is passed through the iOS-only spread below; the prop rejects undefined.
               <KeyboardAwareLegendList
                 ref={attachList}
-                // LegendList cannot see adjustedContentInset; remount so initial positioning waits for UIKit attachment.
-                key={listMountKey}
-                style={{ flex: 1 }}
+                dataKey={feedThreadKey}
+                // Rows measured during the initial scroll can leave the list short of its end;
+                // it stays hidden behind the opening tail until it lands.
+                style={settling ? { flex: 1, opacity: 0 } : { flex: 1 }}
                 // RN 0.81+ drops inset-area touches (facebook/react-native#54123), making blank post-send space unscrollable.
                 applyWorkaroundForContentInsetHitTestBug
                 {...(Platform.OS === "ios" ? { ScrollViewComponent: ThreadFeedScrollView } : {})}
-                // Horizontal Duo reservations are already included in the row padding.
-                contentInsetAdjustmentBehavior={
-                  usesNativeAutomaticInsets
-                    ? duoColumns && splitLayout
-                      ? "scrollableAxes"
-                      : "automatic"
-                    : "never"
-                }
+                // LegendList cannot see UIKit's adjustedContentInset, so the header inset is a
+                // plain contentInset it measures from.
+                contentInsetAdjustmentBehavior="never"
                 automaticallyAdjustsScrollIndicatorInsets={usesNativeAutomaticInsets}
-                {...(usesNativeAutomaticInsets
-                  ? {
-                      // Manual contentInset zeroes UIKit's automatic header inset and scroll-edge region; derive it from the transparent header.
-                      scrollIndicatorInsets: { top: 0, left: 0, right: 0, bottom: 0 },
-                    }
-                  : { scrollIndicatorInsets: { top: topContentInset, bottom: 0 } })}
+                scrollIndicatorInsets={{ top: anchorTopInset, bottom: 0 }}
                 {...(anchoredEndSpace ? { anchoredEndSpace } : {})}
-                // Patched LegendList math must allow -headerInset so short-content end scrolls rest below the header.
-                contentInsetStartAdjustment={usesNativeAutomaticInsets ? anchorTopInset : 0}
                 contentInsetEndAdjustment={props.contentInsetEndAdjustment}
                 keyboardOffset={props.keyboardOffset}
-                // UIKit adds the safe-area bottom to raw contentInset; ThreadDetailScreen under-reports it.
-                // Include that extra inset in LegendList's scroll math so end scrolls reach the resting offset.
-                contentInsetEndStaticAdjustment={usesNativeAutomaticInsets ? insets.bottom : 0}
-                // Seed composer height until keyboard integration reports it, or Android's initial end scroll runs too early.
-                {...(initialContentInset ? { contentInset: initialContentInset } : {})}
-                adjustedInsetCompensation={usesNativeAutomaticInsets ? insets.bottom : 0}
-                // Follow the measured end immediately; animating estimates races row measurement on acknowledgement.
+                {...(usesNativeAutomaticInsets
+                  ? { contentInset: { top: anchorTopInset } }
+                  : initialContentInset
+                    ? // Seed composer height until keyboard integration reports it, or Android's initial end scroll runs too early.
+                      { contentInset: initialContentInset }
+                    : {})}
+                // A send with the keyboard open scrolls to the end once the keyboard has closed; following
+                // the new row while it closes jumps the feed against the keyboard.
                 maintainScrollAtEnd={
-                  disclosureToggleSettling || props.sendingWithKeyboard || !followsEnd
+                  jumpReady || props.sendingWithKeyboard
                     ? false
-                    : {
-                        animated: false,
-                        on: {
-                          dataChange: true,
-                          itemLayout: true,
-                          layout: true,
-                        },
-                      }
+                    : THREAD_FEED_MAINTAIN_SCROLL_AT_END
                 }
-                // A reflow grows every visible row at once, well past the near-end threshold
-                // that otherwise lets a status-bar tap leave the end.
-                maintainScrollAtEndThreshold={
-                  reflowFollowsEnd || (endPinned && followsEnd)
-                    ? Number.POSITIVE_INFINITY
-                    : undefined
-                }
-                sizeChangeAnchor={reflowAnchorsSizeChanges ? holdReflowAnchor : undefined}
-                maintainVisibleContentPosition={
-                  (followsEnd && !disclosureToggleSettling) ||
-                  (disclosureToggleSettling && disclosureTopSpace > 0)
-                    ? false
-                    : maintainVisibleContentPosition
-                }
+                maintainScrollAtEndThreshold={THREAD_FEED_MAINTAIN_SCROLL_AT_END_THRESHOLD}
+                maintainVisibleContentPosition
                 data={groupedFeed}
                 extraData={listAppearanceData}
                 renderItem={renderItem}
@@ -4812,41 +4678,34 @@ export const ThreadFeed = memo(function ThreadFeed({
                     : `message:${entry.message.role}`;
                 }}
                 getFixedItemSize={getFixedItemSize}
-                // Native layout transitions retain stale row positions during sync, even at duration zero.
                 onItemSizeChanged={handleItemSizeChanged}
                 drawDistance={500}
                 {...(retainedMediaRowId ? { alwaysRender: { keys: [retainedMediaRowId] } } : {})}
                 keyboardShouldPersistTaps="always"
                 keyboardDismissMode="none"
                 keyboardLiftBehavior={props.sendingWithKeyboard ? "persistent" : "whenAtEnd"}
-                // Seed viewport size to skip programmatic attach-time positioning, which races UIKit's adjustedContentInset.
+                // Seed the initial viewport before native onLayout.
                 {...(viewportHeight > 0 && viewportWidth > 0
                   ? { estimatedListSize: { height: viewportHeight, width: viewportWidth } }
                   : {})}
-                // Enable overflow: RN scrollTo clamps against raw insets and ignores the automatic header inset.
                 scrollToOverflowEnabled
                 estimatedItemSize={180}
                 alignItemsAtEnd
                 initialScrollAtEnd
-                onLoad={() => {
-                  // One frame of overlap with identical rows is invisible; a gap would flash.
-                  requestAnimationFrame(() => setOpeningTailDoneKey(listMountKey));
-                  loadedListKeyRef.current = listMountKey;
-                  setLoadedListKey(listMountKey);
+                onReady={() => {
+                  setLoadedListKey(feedThreadKey);
+                  if (presentedFeed.length === 0) setLandedListKey(feedThreadKey);
+                  reportMetrics(true);
+                  // Never leave the feed hidden if end following stalls short of the end.
+                  if (landingFallback.current !== null) clearTimeout(landingFallback.current);
+                  landingFallback.current = setTimeout(() => setLandedListKey(feedThreadKey), 1000);
                 }}
-                // Row positions start below the header; the reflow anchor converts between them.
-                onMetricsChange={(metrics) => {
-                  listHeaderSizeRef.current = metrics.headerSize;
-                }}
+                onLayout={handleMetricsChange}
                 onScroll={handleScroll}
-                onScrollBeginDrag={handleScrollBeginDrag}
-                onScrollEndDrag={handleScrollEndDrag}
-                onMomentumScrollBegin={handleMomentumScrollBegin}
-                onMomentumScrollEnd={handleMomentumScrollEnd}
                 scrollEventThrottle={16}
                 ListHeaderComponent={
                   <>
-                    {/* With native insets UIKit clears the header; contentTopInset is room below it. */}
+                    {/* With native insets the contentInset clears the header; contentTopInset is room below it. */}
                     <View
                       style={{
                         height: usesNativeAutomaticInsets
@@ -4860,13 +4719,12 @@ export const ThreadFeed = memo(function ThreadFeed({
                     {props.historyControls ? (
                       <ThreadFeedLoadEarlierControl {...props.historyControls} />
                     ) : null}
-                    <View ref={headerEndRef} collapsable={false} />
                   </>
                 }
                 ListFooterComponent={listFooter}
                 contentContainerStyle={{
                   ...(props.fitShortFeedToViewport ? { minHeight: "100%" } : {}),
-                  paddingTop: FEED_PADDING_TOP + disclosureTopSpace,
+                  paddingTop: FEED_PADDING_TOP,
                   paddingLeft: contentHorizontalPadding + contentLeftInset,
                   paddingRight: contentHorizontalPadding + contentRightInset,
                 }}
@@ -4881,7 +4739,6 @@ export const ThreadFeed = memo(function ThreadFeed({
               fixedItemSize={getFixedItemSize}
               footer={listFooter}
               endInset={props.contentInsetEndAdjustment}
-              staticEndInset={insets.bottom}
               backgroundColor={screenColor}
               headerInset={anchorTopInset}
               rowsWidth={viewportWidth}
@@ -4964,7 +4821,6 @@ function ThreadFeedOpeningTail(props: {
   readonly fixedItemSize: (item: GroupedThreadFeedRow) => number | undefined;
   readonly footer: ReactNode;
   readonly endInset: SharedValue<number>;
-  readonly staticEndInset: number;
   readonly backgroundColor: string;
   readonly headerInset: number;
   /** The width the rows were rendered for, and whether it is known to be final. */
@@ -4975,14 +4831,14 @@ function ThreadFeedOpeningTail(props: {
   readonly paddingLeft: number;
   readonly paddingRight: number;
 }) {
-  const { endInset, staticEndInset } = props;
+  const { endInset } = props;
   const firstIndex = Math.max(0, props.feed.length - props.rowCount);
   const [layoutWidth, setLayoutWidth] = useState<number | null>(null);
   // A pane still settling into place renders the rows for a width it is about to leave.
   const rowsFit =
     props.rowsWidthSettled ||
     (layoutWidth !== null && Math.abs(layoutWidth - props.rowsWidth) <= 1);
-  const insetStyle = useAnimatedStyle(() => ({ paddingBottom: endInset.value + staticEndInset }));
+  const insetStyle = useAnimatedStyle(() => ({ paddingBottom: endInset.value }));
   return (
     <Animated.View
       onLayout={(event) => {

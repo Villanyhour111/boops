@@ -327,7 +327,6 @@ export function BotListScreen(props: {
               // UIKit owns the bar's inset, so a minimizing bar and a resized column move
               // the list in the same frame as the bar.
               contentInsetAdjustmentBehavior="automatic"
-              contentInsetStartAdjustment={Platform.OS === "ios" ? insets.top : 0}
               scrollToOverflowEnabled
               initialScrollOffset={
                 initialScrollOffset > 0
