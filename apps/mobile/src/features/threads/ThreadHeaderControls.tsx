@@ -29,6 +29,8 @@ export type ThreadHeaderControlsProps = {
   readonly showDirectFileControl?: boolean;
   readonly onOpenTerminal: (terminalId?: string | null) => void;
   readonly onOpenNewTerminal: () => void;
+  /** Side chats started on web or desktop; each opens as a normal conversation. */
+  readonly sideChats?: ReadonlyArray<ThreadHeaderSideChat>;
   /** Calls the bot heading this conversation, or returns to the call already on. */
   readonly call?: {
     readonly accessibilityLabel: string;
@@ -37,6 +39,28 @@ export type ThreadHeaderControlsProps = {
     readonly onPress: () => void;
   };
 };
+
+export type ThreadHeaderSideChat = {
+  readonly id: string;
+  readonly title: string;
+  readonly needs: "approval" | "input" | null;
+  readonly onPress: () => void;
+};
+
+const SIDE_CHATS_ICON = "bubble.left.and.bubble.right";
+
+function sideChatSubtitle(sideChat: ThreadHeaderSideChat) {
+  return sideChat.needs === null ? undefined : `Needs ${sideChat.needs}`;
+}
+
+function sideChatMenuItems(sideChats: ReadonlyArray<ThreadHeaderSideChat>) {
+  return sideChats.map((sideChat) => ({
+    ...(sideChat.needs === null ? {} : { description: sideChatSubtitle(sideChat) }),
+    label: sideChat.title,
+    onPress: sideChat.onPress,
+    type: "action" as const,
+  }));
+}
 
 function callHeaderItem(call: NonNullable<ThreadHeaderControlsProps["call"]>): HeaderItem {
   return {
@@ -129,6 +153,7 @@ function useThreadHeaderActionItems(props: ThreadHeaderControlsProps) {
 export function useThreadOverflowHeaderItems(props: ThreadHeaderControlsProps): HeaderItems {
   const { files, terminal } = useThreadHeaderActionItems(props);
   const call = props.call === undefined ? [] : [callHeaderItem(props.call)];
+  const sideChats = props.sideChats ?? [];
   return [
     ...call,
     {
@@ -154,6 +179,16 @@ export function useThreadOverflowHeaderItems(props: ThreadHeaderControlsProps): 
                   type: "submenu",
                 },
               ]),
+          ...(sideChats.length === 0
+            ? []
+            : [
+                {
+                  icon: { name: SIDE_CHATS_ICON, type: "sfSymbol" },
+                  items: sideChatMenuItems(sideChats),
+                  title: "Side chats",
+                  type: "submenu",
+                },
+              ]),
         ],
       },
       sharesBackground: true,
@@ -166,7 +201,22 @@ export function useThreadOverflowHeaderItems(props: ThreadHeaderControlsProps): 
 export function useThreadCenterHeaderItems(props: ThreadHeaderControlsProps): HeaderItems {
   const actionItems = useThreadHeaderActionItems(props);
   const call = props.call === undefined ? [] : [callHeaderItem(props.call)];
-  return [...call, actionItems.files, actionItems.terminal];
+  const sideChats = props.sideChats ?? [];
+  const sideChatsItem =
+    sideChats.length === 0
+      ? []
+      : [
+          {
+            accessibilityLabel: "Side chats",
+            icon: { name: SIDE_CHATS_ICON, type: "sfSymbol" },
+            identifier: "thread-right-side-chats",
+            menu: { items: sideChatMenuItems(sideChats), title: "Side chats" },
+            sharesBackground: true,
+            type: "menu",
+            variant: "plain",
+          },
+        ];
+  return [...call, actionItems.files, actionItems.terminal, ...sideChatsItem];
 }
 
 export function ThreadHeaderControls(props: ThreadHeaderControlsProps) {
@@ -220,6 +270,19 @@ export function ThreadHeaderControls(props: ThreadHeaderControlsProps) {
           <Toolbar.Label>Open new terminal</Toolbar.Label>
         </Toolbar.MenuAction>
       </Toolbar.Menu>
+      {props.sideChats !== undefined && props.sideChats.length > 0 ? (
+        <Toolbar.Menu accessibilityLabel="Side chats" icon={SIDE_CHATS_ICON} separateBackground>
+          {props.sideChats.map((sideChat) => (
+            <Toolbar.MenuAction
+              key={sideChat.id}
+              onPress={sideChat.onPress}
+              subtitle={sideChatSubtitle(sideChat)}
+            >
+              <Toolbar.Label>{sideChat.title}</Toolbar.Label>
+            </Toolbar.MenuAction>
+          ))}
+        </Toolbar.Menu>
+      ) : null}
       {props.showDirectFileControl ? (
         <Toolbar.Button
           accessibilityLabel="Open files"

@@ -203,8 +203,14 @@ export function useChildThreadInputs(ref: ScopedThreadRef) {
   return useAtomValue(environmentThreadShells.childThreadInputsAtom(ref));
 }
 
-export function useSideChats(ref: ScopedThreadRef) {
-  return useAtomValue(environmentThreadShells.sideChatsAtom(ref));
+const NO_SIDE_CHATS_ATOM = Atom.make<ReadonlyArray<EnvironmentThreadShell>>([]).pipe(
+  Atom.withLabel("mobile-side-chats:none"),
+);
+
+export function useSideChats(ref: ScopedThreadRef | null) {
+  return useAtomValue(
+    ref === null ? NO_SIDE_CHATS_ATOM : environmentThreadShells.sideChatsAtom(ref),
+  );
 }
 
 export function useLiveThreadLinkLabels(markdown: string, environmentId: EnvironmentId): string {
