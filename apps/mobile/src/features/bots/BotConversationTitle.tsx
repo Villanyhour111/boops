@@ -253,7 +253,12 @@ export function BotConversationHeader(props: { readonly bot: ConversationHeaderB
               {bot.name}
             </Text>
             {heading.subtitle === null ? null : (
-              <Text className="shrink text-sm text-foreground-muted" numberOfLines={1}>
+              // The conversation's name gives way before the bot's.
+              <Text
+                className="text-sm text-foreground-muted"
+                numberOfLines={1}
+                style={{ flexShrink: 100 }}
+              >
                 {heading.subtitle}
               </Text>
             )}
