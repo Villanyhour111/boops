@@ -38,10 +38,11 @@ import { CALL_END_RED } from "./callColors";
 
 const PILL_HEIGHT = 64;
 const PILL_MAX_WIDTH = 440;
+const IOS_26_BAR_HEIGHT = 54;
 // Clears the conversation's header with some air, so the pill sits just under it: the native
 // bar, or the bot's floating avatar and name below it.
 const HEADER_CLEARANCE = BOT_CONVERSATION_FLOATING_HEADER
-  ? 44 + botConversationHeaderLayout({ top: 0, height: 44 }).extension + 4
+  ? IOS_26_BAR_HEIGHT + botConversationHeaderLayout(IOS_26_BAR_HEIGHT).extension + 4
   : 64;
 // How long "Call ended" stays before the pill goes.
 const ENDED_LINGER_MS = 1_200;
