@@ -3,7 +3,15 @@ import { StackActions, useNavigation } from "@react-navigation/native";
 import { BlurView } from "expo-blur";
 import * as Haptics from "expo-haptics";
 import { GlassView } from "expo-glass-effect";
-import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
+import {
+  createContext,
+  use,
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import {
   Modal,
   Platform,
@@ -41,6 +49,7 @@ import { AppText as Text } from "../../components/ui/AppText";
 import { cn } from "../../lib/cn";
 import { themeColorWithAlpha } from "../../lib/mobileTheme";
 import { NATIVE_LIQUID_GLASS_SUPPORTED } from "../../native/native-glass";
+import { NativePageRecede } from "../../native/NativePageRecede";
 import { menuDragProgress } from "./menu-drag-progress";
 import { useAllArtifacts, type EnvironmentArtifact } from "../../state/artifacts";
 import { ArtifactThumbnail } from "../artifacts/ArtifactThumbnail";
@@ -74,6 +83,7 @@ const MenuGlass = withUniwind(GlassView, {
 });
 
 const MAX_BLUR = 60;
+const PAGE_RECEDE = 0.06;
 const BAR_APPEARS_AT = 0.3;
 const BAR_FADE = { duration: 120, reduceMotion: ReduceMotion.System };
 const ROW_CLASS_NAME = "min-h-13 gap-3 px-3 py-1.5";
@@ -93,6 +103,37 @@ const CLOSE_TIMING = {
   reduceMotion: ReduceMotion.System,
 };
 
+const MenuRecedeContext = createContext<SharedValue<number> | null>(null);
+const AnimatedPageRecede = NativePageRecede
+  ? Animated.createAnimatedComponent(NativePageRecede)
+  : null;
+
+/** Wraps the app's navigator so the open phone menu zooms the whole screen out, header and all. */
+export function MenuRecedeRoot(props: { readonly children: ReactNode }) {
+  const recede = useSharedValue(0);
+  const nativeProps = useAnimatedProps(() => ({ progress: recede.get() }));
+  const style = useAnimatedStyle(() => ({
+    transform: [{ scale: 1 - recede.get() * PAGE_RECEDE }],
+  }));
+  // iOS never scales the live navigator; see T3PageRecedeView. A build without it doesn't zoom.
+  const page =
+    Platform.OS !== "ios" ? (
+      <Animated.View style={[{ flex: 1 }, style]}>{props.children}</Animated.View>
+    ) : AnimatedPageRecede ? (
+      <AnimatedPageRecede
+        style={{ flex: 1 }}
+        amount={PAGE_RECEDE}
+        progress={0}
+        animatedProps={nativeProps}
+      >
+        {props.children}
+      </AnimatedPageRecede>
+    ) : (
+      props.children
+    );
+  return <MenuRecedeContext value={recede}>{page}</MenuRecedeContext>;
+}
+
 type Pin =
   | { readonly kind: "bot"; readonly pinnedAt: string; readonly row: BotRow }
   | { readonly kind: "artifact"; readonly pinnedAt: string; readonly item: EnvironmentArtifact };
@@ -100,8 +141,6 @@ type Pin =
 /**
  * The phone's navigation: the home feed, the workspace sections, pinned bots and artifacts, then every bot.
  * Swiping right anywhere on `children`, the page it is the root of, drags it open.
- * Never transform the navigator behind it: on iOS 27 a scaled native header crashes UIKit's
- * scroll-edge effect (`_UIIntervalFromCGRect` asserts on a null bar rect).
  */
 export function WorkspaceMenu(props: {
   readonly open: boolean;
@@ -151,6 +190,8 @@ export function WorkspaceMenu(props: {
       );
     },
   });
+  // The whole app zooms out behind the blur as the menu comes in, following the same swipe.
+  const recede = use(MenuRecedeContext);
   // The floating call pill would cover the menu, so it steps aside and the menu shows the call.
   const { session: callSession } = useBotCall();
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- tells the app-wide call pill, outside this tree, that the menu is up
@@ -159,13 +200,20 @@ export function WorkspaceMenu(props: {
     callSession.setMenuOpen(true);
     return () => callSession.setMenuOpen(false);
   }, [props.open, callSession]);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a page leaving mid-slide (opening another bot replaces it) would otherwise skip the close tap
+  useAnimatedReaction(
+    () => progress.get(),
+    (value, previous) => {
+      if (previous !== null) recede?.set(value);
+    },
+  );
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a page leaving mid-slide (opening another bot replaces it) would otherwise leave the app zoomed out and skip the close tap
   useEffect(
     () => () => {
+      recede?.set(withTiming(0, CLOSE_TIMING));
       // Picking a destination can replace this page before the close effect runs.
       if (settledOpen.current) void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     },
-    [],
+    [recede],
   );
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- drives the native slide from the open prop and unmounts once the closing slide settles
   useEffect(() => {
