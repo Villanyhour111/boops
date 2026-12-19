@@ -4073,6 +4073,8 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
   const [loadedListKey, setLoadedListKey] = useState<string | null>(null);
   const [landedListKey, setLandedListKey] = useState<string | null>(null);
   const landingFallback = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // An empty feed lands at once; its first rows (a new conversation's send) must not re-hide it.
+  const landedWithRows = useRef(false);
   const { jumpToMessageId } = props;
   const jumpReady = !!jumpToMessageId && loadedListKey === feedThreadKey;
   const presentedFeed = appendGuestPendingMessages(
@@ -4090,6 +4092,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
       ready &&
       (state.distanceFromEnd <= 2 || !state.isFollowingEnd || jumpToMessageId)
     ) {
+      landedWithRows.current = true;
       setLandedListKey(feedThreadKey);
     }
     // Offset 0 before the first positioning, and the gaps while rows measure in, are not the
@@ -4606,7 +4609,8 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
   // LegendList redoes its end landing, rows hidden, when the feed empties and refills (as a
   // cold start's thread state can). The redo lands behind the opening tail like the first one.
   const handleListReadyChange = useEffectEvent((ready: boolean) => {
-    if (ready) return;
+    if (ready || !landedWithRows.current) return;
+    landedWithRows.current = false;
     if (landingFallback.current !== null) clearTimeout(landingFallback.current);
     landingFallback.current = null;
     setLoadedListKey(null);
@@ -4711,6 +4715,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
                 initialScrollAtEnd
                 onReady={() => {
                   setLoadedListKey(feedThreadKey);
+                  landedWithRows.current = presentedFeed.length > 0;
                   if (presentedFeed.length === 0) setLandedListKey(feedThreadKey);
                   reportMetrics(true);
                   // Never leave the feed hidden if end following stalls short of the end.
