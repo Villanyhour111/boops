@@ -1,6 +1,7 @@
-import type { NotificationResponse } from "expo-notifications";
+import type { Notification, NotificationResponse } from "expo-notifications";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
+import { foregroundNotificationBehavior } from "./foregroundNotificationBehavior";
 import { consumeLastAgentNotificationResponse } from "./notificationResponseConsumer";
 
 import {
@@ -110,7 +111,33 @@ describe("extractAgentNotificationDeepLink", () => {
 describe("threadDeepLinkOnScreen", () => {
   it("names the conversation on screen, so its banners stay quiet", () => {
     expect(threadDeepLinkOnScreen("/threads/env/thread/files")).toBe("/threads/env/thread");
+    expect(threadDeepLinkOnScreen("/threads/env/thread?menuRoot=1")).toBe("/threads/env/thread");
+    expect(threadDeepLinkOnScreen("/threads/env/thread#x")).toBe("/threads/env/thread");
     expect(threadDeepLinkOnScreen("/settings")).toBeNull();
+  });
+});
+
+describe("foregroundNotificationBehavior", () => {
+  const notification = (data: Record<string, unknown>) =>
+    responseWithData(data).notification as unknown as Notification;
+
+  it.each([
+    { name: "a bot opened from the menu", onScreen: "/threads/env/t1?menuRoot=1", shown: false },
+    { name: "the same thread", onScreen: "/threads/env/t1", shown: false },
+    { name: "the thread's files", onScreen: "/threads/env/t1/files", shown: false },
+    { name: "another thread", onScreen: "/threads/env/t2?menuRoot=1", shown: true },
+    { name: "another environment", onScreen: "/threads/env2/t1", shown: true },
+    { name: "Home", onScreen: "/", shown: true },
+  ])("shows a reply to env/t1 over $name: $shown", ({ onScreen, shown }) => {
+    const behavior = foregroundNotificationBehavior(
+      notification({ environmentId: "env", threadId: "t1", deepLink: "/threads/env/t1" }),
+      threadDeepLinkOnScreen(onScreen),
+    );
+    expect(behavior).toMatchObject({
+      shouldShowBanner: shown,
+      shouldShowList: shown,
+      shouldPlaySound: shown,
+    });
   });
 });
 
