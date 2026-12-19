@@ -509,7 +509,10 @@ function ThreadDetailBody(
   };
   const windowHeight = useWindowDimensions().height;
   // A bot's floating avatar and name reach below the native bar; count them as header.
-  const botHeaderExtension = useBotConversationHeaderExtension(props.botName != null);
+  // An inspector-presented conversation has no header of its own.
+  const botHeaderExtension = useBotConversationHeaderExtension(
+    props.botName != null && props.header != null,
+  );
   const navigationHeaderHeight =
     (useContext(HeaderHeightContext) ?? insets.top + 44) + botHeaderExtension;
   // This conversation's call pill floats below the header; the feed and floats start under it.

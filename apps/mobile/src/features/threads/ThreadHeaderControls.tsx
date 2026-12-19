@@ -150,17 +150,12 @@ function useThreadHeaderActionItems(props: ThreadHeaderControlsProps) {
 }
 
 /** One "…" menu for phones, where the conversation keeps the bar to itself. */
-export function useThreadOverflowHeaderItems(
-  props: ThreadHeaderControlsProps,
-  options: { readonly separate?: boolean } = {},
-): HeaderItems {
+export function useThreadOverflowHeaderItems(props: ThreadHeaderControlsProps): HeaderItems {
   const { files, terminal } = useThreadHeaderActionItems(props);
   const call = props.call === undefined ? [] : [callHeaderItem(props.call)];
   const sideChats = props.sideChats ?? [];
   return [
     ...call,
-    // A fixed space, even an empty one, ends UIKit's shared glass group.
-    ...(options.separate && call.length > 0 ? [{ type: "spacing", spacing: 0 }] : []),
     {
       accessibilityLabel: "More",
       icon: { name: "ellipsis", type: "sfSymbol" },
