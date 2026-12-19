@@ -33,10 +33,7 @@ const pending = (id: string) => ({
   }),
 });
 
-function play(
-  events: ReadonlyArray<Record<string, unknown>>,
-  from: CallState = initialCallState(null),
-) {
+function play(events: ReadonlyArray<Record<string, unknown>>, from: CallState = initialCallState) {
   let state = from;
   const effects: CallEffect[] = [];
   for (const event of events) {
@@ -48,18 +45,21 @@ function play(
 }
 
 describe("onServerEvent", () => {
-  it("picks up once the session starts, but not over a user who spoke first", () => {
-    const greeted = play([{ type: "session.started" }, { type: "session.started" }]);
-    expect(greeted.effects).toEqual([
-      {
-        type: "send",
-        event: expect.objectContaining({
-          type: "session.commentary.append",
-          delegation_id: null,
-        }),
-      },
+  // Recorded on 2026-12-15 (Laci bácsi): a second, commentary greeting sat unspoken until the
+  // first result arrived, which then opened with "Szia, fiam!". The session's input greets.
+  it("never speaks a greeting as commentary, so a result does not open with one", () => {
+    const call = play([
+      { type: "session.started" },
+      said("bot", "Szervusz, Laci bácsi itt.", 0, 1200),
+      said("user", "Mi a terv mára? Segíts.", 1500, 4000),
+      delegated("del_1", 3900),
+      said("bot", "Rendben, már nézem is.", 4800, 6000),
     ]);
-    expect(play([said("user", "Hello?", 0, 400), { type: "session.started" }]).effects).toEqual([]);
+    expect(
+      call.effects.filter(
+        (effect) => effect.type === "send" && effect.event.type === "session.commentary.append",
+      ),
+    ).toEqual([]);
   });
 
   it("hands each delegation the user's words since the last one, once the transcript has them", () => {

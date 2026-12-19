@@ -28,6 +28,7 @@ export interface RecentMessage {
   readonly text: string;
 }
 
+// The call's only greeting: one sent as commentary is voiced late, in front of the first result.
 const greeting = (language: BotCallLanguage | null) =>
   `The call just connected. Pick up like answering a call from a friend: one short greeting in character${language === null ? "" : `, in ${language}`}, then listen.`;
 
@@ -37,6 +38,7 @@ export function callInstructions(context: CallContext): string {
 Talk like a phone call: warm, natural, one to three short sentences at a time. No lists, markdown or URLs read aloud. ${context.language === null ? "Speak the user's language." : `Always speak ${context.language}, even when the user speaks another language, unless they ask you to switch.`}
 Backchannel policy: Use light backchannels. Acknowledge naturally without competing with the user.
 Interruption policy: Stop speaking when the user interrupts. Listen to what they say.
+Greet only once, when the call connects. Everything later, results and updates included, continues the same call: never greet, say hello or introduce yourself again.
 Delegation policy:
 Backend tools:
 - Your work: delegating hands the user's own words to the part of you that does the work, with your tools, files, notes, helpers, the web and the time to think. It knows the user's accounts, plans and the current state of things; your voice alone does not. It can research, write, record, change things, and stop or redirect work in progress.
@@ -174,18 +176,15 @@ export interface CallState {
   readonly delegatedUntilMs: number;
   /** Delegations waiting for the user to finish what they were saying. */
   readonly waiting: ReadonlyArray<{ readonly id: string; readonly offsetMs: number }>;
-  /** What the model is told to say when the session starts; null once greeted. */
-  readonly greeting: string | null;
 }
 
-export const initialCallState = (language: BotCallLanguage | null): CallState => ({
+export const initialCallState: CallState = {
   fragments: [],
   heardUntilMs: 0,
   userUntilMs: 0,
   delegatedUntilMs: 0,
   waiting: [],
-  greeting: greeting(language),
-});
+};
 
 export type CallEffect =
   | { readonly type: "send"; readonly event: Readonly<Record<string, unknown>> }
@@ -296,15 +295,6 @@ const number = (value: unknown, fallback: number) =>
 /** What one sideband server event changes, and what the call does about it. */
 export function onServerEvent(state: CallState, event: ServerEvent): Step {
   switch (event.type) {
-    case "session.started":
-      return state.greeting === null
-        ? { state, effects: [] }
-        : {
-            state: { ...state, greeting: null },
-            effects: [
-              { type: "send", event: appendEvent("commentary", null, state.greeting, "greeting") },
-            ],
-          };
     case "session.input_transcript.delta":
     case "session.output_transcript.delta": {
       if (typeof event.delta !== "string" || event.delta === "") return { state, effects: [] };
@@ -313,8 +303,6 @@ export function onServerEvent(state: CallState, event: ServerEvent): Step {
       const user = event.type === "session.input_transcript.delta";
       const next: CallState = {
         ...state,
-        // Hearing the user means the call is underway; a greeting now would talk over them.
-        greeting: null,
         fragments: [
           ...state.fragments,
           { speaker: user ? "user" : "bot", text: event.delta, startMs },
