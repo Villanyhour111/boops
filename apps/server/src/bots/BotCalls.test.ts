@@ -214,11 +214,16 @@ const harness = Effect.fn(function* (
 });
 
 /** Takes what the server sent OpenAI until one event of `type` arrives. */
-const nextSent = (sent: Queue.Queue<Record<string, unknown>>, type: string) =>
+const nextSent = (
+  sent: Queue.Queue<Record<string, unknown>>,
+  type: string,
+  skipped: Array<Record<string, unknown>> = [],
+) =>
   Effect.gen(function* () {
     while (true) {
       const event = yield* Queue.take(sent);
       if (event.type === type) return event;
+      skipped.push(event);
     }
   });
 
@@ -241,10 +246,9 @@ it.effect(
 
         const openai = yield* Deferred.await(socket);
         assert.include(openai.url, "/v1/live/sessions/live_1/attach");
+        // The voice greets from the session's input, once; nothing repeats it mid-call.
+        assert.include(JSON.stringify(session.input), "greeting in character, in Hungarian");
         openai.emit({ type: "session.started" });
-        const greeting = yield* nextSent(sent, "session.commentary.append");
-        assert.strictEqual(greeting.delegation_id, null);
-        assert.include(String(greeting.content), "in Hungarian");
 
         openai.emit({
           type: "session.output_transcript.delta",
@@ -284,12 +288,18 @@ it.effect(
             mode: "auto",
           },
         );
-        const progress = yield* nextSent(sent, "session.thinking.append");
+        const beforeProgress: Array<Record<string, unknown>> = [];
+        const progress = yield* nextSent(sent, "session.thinking.append", beforeProgress);
         assert.strictEqual(progress.delegation_id, "del_1");
 
         // The reply is spoken once its run ends, while work it delegated is still going.
         yield* Deferred.succeed(runSettled, run("completed"));
-        const result = yield* nextSent(sent, "session.commentary.append");
+        // The first thing the voice is given to say is the result, not a greeting.
+        const result = yield* nextSent(sent, "session.commentary.append", beforeProgress);
+        assert.deepStrictEqual(
+          beforeProgress.filter((event) => event.type === "session.commentary.append"),
+          [],
+        );
         assert.strictEqual(result.delegation_id, "del_1");
         assert.include(String(result.content), "Booked for 3pm Tuesday.");
 
@@ -337,7 +347,6 @@ it.effect("a call without WebRTC runs over the server's own session and relays i
 
       openai.emit({ type: "session.started", session: { id: "live_9" } });
       const call = yield* Fiber.join(connecting);
-      yield* nextSent(sent, "session.commentary.append");
 
       openai.emit({
         type: "session.output_audio.delta",
@@ -415,7 +424,6 @@ it.effect("while the bot works, the call speaks a helper's progress, then checks
       yield* calls.start({ projectId: botId, threadId, sdpOffer: "offer" });
       const openai = yield* Deferred.await(socket);
       openai.emit({ type: "session.started" });
-      yield* nextSent(sent, "session.commentary.append");
 
       yield* Queue.offer(
         mainItems,

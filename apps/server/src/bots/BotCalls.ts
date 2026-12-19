@@ -1,6 +1,5 @@
 import {
   type BotCallEndInput,
-  type BotCallLanguage,
   DEFAULT_BOT_CALL_VOICE,
   BotCallError,
   type BotCallStartInput,
@@ -270,7 +269,6 @@ const make = Effect.gen(function* () {
         projectId: bot.id,
         threadId: input.threadId,
         botName: bot.title,
-        language,
         activeRunId: thread.activeRunId,
       },
     };
@@ -384,11 +382,10 @@ const make = Effect.gen(function* () {
     readonly projectId: ProjectId;
     readonly threadId: ThreadId;
     readonly botName: string;
-    readonly language: BotCallLanguage | null;
     readonly activeRunId: RunId | null;
   }) {
     const startedAt = yield* Clock.currentTimeMillis;
-    const state = yield* Ref.make(initialCallState(call.language));
+    const state = yield* Ref.make(initialCallState);
     // Requests and run watchers end with the call.
     const tasks = yield* FiberSet.make();
     const socket = yield* Socket.makeWebSocket(call.url, {
