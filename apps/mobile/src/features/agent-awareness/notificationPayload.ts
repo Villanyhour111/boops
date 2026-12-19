@@ -73,12 +73,20 @@ function normalizeThreadDeepLink(value: string): string | null {
   }
 }
 
+/** Route params such as `?menuRoot=1` ride along in the path; only the thread names the conversation. */
 export function threadDeepLinkOnScreen(pathname: string): string | null {
-  const match = /^\/threads\/([^/]+)\/([^/]+)(?:\/|$)/.exec(pathname);
+  const match = /^\/threads\/([^/?#]+)\/([^/?#]+)(?:[/?#]|$)/.exec(pathname);
   if (!match?.[1] || !match[2]) {
     return null;
   }
-  return `/threads/${match[1]}/${match[2]}`;
+  try {
+    return encodeThreadDeepLink({
+      environmentId: decodeURIComponent(match[1]),
+      threadId: decodeURIComponent(match[2]),
+    });
+  } catch {
+    return null;
+  }
 }
 
 export function extractAgentNotificationDeepLink(response: unknown): string | null {
