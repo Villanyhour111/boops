@@ -474,20 +474,21 @@ function GuestThread({
     ),
   );
   const unplaced = unplacedGuestMessages(messages, items, awaitingRowIds);
-  // The guest's waiting messages sit in the list footer, which the list does not follow on its
-  // own (the owner's view does the same in ChatView). A new one is the guest's own send, so it
-  // comes into view even if they had scrolled up, as the owner's send does. While following, the
-  // footer stays in view as it grows, such as when its images load.
+  // The list does not follow its footer, where the guest's waiting messages sit. A new one is the
+  // guest's own send, so it comes into view even when scrolled up. While following, the end is
+  // re-pinned as the footer grows or shrinks; otherwise growth after a message became a row is lost.
   const unplacedKey = unplaced.map((message) => message.id).join(",");
   const previousUnplacedKey = useRef(unplacedKey);
   const following = useRef(follow.timelineLiveFollowEnabled);
   const scrollToEnd = useStableCallback(follow.scrollToEnd);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- scrolls the timeline to the end after commit when new unplaced messages appear
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- scrolls the timeline to the end after commit when unplaced messages change
   useEffect(() => {
     following.current = follow.timelineLiveFollowEnabled;
-    const previous = new Set(previousUnplacedKey.current.split(","));
+    const previousKey = previousUnplacedKey.current;
     previousUnplacedKey.current = unplacedKey;
+    const previous = new Set(previousKey.split(","));
     if (unplacedKey.split(",").some((id) => id !== "" && !previous.has(id))) scrollToEnd(true);
+    else if (unplacedKey !== previousKey && following.current) scrollToEnd();
   }, [follow.timelineLiveFollowEnabled, unplacedKey, scrollToEnd, following, previousUnplacedKey]);
   const footerRef = useRef<HTMLOListElement>(null);
   const hasFooter = unplaced.length > 0;
