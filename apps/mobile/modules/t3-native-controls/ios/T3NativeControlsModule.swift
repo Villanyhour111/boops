@@ -49,6 +49,12 @@ public final class T3NativeControlsModule: Module {
       ViewName("ScrollEdgeBleed")
     }
 
+    View(T3PageRecedeView.self) {
+      ViewName("PageRecede")
+      Prop("progress") { (view: T3PageRecedeView, value: Double) in view.progress = CGFloat(value) }
+      Prop("amount") { (view: T3PageRecedeView, value: Double) in view.amount = CGFloat(value) }
+    }
+
     AsyncFunction("presentVideo") { (url: URL, title: String, sourceIdentifier: String, identifier: String, promise: Promise) in
       try self.presentVideo(
         url: url,
