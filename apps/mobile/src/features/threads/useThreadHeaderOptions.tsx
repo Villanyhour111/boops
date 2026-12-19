@@ -46,10 +46,7 @@ export function useThreadHeaderOptions(props: {
   const threadCenterHeaderItems = useThreadCenterHeaderItems(controls);
   const bot = props.bot;
   const floatingBotHeader = BOT_CONVERSATION_FLOATING_HEADER && Boolean(bot);
-  // Under the floating bot header each button is its own round glass, as in Messages.
-  const compactRightHeaderItems = useThreadOverflowHeaderItems(controls, {
-    separate: floatingBotHeader,
-  });
+  const compactRightHeaderItems = useThreadOverflowHeaderItems(controls);
   const splitLeftHeaderItems: NativeHeaderItems = [
     ...(!usesDuoHeader
       ? [

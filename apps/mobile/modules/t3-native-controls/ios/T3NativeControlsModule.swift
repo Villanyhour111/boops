@@ -49,6 +49,10 @@ public final class T3NativeControlsModule: Module {
       ViewName("ScrollEdgeBleed")
     }
 
+    View(T3ScrollEdgeContainerView.self) {
+      ViewName("ScrollEdgeContainer")
+    }
+
     View(T3PageRecedeView.self) {
       ViewName("PageRecede")
       Prop("progress") { (view: T3PageRecedeView, value: Double) in view.progress = CGFloat(value) }

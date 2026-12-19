@@ -15,6 +15,7 @@ import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
 import { GlassSurface } from "../../components/ui/GlassSurface";
 import { NATIVE_LIQUID_GLASS_SUPPORTED } from "../../native/native-glass";
+import { NativeScrollEdgeContainer } from "../../native/NativeScrollEdgeContainer";
 import { useChatThreadIds } from "../../state/chatChannels";
 import { useProject } from "../../state/entities";
 import { environmentThreadShells } from "../../state/threads";
@@ -209,10 +210,16 @@ export function BotConversationHeader(props: { readonly bot: ConversationHeaderB
       pointerEvents="box-none"
       style={{ position: "absolute", top: 0, left: 0, right: 0, zIndex: 10 }}
     >
-      <View
+      {/* Stretches the scroll-edge blur down under the avatar and pill. */}
+      <NativeScrollEdgeContainer
         pointerEvents="box-none"
-        className="items-center"
-        style={{ position: "absolute", top: layout.avatarTop, left: 0, right: 0 }}
+        style={{
+          position: "absolute",
+          top: layout.avatarTop,
+          left: 0,
+          right: 0,
+          alignItems: "center",
+        }}
       >
         <Pressable onPress={heading.openProfile} accessible={false} className="active:opacity-70">
           {/* A glass disc, like a contact photo: fur avatars are cut out and need a ground. */}
@@ -270,7 +277,7 @@ export function BotConversationHeader(props: { readonly bot: ConversationHeaderB
             />
           </GlassSurface>
         </Pressable>
-      </View>
+      </NativeScrollEdgeContainer>
     </View>
   );
 }
