@@ -7,7 +7,6 @@ import * as Linking from "expo-linking";
 import * as SplashScreen from "expo-splash-screen";
 import { useEffect, useState } from "react";
 import { StatusBar } from "react-native";
-import { MenuRecedeRoot } from "./features/workspace/WorkspaceMenu";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { KeyboardProvider } from "react-native-keyboard-controller";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -270,15 +269,13 @@ function AppContent() {
             <GlobalVoiceInputControl>
               <GlobalBotCallPill>
                 <NativeLayoutMetricsProvider>
-                  <MenuRecedeRoot>
-                    <Navigation
-                      ref={attachRootNavigation}
-                      linking={appLinking}
-                      onReady={handleNavigationReady}
-                      theme={navigationTheme}
-                      onStateChange={handleNavigationStateChange}
-                    />
-                  </MenuRecedeRoot>
+                  <Navigation
+                    ref={attachRootNavigation}
+                    linking={appLinking}
+                    onReady={handleNavigationReady}
+                    theme={navigationTheme}
+                    onStateChange={handleNavigationStateChange}
+                  />
                   <Dialog.Host />
                   <ThreadArrangementHost />
                   <ProjectChipIconRasterizer />
