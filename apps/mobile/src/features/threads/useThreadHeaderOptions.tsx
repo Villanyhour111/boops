@@ -1,5 +1,10 @@
 import { useWorkspaceSidebarHeaderItem } from "../layout/useWorkspaceSidebarHeaderItem";
-import { BotConversationTitle, type ConversationHeaderBot } from "../bots/BotConversationTitle";
+import {
+  BOT_CONVERSATION_FLOATING_HEADER,
+  BotConversationHeaderHitTarget,
+  BotConversationTitle,
+  type ConversationHeaderBot,
+} from "../bots/BotConversationTitle";
 import { StackActions, useNavigation } from "@react-navigation/native";
 import { threadHeaderAppearance } from "./thread-header-appearance";
 import { isDuoDevice } from "../../lib/device-type";
@@ -39,7 +44,12 @@ export function useThreadHeaderOptions(props: {
   const controls: ThreadHeaderControlsProps =
     call === null ? props.controls : { ...props.controls, call };
   const threadCenterHeaderItems = useThreadCenterHeaderItems(controls);
-  const compactRightHeaderItems = useThreadOverflowHeaderItems(controls);
+  const bot = props.bot;
+  const floatingBotHeader = BOT_CONVERSATION_FLOATING_HEADER && Boolean(bot);
+  // Under the floating bot header each button is its own round glass, as in Messages.
+  const compactRightHeaderItems = useThreadOverflowHeaderItems(controls, {
+    separate: floatingBotHeader,
+  });
   const splitLeftHeaderItems: NativeHeaderItems = [
     ...(!usesDuoHeader
       ? [
@@ -85,10 +95,13 @@ export function useThreadHeaderOptions(props: {
     }),
   ];
 
-  const bot = props.bot;
   const options: AppNativeStackNavigationOptions = {
     ...threadHeaderAppearance(props.usesNativeHeaderGlass),
-    headerTitle: bot ? () => <BotConversationTitle bot={bot} /> : props.title,
+    headerTitle: bot
+      ? floatingBotHeader
+        ? () => <BotConversationHeaderHitTarget bot={bot} />
+        : () => <BotConversationTitle bot={bot} />
+      : props.title,
     title: props.title,
     headerBackVisible: !layout.usesSplitView,
     unstable_headerLeftItems: layout.usesSplitView

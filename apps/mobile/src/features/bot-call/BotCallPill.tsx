@@ -23,6 +23,10 @@ import { cn } from "../../lib/cn";
 import { rootNavigationRef, whenRootNavigationReady } from "../../lib/rootNavigation";
 import { useQuietThreadShell } from "../../state/entities";
 import { BotAvatarSlot } from "../bots/BotAvatarSlot";
+import {
+  BOT_CONVERSATION_FLOATING_HEADER,
+  botConversationHeaderLayout,
+} from "../bots/BotConversationTitle";
 import { avatarColors } from "@t3tools/client-runtime/bot-avatar";
 import { specFor } from "@t3tools/shared/botAvatar";
 import { CallEqualizer } from "./CallEqualizer";
@@ -34,8 +38,11 @@ import { CALL_END_RED } from "./callColors";
 
 const PILL_HEIGHT = 64;
 const PILL_MAX_WIDTH = 440;
-// Clears the conversation's native header with some air, so the pill sits just under it.
-const HEADER_CLEARANCE = 64;
+// Clears the conversation's header with some air, so the pill sits just under it: the native
+// bar, or the bot's floating avatar and name below it.
+const HEADER_CLEARANCE = BOT_CONVERSATION_FLOATING_HEADER
+  ? 44 + botConversationHeaderLayout({ top: 0, height: 44 }).extension + 4
+  : 64;
 // How long "Call ended" stays before the pill goes.
 const ENDED_LINGER_MS = 1_200;
 // Only position animates: Liquid Glass created under a fading parent renders flat.

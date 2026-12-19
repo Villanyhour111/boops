@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import { Platform } from "react-native";
 import { AppBar } from "../../components/ui/AppBar";
 import { ScreenHeaderButton } from "../../components/ui/ScreenHeaderButton";
 import type { AppBarAction } from "../../components/ui/AppBar.types";
@@ -6,8 +7,13 @@ import { useAdaptiveWorkspaceLayout } from "../layout/AdaptiveWorkspaceLayout";
 import type { ThreadInspectorMode } from "./thread-inspector-navigation";
 import { useThreadHeaderOptions } from "./useThreadHeaderOptions";
 import { useWorkspaceBackNavigation } from "../workspace/useAndroidWorkspaceNavigation";
-import { BotConversationTitle } from "../bots/BotConversationTitle";
-import { useMenuRootHeaderOptions } from "../workspace/MenuRootHeader";
+import {
+  BOT_CONVERSATION_FLOATING_HEADER,
+  BotConversationHeader,
+  BotConversationTitle,
+} from "../bots/BotConversationTitle";
+import { useOtherBotsAttentionCount } from "../bots/useOtherBotsAttentionCount";
+import { useHasMenuButton, useMenuRootHeaderOptions } from "../workspace/MenuRootHeader";
 
 export function ThreadHeader(
   props: Parameters<typeof useThreadHeaderOptions>[0] & {
@@ -20,7 +26,16 @@ export function ThreadHeader(
   },
 ) {
   const goBack = useWorkspaceBackNavigation("threads");
-  const menuRootOptions = useMenuRootHeaderOptions();
+  const hasMenuButton = useHasMenuButton();
+  const unreadElsewhere = useOtherBotsAttentionCount(
+    {
+      environmentId: String(props.controls.environmentId),
+      threadId: String(props.controls.threadId),
+    },
+    // Android's app bar has no menu button to carry the count.
+    Platform.OS === "ios" && hasMenuButton,
+  );
+  const menuRootOptions = useMenuRootHeaderOptions(unreadElsewhere);
   const menuRoot = menuRootOptions !== null;
   const { layout, panes, toggleAuxiliaryPane, composerKeyboardActive } =
     useAdaptiveWorkspaceLayout();
@@ -83,7 +98,7 @@ export function ThreadHeader(
         titleContent={props.bot ? <BotConversationTitle bot={props.bot} /> : undefined}
         subtitle={props.subtitle}
         options={menuRootOptions ? { ...native.options, ...menuRootOptions } : native.options}
-        optionsVersion={native.optionsVersion}
+        optionsVersion={[...native.optionsVersion, unreadElsewhere]}
         trailing={
           props.fileInspectorSupported && props.hasThreadCwd ? (
             <ScreenHeaderButton
@@ -104,6 +119,9 @@ export function ThreadHeader(
         compact={composerKeyboardActive}
       />
       {native.fallback}
+      {BOT_CONVERSATION_FLOATING_HEADER && props.bot ? (
+        <BotConversationHeader bot={props.bot} />
+      ) : null}
     </>
   );
 }

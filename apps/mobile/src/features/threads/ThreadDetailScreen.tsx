@@ -158,6 +158,7 @@ import { deviceEnvironment } from "../../state/device";
 import { useEnvironmentQuery } from "../../state/query";
 import { threadDevicePreviews } from "../devices/threadDevicePreviews";
 import { useCallPillBottom } from "../bot-call/BotCallPill";
+import { useBotConversationHeaderExtension } from "../bots/BotConversationTitle";
 import { ThreadBrowserFloat } from "../browser/ThreadBrowserFloat";
 import { useThreadServerBrowserTabs } from "../../state/preview";
 import type { QueuedThreadMessage } from "../../state/thread-outbox-model";
@@ -507,7 +508,10 @@ function ThreadDetailBody(
     }
   };
   const windowHeight = useWindowDimensions().height;
-  const navigationHeaderHeight = useContext(HeaderHeightContext) ?? insets.top + 44;
+  // A bot's floating avatar and name reach below the native bar; count them as header.
+  const botHeaderExtension = useBotConversationHeaderExtension(props.botName != null);
+  const navigationHeaderHeight =
+    (useContext(HeaderHeightContext) ?? insets.top + 44) + botHeaderExtension;
   // This conversation's call pill floats below the header; the feed and floats start under it.
   const callPillBottom = useCallPillBottom(props.environmentId, props.selectedThread.id);
   const callPillSpace =
@@ -1657,7 +1661,7 @@ function ThreadDetailBody(
                 keyboardOffset={composerKeyboardOffset}
                 sendingWithKeyboard={sendingWithKeyboard}
                 fitShortFeedToViewport={questionInFlow && !isKeyboardVisible}
-                contentTopInset={callPillSpace}
+                contentTopInset={botHeaderExtension + callPillSpace}
                 contentBottomInset={
                   questionInFlow
                     ? 0
