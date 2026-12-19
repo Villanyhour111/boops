@@ -1,13 +1,29 @@
 import ExpoModulesCore
 import UIKit
 
-/// Floats over the top of its screen's scroll view and stretches that scroll view's top edge
-/// effect down under its own glass, images and labels, the way a tall Messages header does. The
-/// scroll view is the one the screen registered with its header, which can change as the screen's
-/// content remounts.
+/// An invisible band over the top of its screen's scroll view that stretches the scroll view's top
+/// edge effect down to its own bottom, the way a tall Messages header does. It takes no React
+/// children: Fabric expects a view's subviews to be exactly the ones it mounted. The scroll view
+/// can change as the screen's content remounts.
 final class T3ScrollEdgeContainerView: ExpoView {
   private var interaction: UIInteraction?
   private var retry: Timer?
+  /// UIKit fits the edge effect around the labels, images and glass in the container; an empty
+  /// label filling it makes the blur one band, as under a native bar.
+  private let shapeGuide: UILabel = {
+    let label = UILabel()
+    label.isAccessibilityElement = false
+    label.accessibilityElementsHidden = true
+    label.isUserInteractionEnabled = false
+    label.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+    return label
+  }()
+
+  required init(appContext: AppContext? = nil) {
+    super.init(appContext: appContext)
+    shapeGuide.frame = bounds
+    addSubview(shapeGuide)
+  }
 
   override func didMoveToWindow() {
     super.didMoveToWindow()
@@ -30,6 +46,7 @@ final class T3ScrollEdgeContainerView: ExpoView {
 
   override func layoutSubviews() {
     super.layoutSubviews()
+    shapeGuide.frame = bounds
     attach()
   }
 
@@ -39,7 +56,7 @@ final class T3ScrollEdgeContainerView: ExpoView {
 
   private func attach() {
     guard #available(iOS 26.0, *), window != nil else { return }
-    let scrollView = owningViewController()?.contentScrollView(for: .top)
+    let scrollView = screenScrollView()
     let current = interaction as? UIScrollEdgeElementContainerInteraction
     if let current, current.scrollView === scrollView { return }
     if let current { removeInteraction(current) }
@@ -50,6 +67,33 @@ final class T3ScrollEdgeContainerView: ExpoView {
     added.edge = .top
     addInteraction(added)
     interaction = added
+  }
+
+  /// The screen's main scroll view under this view: its controller's registered one, else the
+  /// largest vertical scroll view in the screen that this view overlays.
+  private func screenScrollView() -> UIScrollView? {
+    guard let controller = owningViewController() else { return nil }
+    if let registered = controller.contentScrollView(for: .top) { return registered }
+    guard let window else { return nil }
+    let anchor = convert(CGPoint(x: bounds.midX, y: bounds.minY), to: window)
+    var best: UIScrollView?
+    var bestArea: CGFloat = 0
+    func visit(_ view: UIView) {
+      if view === self || view.isHidden { return }
+      if let scrollView = view as? UIScrollView, !(view is UITextView) {
+        let frame = scrollView.convert(scrollView.bounds, to: window)
+        let area = frame.width * frame.height
+        if frame.contains(anchor), area > bestArea {
+          best = scrollView
+          bestArea = area
+        }
+        // Rows' own scroll views sit inside the list; the list is the one wanted.
+        return
+      }
+      view.subviews.forEach(visit)
+    }
+    visit(controller.view)
+    return best
   }
 
   private func owningViewController() -> UIViewController? {
