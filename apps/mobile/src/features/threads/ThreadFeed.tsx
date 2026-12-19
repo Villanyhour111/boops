@@ -4600,8 +4600,25 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     !props.fitShortFeedToViewport &&
     !KeyboardController.isVisible();
   const deferListMount = useListMountAfterOpeningTail(feedThreadKey, showOpeningTail);
+  const showsPlaceholder =
+    props.contentPresentation.kind === "unavailable" && props.queuedMessages.length === 0;
+  const listMounted = !deferListMount && !showsPlaceholder;
+  // LegendList redoes its end landing, rows hidden, when the feed empties and refills (as a
+  // cold start's thread state can). The redo lands behind the opening tail like the first one.
+  const handleListReadyChange = useEffectEvent((ready: boolean) => {
+    if (ready) return;
+    if (landingFallback.current !== null) clearTimeout(landingFallback.current);
+    landingFallback.current = null;
+    setLoadedListKey(null);
+    setLandedListKey(null);
+  });
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- subscribes once per mounted list; a per-render subscription misses the reset LegendList makes in its own layout effect
+  useLayoutEffect(() => {
+    if (!listMounted) return;
+    return listRef.current?.getState().listen("readyToRender", handleListReadyChange);
+  }, [listRef, listMounted]);
 
-  if (props.contentPresentation.kind === "unavailable" && props.queuedMessages.length === 0) {
+  if (showsPlaceholder) {
     return (
       <ThreadFeedPlaceholder
         title={props.contentPresentation.title}
