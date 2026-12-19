@@ -15,7 +15,7 @@ import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
 import { GlassSurface } from "../../components/ui/GlassSurface";
 import { NATIVE_LIQUID_GLASS_SUPPORTED } from "../../native/native-glass";
-import { NativeScrollEdgeContainer } from "../../native/NativeScrollEdgeContainer";
+import { NativeScrollEdgeBand } from "../../native/NativeScrollEdgeBand";
 import { useChatThreadIds } from "../../state/chatChannels";
 import { useProject } from "../../state/entities";
 import { environmentThreadShells } from "../../state/threads";
@@ -173,6 +173,7 @@ export function botConversationHeaderLayout(headerBottom: number) {
   const pillTop = avatarTop + HEADER_AVATAR_SIZE - HEADER_PILL_OVERLAP;
   return {
     avatarTop,
+    bottom: pillTop + HEADER_PILL_HEIGHT,
     /** How far the floating header reaches below the native bar. */
     extension: Math.max(0, pillTop + HEADER_PILL_HEIGHT + HEADER_GAP - headerBottom),
   };
@@ -210,16 +211,20 @@ export function BotConversationHeader(props: { readonly bot: ConversationHeaderB
       pointerEvents="box-none"
       style={{ position: "absolute", top: 0, left: 0, right: 0, zIndex: 10 }}
     >
-      {/* Stretches the scroll-edge blur down under the avatar and pill. */}
-      <NativeScrollEdgeContainer
-        pointerEvents="box-none"
+      {/* Stretches the scroll-edge blur down to the pill's bottom. */}
+      <NativeScrollEdgeBand
         style={{
           position: "absolute",
-          top: layout.avatarTop,
+          top: 0,
           left: 0,
           right: 0,
-          alignItems: "center",
+          height: layout.bottom + HEADER_GAP,
         }}
+      />
+      <View
+        pointerEvents="box-none"
+        className="items-center"
+        style={{ position: "absolute", top: layout.avatarTop, left: 0, right: 0 }}
       >
         <Pressable onPress={heading.openProfile} accessible={false} className="active:opacity-70">
           {/* A glass disc, like a contact photo: fur avatars are cut out and need a ground. */}
@@ -277,7 +282,7 @@ export function BotConversationHeader(props: { readonly bot: ConversationHeaderB
             />
           </GlassSurface>
         </Pressable>
-      </NativeScrollEdgeContainer>
+      </View>
     </View>
   );
 }
