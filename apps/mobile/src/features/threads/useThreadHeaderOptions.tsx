@@ -97,11 +97,14 @@ export function useThreadHeaderOptions(props: {
 
   const options: AppNativeStackNavigationOptions = {
     ...threadHeaderAppearance(props.usesNativeHeaderGlass),
+    // The floating header names the bot; the bar's own title stays empty.
     headerTitle: bot
       ? floatingBotHeader
         ? () => <BotConversationHeaderHitTarget bot={bot} />
         : () => <BotConversationTitle bot={bot} />
       : props.title,
+    // Centres the title slot under the floating avatar; the editor style leads with it.
+    ...(floatingBotHeader ? { unstable_navigationItemStyle: "navigator" as const } : {}),
     title: props.title,
     headerBackVisible: !layout.usesSplitView,
     unstable_headerLeftItems: layout.usesSplitView

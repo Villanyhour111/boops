@@ -151,7 +151,7 @@ export function BotConversationTitle(props: { readonly bot: ConversationHeaderBo
   );
 }
 
-const HEADER_AVATAR_SIZE = 54;
+const HEADER_AVATAR_SIZE = 56;
 const HEADER_PILL_HEIGHT = 30;
 // The pill tucks under the avatar's chin, as in Messages.
 const HEADER_PILL_OVERLAP = 4;
@@ -159,20 +159,21 @@ const HEADER_PILL_OVERLAP = 4;
 const HEADER_GAP = 6;
 // Keeps the pill clear of the round buttons at the bar's ends.
 const HEADER_SIDE_CLEARANCE = 112;
+// iOS 26 centres bar buttons in a 44pt row and keeps 10pt of the bar below it.
+const BAR_BUTTON_CENTRE_ABOVE_BOTTOM = 32;
 
-/** The floating header's geometry, from the native bar's top and height. */
-export function botConversationHeaderLayout(bar: {
-  readonly top: number;
-  readonly height: number;
-}) {
-  // The avatar sits a little below the bar's centre, so the buttons line up with its upper half.
-  const avatarTop = bar.top + bar.height / 2 - HEADER_AVATAR_SIZE / 2 + 4;
+/**
+ * The floating header's geometry from the native bar's bottom edge, the one number a screen
+ * knows for sure: inside the screen the safe area's top already includes the bar.
+ */
+export function botConversationHeaderLayout(headerBottom: number) {
+  // A little below the buttons' centre, so they line up with the avatar's upper half.
+  const avatarTop = headerBottom - BAR_BUTTON_CENTRE_ABOVE_BOTTOM - HEADER_AVATAR_SIZE / 2 + 4;
   const pillTop = avatarTop + HEADER_AVATAR_SIZE - HEADER_PILL_OVERLAP;
   return {
     avatarTop,
-    pillTop,
     /** How far the floating header reaches below the native bar. */
-    extension: Math.max(0, pillTop + HEADER_PILL_HEIGHT + HEADER_GAP - (bar.top + bar.height)),
+    extension: Math.max(0, pillTop + HEADER_PILL_HEIGHT + HEADER_GAP - headerBottom),
   };
 }
 
@@ -188,14 +189,13 @@ export function useBotConversationHeaderExtension(hasBot: boolean) {
   const insets = useSafeAreaInsets();
   const headerHeight = useContext(HeaderHeightContext) ?? insets.top + 44;
   if (!BOT_CONVERSATION_FLOATING_HEADER || !hasBot) return 0;
-  return botConversationHeaderLayout({ top: insets.top, height: headerHeight - insets.top })
-    .extension;
+  return botConversationHeaderLayout(headerHeight).extension;
 }
 
 /**
  * The bot as a Messages-style header: its avatar centred over the bar, its name in a glass pill
  * under it. It floats over the feed in the page, not in the native bar, which is one row tall;
- * `BotConversationHeaderHitTarget` carries taps on the avatar's part inside the bar.
+ * `BotConversationHeaderHitTarget` takes taps on the avatar inside the bar.
  */
 export function BotConversationHeader(props: { readonly bot: ConversationHeaderBot }) {
   const { bot } = props;
@@ -203,10 +203,7 @@ export function BotConversationHeader(props: { readonly bot: ConversationHeaderB
   const insets = useSafeAreaInsets();
   const headerHeight = useContext(HeaderHeightContext) ?? insets.top + 44;
   const { width } = useWindowDimensions();
-  const layout = botConversationHeaderLayout({
-    top: insets.top,
-    height: headerHeight - insets.top,
-  });
+  const layout = botConversationHeaderLayout(headerHeight);
   return (
     <View
       pointerEvents="box-none"
@@ -218,12 +215,22 @@ export function BotConversationHeader(props: { readonly bot: ConversationHeaderB
         style={{ position: "absolute", top: layout.avatarTop, left: 0, right: 0 }}
       >
         <Pressable onPress={heading.openProfile} accessible={false} className="active:opacity-70">
-          <BotAvatarSlot
-            avatar={bot.avatar}
-            name={bot.name}
-            status={heading.status}
-            size={HEADER_AVATAR_SIZE}
-          />
+          {/* A glass disc, like a contact photo: fur avatars are cut out and need a ground. */}
+          <GlassSurface
+            className="items-center justify-center"
+            style={{
+              width: HEADER_AVATAR_SIZE,
+              height: HEADER_AVATAR_SIZE,
+              borderRadius: HEADER_AVATAR_SIZE / 2,
+            }}
+          >
+            <BotAvatarSlot
+              avatar={bot.avatar}
+              name={bot.name}
+              status={heading.status}
+              size={HEADER_AVATAR_SIZE}
+            />
+          </GlassSurface>
           <AttentionDot className={heading.attention?.className} />
         </Pressable>
         <Pressable
@@ -264,8 +271,8 @@ export function BotConversationHeader(props: { readonly bot: ConversationHeaderB
 }
 
 /**
- * The native bar's title: an invisible stand-in for the floating avatar, so taps on the part of
- * it inside the bar, which the bar would take, still open the profile.
+ * The native bar's title under the floating header: an invisible stand-in for the avatar's upper
+ * half, which the bar would otherwise take taps from.
  */
 export function BotConversationHeaderHitTarget(props: { readonly bot: ConversationHeaderBot }) {
   const openProfile = useOpenBotProfile(props.bot);
