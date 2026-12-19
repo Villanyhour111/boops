@@ -946,14 +946,16 @@ function ThreadDetailBody(
     }
     return null;
   })();
-  const showWorkingControl = floatingStatus !== null;
   // A pending message holds the pill's row for its Starting/Working pill. Worktree setup reports
   // progress in the feed instead, so holding the row there only leaves a gap that later closes.
   const worktreeSetupInFeed =
     props.worktreeSetup?.snapshot.phase === "running" ||
     (props.creationState?.kind === "preparing" && props.creationState.preparingWorktree);
+  // The loading pill floats over the feed: it outlives the load by its minimum display time, and
+  // reserving its row would move the messages as it comes and goes.
+  const floatingStatusReservesRow = floatingStatus !== null && floatingStatus.kind !== "syncing";
   const showFloatingStatus =
-    showWorkingControl ||
+    floatingStatusReservesRow ||
     queuedCount > 0 ||
     agentsSegment !== null ||
     devicePreviews.length > 0 ||
