@@ -1,29 +1,13 @@
 import ExpoModulesCore
 import UIKit
 
-/// An invisible band over the top of its screen's scroll view that stretches the scroll view's top
-/// edge effect down to its own bottom, the way a tall Messages header does. It takes no React
-/// children: Fabric expects a view's subviews to be exactly the ones it mounted. The scroll view
-/// can change as the screen's content remounts.
+/// Holds views that float over the top of its screen's scroll view, such as a tall header's glass
+/// avatar and pill, and lets them shape that scroll view's top edge effect: UIKit fades the content
+/// softly around them, as around a native bar's buttons. The scroll view can change as the screen's
+/// content remounts.
 final class T3ScrollEdgeContainerView: ExpoView {
   private var interaction: UIInteraction?
   private var retry: Timer?
-  /// UIKit fits the edge effect around the labels, images and glass in the container; an empty
-  /// label filling it makes the blur one band, as under a native bar.
-  private let shapeGuide: UILabel = {
-    let label = UILabel()
-    label.isAccessibilityElement = false
-    label.accessibilityElementsHidden = true
-    label.isUserInteractionEnabled = false
-    label.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-    return label
-  }()
-
-  required init(appContext: AppContext? = nil) {
-    super.init(appContext: appContext)
-    shapeGuide.frame = bounds
-    addSubview(shapeGuide)
-  }
 
   override func didMoveToWindow() {
     super.didMoveToWindow()
@@ -46,7 +30,6 @@ final class T3ScrollEdgeContainerView: ExpoView {
 
   override func layoutSubviews() {
     super.layoutSubviews()
-    shapeGuide.frame = bounds
     attach()
   }
 

@@ -104,14 +104,6 @@ export function useThreadHeaderOptions(props: {
     ...(floatingBotHeader
       ? {
           unstable_navigationItemStyle: "navigator" as const,
-          // The blur reaches down past the name pill; automatic picks UIKit's hard edge for it,
-          // which reads as a bar. Soft fades out like Messages.
-          scrollEdgeEffects: {
-            top: "soft" as const,
-            bottom: "hidden" as const,
-            left: "hidden" as const,
-            right: "hidden" as const,
-          },
         }
       : {}),
     title: props.title,

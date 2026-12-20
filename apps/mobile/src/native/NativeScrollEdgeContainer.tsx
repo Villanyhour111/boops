@@ -1,5 +1,5 @@
 import { requireNativeView, requireOptionalNativeModule } from "expo";
-import { Platform, type ViewProps } from "react-native";
+import { Platform, View, type ViewProps } from "react-native";
 
 function resolveScrollEdgeContainer() {
   try {
@@ -16,12 +16,10 @@ function resolveScrollEdgeContainer() {
 const ScrollEdgeContainer = Platform.OS === "ios" ? resolveScrollEdgeContainer() : null;
 
 /**
- * An invisible band over the top of its screen's scroll view that stretches the scroll view's top
- * edge effect down to its bottom, like a tall Messages header. Takes no children. Nothing where
- * the native build lacks it.
+ * Lets its children, views floating over the top of the screen's scroll view, shape that scroll
+ * view's top edge effect, so content fades softly around them. A plain view where the native build
+ * lacks it.
  */
-export function NativeScrollEdgeBand(props: { readonly style: ViewProps["style"] }) {
-  return ScrollEdgeContainer ? (
-    <ScrollEdgeContainer pointerEvents="none" style={props.style} />
-  ) : null;
+export function NativeScrollEdgeContainer(props: ViewProps) {
+  return ScrollEdgeContainer ? <ScrollEdgeContainer {...props} /> : <View {...props} />;
 }
