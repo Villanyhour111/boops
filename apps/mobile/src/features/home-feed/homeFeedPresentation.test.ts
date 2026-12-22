@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { checkInSchedule, dueLabel, feedAge, linkDomain } from "./homeFeedPresentation";
+import {
+  checkInSchedule,
+  feedAge,
+  linkDomain,
+  taskTimeLabel,
+  workingLabel,
+} from "./homeFeedPresentation";
 
 describe("checkInSchedule", () => {
   it.each([
@@ -16,17 +22,30 @@ describe("checkInSchedule", () => {
   });
 });
 
-describe("dueLabel", () => {
-  const now = Date.parse("2026-12-13T10:00:00.000Z");
+describe("taskTimeLabel", () => {
+  // Local wall-clock times, so the day words hold in any time zone.
+  const local = (day: number, hour: number) => new Date(2026, 11, day, hour).toISOString();
+  const now = Date.parse(local(13, 10));
   it.each([
-    ["2026-12-13T09:59:00.000Z", "overdue"],
-    ["2026-12-13T10:00:00.000Z", "overdue"],
-    ["2026-12-13T10:44:30.000Z", "in 45 min"],
-    ["2026-12-13T12:10:00.000Z", "in 2 h"],
-    ["2026-12-14T10:00:00.000Z", "tomorrow"],
-    ["2026-12-16T09:00:00.000Z", "in 3 days"],
-  ])("labels %s as %s", (at, label) => {
-    expect(dueLabel(at, now)).toBe(label);
+    ["reminder", local(13, 9), /^Overdue$/],
+    ["event", local(13, 9), /^Now$/],
+    ["reminder", local(13, 23), /^Today .*11/],
+    ["reminder", local(14, 1), /^Tomorrow /],
+    ["event", local(16, 9), /^Wednesday /],
+    ["event", local(20, 9), /^Dec 20 /],
+  ])("labels a %s at %s", (type, at, label) => {
+    expect(taskTimeLabel({ type, at }, now)).toMatch(label);
+  });
+});
+
+describe("workingLabel", () => {
+  it.each([
+    [[], null],
+    [["Ledger"], "Ledger is working"],
+    [["Ledger", "Domino"], "Ledger and Domino are working"],
+    [["Ledger", "Domino", "Hearth"], "Ledger and 2 more are working"],
+  ])("reads %j as %s", (names, label) => {
+    expect(workingLabel(names)).toBe(label);
   });
 });
 

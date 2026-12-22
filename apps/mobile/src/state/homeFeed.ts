@@ -68,14 +68,27 @@ export function useAllHomeFeeds() {
   return useAtomValue(allHomeFeedsAtom);
 }
 
-/** Acts on one card on its own environment, or null when this client may not. */
-export function useUpdateHomeFeedCard(environmentId: EnvironmentId) {
-  const allowed = useAtomValue(homeFeedEnvironment.update.permissionAtom(environmentId));
+const updatableEnvironmentIdsAtom = Atom.make(
+  (get) =>
+    new Set(
+      get(allHomeFeedsAtom).environmentIds.filter((environmentId) =>
+        get(homeFeedEnvironment.update.permissionAtom(environmentId)),
+      ),
+    ),
+).pipe(Atom.withLabel("mobile-home-feed:updatable"));
+
+/** Acts on cards, each on its own environment; `update` resolves true once the server applied it. */
+export function useHomeFeedUpdates() {
+  const updatable = useAtomValue(updatableEnvironmentIdsAtom);
   const run = useAtomCommand(homeFeedEnvironment.update, "Could not update the card");
-  return allowed
-    ? (card: HomeFeedCard, change: HomeFeedChange) =>
-        run({ environmentId, input: { cardId: card.id, change } })
-    : null;
+  return {
+    canUpdate: (environmentId: EnvironmentId) => updatable.has(environmentId),
+    update: async (item: EnvironmentHomeFeedCard, change: HomeFeedChange) => {
+      const { environmentId, card } = item;
+      const result = await run({ environmentId, input: { cardId: card.id, change } });
+      return result._tag === "Success";
+    },
+  };
 }
 
 // Only environments whose feed loaded; an older server has no home feed to refresh or schedule.

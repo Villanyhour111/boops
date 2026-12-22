@@ -59,6 +59,12 @@ export interface BotRow {
   readonly lastMessagePreview: string | null;
   readonly lastMessageFromUser: boolean;
   readonly status: BotStatus;
+  /** The thread that needs the user, when one does: the main one if it is among them. */
+  readonly waiting: {
+    readonly threadId: ThreadId;
+    readonly preview: string | null;
+    readonly since: string;
+  } | null;
   readonly unread: boolean;
   readonly lastActivityAt: string;
   /** Background threads (helpers, Heartbeat), which the bot's activity view lists. */
@@ -257,6 +263,8 @@ export function deriveBotList(input: BotListInput): ReadonlyArray<BotRow> {
             ? "dozing"
             : "idle";
     const message = main?.source.latestVisibleMessage ?? null;
+    const blocked = threads.filter((thread) => botStatusOfThread(thread) === "needs-you");
+    const waiting = blocked.find((thread) => thread.id === mainThreadId) ?? blocked[0] ?? null;
     const conversations = threads.filter((thread) => isBotConversationThread(thread, mainThreadId));
     rows.push({
       key,
@@ -269,6 +277,14 @@ export function deriveBotList(input: BotListInput): ReadonlyArray<BotRow> {
       lastMessagePreview: message === null ? null : botMessagePreview(message.text),
       lastMessageFromUser: message?.role === "user",
       status,
+      waiting:
+        waiting === null
+          ? null
+          : {
+              threadId: waiting.id,
+              preview: botMessagePreview(waiting.source.latestVisibleMessage?.text ?? ""),
+              since: threadActivityAt(waiting),
+            },
       unread: conversations.some((thread) => isThreadUnread(thread, input.localLastVisitedAt)),
       lastActivityAt,
       activityThreadCount: threads.length - conversations.length,

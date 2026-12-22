@@ -179,6 +179,10 @@
       "types": "./src/state/botWidgets.ts",
       "default": "./src/state/botWidgets.ts"
     },
+    "./state/homeBriefing": {
+      "types": "./src/state/homeBriefing.ts",
+      "default": "./src/state/homeBriefing.ts"
+    },
     "./state/homeFeed": {
       "types": "./src/state/homeFeed.ts",
       "default": "./src/state/homeFeed.ts"

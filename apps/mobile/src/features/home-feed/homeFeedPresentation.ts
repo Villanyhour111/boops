@@ -24,16 +24,57 @@ export function checkInSchedule(
   );
 }
 
-/** When a reminder is due, from now: "in 45 min", "in 2 h", "in 3 days", or "overdue". */
-export function dueLabel(at: string, nowMs: number): string {
-  const minutes = Math.ceil((Date.parse(at) - nowMs) / 60_000);
-  if (Number.isNaN(minutes)) return "";
-  if (minutes <= 0) return "overdue";
-  if (minutes < 60) return `in ${minutes} min`;
-  const hours = Math.round(minutes / 60);
-  if (hours < 24) return `in ${hours} h`;
-  const days = Math.round(hours / 24);
-  return days === 1 ? "tomorrow" : `in ${days} days`;
+const clockTime = (time: Date) =>
+  time.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+
+const DAY_MS = 24 * 60 * 60_000;
+
+/** A day as said from today: "Today", "Tomorrow", a weekday this week, else the date. */
+function dayLabel(time: Date, nowMs: number): string {
+  const midnight = (value: Date) =>
+    new Date(value.getFullYear(), value.getMonth(), value.getDate()).getTime();
+  // Rounded, because a day that changes the clocks is not 24 hours long.
+  const days = Math.round((midnight(time) - midnight(new Date(nowMs))) / DAY_MS);
+  if (days === 0) return "Today";
+  if (days === 1) return "Tomorrow";
+  return days > 1 && days < 7
+    ? time.toLocaleDateString([], { weekday: "long" })
+    : time.toLocaleDateString([], { month: "short", day: "numeric" });
+}
+
+/** When a task is due: "Overdue", or its day and time. An event that has begun is on "Now". */
+export function taskTimeLabel(
+  task: { readonly type: string; readonly at: string; readonly endsAt?: string | undefined },
+  nowMs: number,
+): string {
+  const at = new Date(task.at);
+  if (at.getTime() <= nowMs) return task.type === "event" ? "Now" : "Overdue";
+  const ends = task.endsAt === undefined ? "" : ` – ${clockTime(new Date(task.endsAt))}`;
+  return `${dayLabel(at, nowMs)} ${clockTime(at)}${ends}`;
+}
+
+/** The next check-in as the end of a sentence: "at 18:00" or "tomorrow at 08:00". */
+export function nextCheckInLabel(at: string, nowMs: number): string {
+  const time = new Date(at);
+  const day = dayLabel(time, nowMs);
+  return day === "Today" ? `at ${clockTime(time)}` : `${day.toLowerCase()} at ${clockTime(time)}`;
+}
+
+/** Names in a sentence; past two, the rest become a count. */
+export function workingLabel(names: ReadonlyArray<string>): string | null {
+  const [first, second] = names;
+  if (first === undefined) return null;
+  if (second === undefined) return `${first} is working`;
+  return names.length === 2
+    ? `${first} and ${second} are working`
+    : `${first} and ${names.length - 1} more are working`;
+}
+
+/** Home's title: how many bots wait on the user, by name when it is one. */
+export function homeHeadline(waiting: ReadonlyArray<string>): string {
+  const [only] = waiting;
+  if (only === undefined) return "All caught up";
+  return waiting.length === 1 ? `${only} needs you` : `${waiting.length} need you`;
 }
 
 // React Native's URL does not implement `hostname`.
