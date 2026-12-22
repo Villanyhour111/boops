@@ -320,7 +320,12 @@ export function HomeFeedScreen() {
       );
     return (
       <>
-        <Headline date={now} title={homeHeadline([])} detail={status} working={working !== null} />
+        <Headline
+          date={now}
+          title={homeHeadline([])}
+          detail={reachable ? working : trying}
+          working={working !== null}
+        />
         <CrewLine bots={rows} width={width} onPressBot={openBot} />
         <RestCard
           title="Nothing needs you"
