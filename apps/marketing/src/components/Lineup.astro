@@ -1,0 +1,11 @@
+---
+import { BOTS } from '../scripts/bots';
+---
+<div class="lineup" data-lineup>
+  {BOTS.map((b, i) => (
+    <button class="bot" type="button" data-bot={b.id} data-stage={b.stage} style={`--i:${i}`} aria-label={`Boop ${b.name}`}>
+      <span class="say" aria-hidden="true">{b.say}</span>
+      <canvas width="640" height="640" style={`background-image:url(/media/bots/${b.id}.webp)`}></canvas>
+    </button>
+  ))}
+</div>

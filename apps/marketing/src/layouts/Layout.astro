@@ -1,489 +1,55 @@
 ---
-import { getImage, Image } from "astro:assets";
-import appIcon from "../assets/icon.webp";
-import socialCard from "../assets/social-card.webp";
+import '../styles/site.css';
+import Logo from '../components/Logo.astro';
 
 interface Props {
   title?: string;
   description?: string;
-  pageClass?: string;
+  stage?: string;
 }
 
 const {
   title = "Boops: little bots that live on your machine",
-  description = "Boops runs one or many personal bots on your own computer or VPS. Each has a name, a memory, routines, and one long conversation, powered by the Claude or Codex plan you already pay for.",
-  pageClass,
+  description = "Boops runs one or many personal bots on your own computer or VPS. Each has a name, a memory and routines, powered by the Claude or Codex plan you already pay for.",
+  stage = "#ffd45e",
 } = Astro.props;
-
-// Link unfurlers require a 1200x630 JPG/PNG at an absolute URL.
-const socialImage = await getImage({
-  src: socialCard,
-  width: 1200,
-  height: 630,
-  format: "jpg",
-  quality: 90,
-});
-const socialImageUrl = new URL(socialImage.src, Astro.site);
-const socialImageAlt = "Boops: little bots that live on your machine.";
-const canonicalUrl = new URL(Astro.url.pathname, Astro.site);
+const url = new URL(Astro.url.pathname, Astro.site);
+const og = new URL("/og.jpg", Astro.site);
 ---
-
+<!doctype html>
 <html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="description" content={description} />
-    <link rel="canonical" href={canonicalUrl} />
-    <meta property="og:type" content="website" />
-    <meta property="og:site_name" content="Boops" />
-    <meta property="og:url" content={canonicalUrl} />
-    <meta property="og:title" content={title} />
-    <meta property="og:description" content={description} />
-    <meta property="og:image" content={socialImageUrl} />
-    <meta property="og:image:width" content="1200" />
-    <meta property="og:image:height" content="630" />
-    <meta property="og:image:alt" content={socialImageAlt} />
-    <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content={title} />
-    <meta name="twitter:description" content={description} />
-    <meta name="twitter:image" content={socialImageUrl} />
-    <meta name="twitter:image:alt" content={socialImageAlt} />
-    <meta name="theme-color" content="#FBF8F1" />
-    <link rel="icon" href="/favicon.ico" sizes="48x48" />
-    <link rel="icon" type="image/png" href="/favicon-32x32.png" sizes="32x32" />
-    <link rel="icon" type="image/png" href="/favicon-16x16.png" sizes="16x16" />
-    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      rel="stylesheet"
-      href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@400;500;600;700&family=Martian+Mono:wght@400;500&display=swap"
-    />
-    <title>{title}</title>
-  </head>
-  <body>
-    <div class:list={["page", pageClass]}>
-      <nav class="nav">
-        <div class="nav-inner">
-          <a href="/" class="nav-brand" aria-label="Boops home">
-            <svg
-              class="nav-lockup"
-              viewBox="0 -860 3951 1100"
-              height="28"
-              width="101"
-              aria-hidden="true"
-            >
-              <g transform="translate(0 -860) scale(17.1875)">
-                <rect width="64" height="64" rx="15" fill="#1d1a2a"></rect>
-                <rect x="8" y="20" width="48" height="26" rx="13" fill="#2f2b45"></rect>
-                <rect x="19" y="26" width="8" height="14" rx="4" fill="#86ffcf"></rect>
-                <rect x="37" y="26" width="8" height="14" rx="4" fill="#86ffcf"></rect>
-              </g>
-              <path transform="translate(1340 0)" fill="currentColor" d="M309 8Q260 8 222.5 -12.5Q185 -33 160.5 -68Q136 -103 123.5 -148Q111 -193 112 -244Q112 -293 125 -338Q138 -383 162.5 -417Q187 -451 223.5 -470.5Q260 -490 309 -490Q353 -490 394.5 -470Q436 -450 468 -415.5Q500 -381 518.5 -336.5Q537 -292 537 -243Q537 -192 518.5 -146.5Q500 -101 468 -66Q436 -31 395 -11.5Q354 8 309 8ZM288 -140Q316 -140 338 -153.5Q360 -167 373.5 -190Q387 -213 387 -241Q387 -270 374 -292.5Q361 -315 339 -328Q317 -341 289 -341Q262 -341 239.5 -328Q217 -315 204.5 -292.5Q192 -270 192 -241Q192 -213 205 -190Q218 -167 240 -153.5Q262 -140 288 -140ZM114 9Q78 9 62 -2Q46 -13 42.5 -30.5Q39 -48 39 -67L39 -642Q39 -663 43 -680Q47 -697 62.5 -707.5Q78 -718 115 -718Q151 -718 166 -707Q181 -696 184 -678.5Q187 -661 186 -642L186 -36Q181 -13 165 -2Q149 9 114 9ZM824 17Q777 17 730.5 -1.5Q684 -20 646 -54Q608 -88 586 -135.5Q564 -183 564 -241Q564 -295 584 -341.5Q604 -388 640 -424Q676 -460 722.5 -480.5Q769 -501 822 -501Q894 -501 952.5 -466.5Q1011 -432 1046 -373Q1081 -314 1081 -242Q1081 -181 1058.5 -133.5Q1036 -86 998.5 -52Q961 -18 915.5 -0.5Q870 17 824 17ZM822 -134Q846 -134 871 -146Q896 -158 913 -182Q930 -206 930 -243Q930 -275 916 -299Q902 -323 877.5 -336.5Q853 -350 821 -350Q791 -350 767.5 -336Q744 -322 729.5 -297.5Q715 -273 715 -242Q715 -206 731.5 -181.5Q748 -157 773 -145.5Q798 -134 822 -134ZM1363 17Q1316 17 1269.5 -1.5Q1223 -20 1185 -54Q1147 -88 1125 -135.5Q1103 -183 1103 -241Q1103 -295 1123 -341.5Q1143 -388 1179 -424Q1215 -460 1261.5 -480.5Q1308 -501 1361 -501Q1433 -501 1491.5 -466.5Q1550 -432 1585 -373Q1620 -314 1620 -242Q1620 -181 1597.5 -133.5Q1575 -86 1537.5 -52Q1500 -18 1454.5 -0.5Q1409 17 1363 17ZM1361 -134Q1385 -134 1410 -146Q1435 -158 1452 -182Q1469 -206 1469 -243Q1469 -275 1455 -299Q1441 -323 1416.5 -336.5Q1392 -350 1360 -350Q1330 -350 1306.5 -336Q1283 -322 1268.5 -297.5Q1254 -273 1254 -242Q1254 -206 1270.5 -181.5Q1287 -157 1312 -145.5Q1337 -134 1361 -134ZM1924 0Q1875 0 1837.5 -19.5Q1800 -39 1775.5 -72.5Q1751 -106 1738.5 -150Q1726 -194 1727 -245Q1727 -294 1740 -338.5Q1753 -383 1777.5 -417.5Q1802 -452 1838.5 -471.5Q1875 -491 1924 -491Q1968 -491 2009.5 -471Q2051 -451 2083 -416.5Q2115 -382 2133.5 -337Q2152 -292 2152 -242Q2152 -192 2133.5 -147.5Q2115 -103 2083 -70Q2051 -37 2010 -18.5Q1969 0 1924 0ZM1731 216Q1695 216 1679.5 205.5Q1664 195 1660.5 178.5Q1657 162 1657 143L1657 -416Q1657 -436 1660 -452.5Q1663 -469 1678.5 -480Q1694 -491 1730 -491Q1761 -491 1779.5 -482Q1798 -473 1806 -454L1806 142Q1807 161 1803 178Q1799 195 1783.5 205.5Q1768 216 1731 216ZM1903 -141Q1931 -141 1953 -154.5Q1975 -168 1988.5 -191Q2002 -214 2002 -242Q2002 -271 1989 -293.5Q1976 -316 1954 -329Q1932 -342 1904 -342Q1877 -342 1854.5 -328.5Q1832 -315 1819.5 -292.5Q1807 -270 1807 -242Q1807 -214 1820 -191Q1833 -168 1855 -154.5Q1877 -141 1903 -141ZM2374 17Q2347 17 2315.5 11Q2284 5 2254 -6.5Q2224 -18 2204 -33.5Q2184 -49 2181 -69Q2179 -79 2181.5 -90.5Q2184 -102 2191 -114.5Q2198 -127 2208 -141Q2216 -152 2226 -155Q2236 -158 2249 -154Q2265 -151 2281.5 -143.5Q2298 -136 2314.5 -127.5Q2331 -119 2349 -112.5Q2367 -106 2386 -106Q2414 -106 2429.5 -114.5Q2445 -123 2445 -138Q2445 -149 2438.5 -156Q2432 -163 2420.5 -168.5Q2409 -174 2394 -178Q2379 -182 2361.5 -186.5Q2344 -191 2326 -196Q2301 -203 2278 -214Q2255 -225 2236 -242.5Q2217 -260 2206 -285.5Q2195 -311 2195 -348Q2195 -397 2218 -430Q2241 -463 2285 -480.5Q2329 -498 2392 -498Q2410 -498 2428 -496Q2446 -494 2463.5 -489Q2481 -484 2498 -477Q2515 -470 2532 -460Q2562 -446 2563 -422Q2564 -398 2546 -373Q2535 -356 2523 -348.5Q2511 -341 2498 -344Q2482 -348 2463.5 -357Q2445 -366 2424.5 -374Q2404 -382 2384 -382Q2367 -382 2355 -377.5Q2343 -373 2337 -365.5Q2331 -358 2331 -348Q2331 -335 2338.5 -327.5Q2346 -320 2359 -315Q2372 -310 2389 -306Q2406 -302 2426 -298Q2453 -293 2481.5 -284.5Q2510 -276 2533.5 -260Q2557 -244 2571.5 -217Q2586 -190 2586 -146Q2586 -67 2531 -25Q2476 17 2374 17Z"></path>
-            </svg>
-          </a>
-          <div class="nav-right">
-            <a class="nav-link" href="/#bots">Bots</a>
-            <a class="nav-link" href="/#self-host">Self-host</a>
-            <a class="nav-link nav-link--cta" href="/download">Download</a>
-          </div>
-        </div>
-      </nav>
-
-      <main class="main">
-        <slot />
-      </main>
-
-      <footer class="footer">
-        <div class="footer-inner">
-          <div class="footer-brand">
-            <Image
-              src={appIcon}
-              alt=""
-              width={20}
-              height={20}
-              densities={[1, 2, 3]}
-              format="webp"
-              quality={90}
-              loading="lazy"
-              decoding="async"
-            />
-            <span>Boops · open source · MIT licensed</span>
-          </div>
-          <div class="footer-links">
-            <a href="/#bots">Bots</a>
-            <a href="/#self-host">Self-host</a>
-            <a href="/download">Download</a>
-            <a href="/privacy">Privacy</a>
-            <a href="/terms">Terms</a>
-          </div>
-        </div>
-      </footer>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>{title}</title>
+  <meta name="description" content={description}>
+  <link rel="canonical" href={url}>
+  <meta property="og:type" content="website"><meta property="og:site_name" content="Boops"><meta property="og:url" content={url}>
+  <meta property="og:title" content={title}><meta property="og:description" content={description}>
+  <meta property="og:image" content={og}><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="Six fluffy Boops bots in a row">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="theme-color" content={stage}>
+  <link rel="icon" href="/favicon.ico" sizes="48x48"><link rel="icon" type="image/png" href="/favicon-32x32.png" sizes="32x32"><link rel="apple-touch-icon" href="/apple-touch-icon.png">
+</head>
+<body style={`--stage:${stage}`}>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="nav">
+    <a class="brand" href="/" aria-label="Boops home"><Logo /></a>
+    <nav aria-label="Main">
+      <a href="/#bots">Bots</a>
+      <a href="/#self-host">Self-host</a>
+      <button class="sound" type="button" aria-pressed="true" aria-label="Boop sound" hidden>
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z" fill="currentColor"/><g class="waves"><path d="M15.5 9.200a4 4 0 0 1 0 5.600"/><path d="M18.200 6.5a8 8 0 0 1 0 11"/></g><path class="mute" d="m16 9.5 5 5m0-5-5 5"/></svg>
+      </button>
+      <a class="btn btn-s" href="/download">Download</a>
+    </nav>
+  </header>
+  <div id="main"><slot /></div>
+  <footer class="foot">
+    <div class="wrap">
+      <p>Boops is open source, MIT licensed.</p>
+      <nav aria-label="Footer"><a href="https://github.com/szokeptr/boops">GitHub</a><a href="/download">Download</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a></nav>
     </div>
-
-    <script>
-      const nav = document.querySelector(".nav");
-      const onScroll = () => {
-        if (!nav) return;
-        if (window.scrollY > 12) nav.classList.add("is-scrolled");
-        else nav.classList.remove("is-scrolled");
-      };
-      window.addEventListener("scroll", onScroll, { passive: true });
-      onScroll();
-    </script>
-  </body>
+  </footer>
+</body>
 </html>
-
-<style is:global>
-  :root {
-    --paper: #fbf8f1;
-    --ink: #25223a;
-    --night: #15141c;
-    --phosphor: #86ffcf;
-    --amber: #ffc23d;
-    --blue: #5aa9ff;
-    --sand: #f1ebdd;
-    --line: #e7e1d3;
-    --muted: #6e6a80;
-
-    --bg: var(--paper);
-    --bg-elev: var(--sand);
-    --bg-card: #fffdf8;
-    --fg: var(--ink);
-    --fg-muted: #4a4660;
-    --fg-dim: var(--muted);
-    --fg-faint: #9a95ae;
-    --border: var(--line);
-    --border-strong: #d6cfbe;
-    --accent: var(--ink);
-    --ok: #2f9e6f;
-    --warn: var(--amber);
-    --font-sans: "Familjen Grotesk", system-ui, -apple-system, "Segoe UI", sans-serif;
-    --font-mono: "Martian Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
-    --radius: 12px;
-    --radius-sm: 8px;
-    --radius-lg: 16px;
-  }
-
-  /* Night surface: the dark sections and the download page. */
-  .is-night {
-    --bg: var(--night);
-    --bg-elev: #1c1b25;
-    --bg-card: #0e0d13;
-    --fg: #ece9f5;
-    --fg-muted: #a9a5be;
-    --fg-dim: #8c88a3;
-    --fg-faint: #6f6b86;
-    --border: rgba(255, 255, 255, 0.08);
-    --border-strong: rgba(255, 255, 255, 0.14);
-    --accent: var(--phosphor);
-    --ok: var(--phosphor);
-    color-scheme: dark;
-  }
-
-  * {
-    box-sizing: border-box;
-    margin: 0;
-    padding: 0;
-  }
-
-  html {
-    color-scheme: light;
-    scroll-behavior: smooth;
-  }
-
-  body {
-    background: var(--bg);
-    color: var(--fg);
-    font-family: var(--font-sans);
-    -webkit-font-smoothing: antialiased;
-    -moz-osx-font-smoothing: grayscale;
-    min-height: 100vh;
-    overflow-x: hidden;
-    line-height: 1.5;
-  }
-
-  a {
-    color: inherit;
-    text-decoration: none;
-  }
-
-  button {
-    font-family: inherit;
-    cursor: pointer;
-    border: 0;
-    background: none;
-    color: inherit;
-  }
-
-  img,
-  svg {
-    display: block;
-    max-width: 100%;
-  }
-
-  code {
-    font-family: var(--font-mono);
-  }
-
-  .pixel,
-  .eyebrow {
-    font-family: var(--font-mono);
-    font-size: 10.5px;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-    font-weight: 400;
-    color: var(--fg-dim);
-  }
-
-  .display {
-    font-weight: 700;
-    letter-spacing: -0.035em;
-    line-height: 0.98;
-  }
-
-  .container {
-    width: 100%;
-    max-width: 1180px;
-    margin: 0 auto;
-    padding: 0 32px;
-  }
-
-  .btn {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 8px;
-    font-weight: 600;
-    font-size: 14px;
-    padding: 10px 18px;
-    border-radius: 999px;
-    transition: transform 0.18s ease, background 0.18s ease,
-      border-color 0.18s ease, color 0.18s ease;
-    white-space: nowrap;
-  }
-
-  .btn-primary {
-    background: var(--ink);
-    color: var(--paper);
-  }
-
-  .is-night .btn-primary {
-    background: var(--phosphor);
-    color: var(--ink);
-  }
-
-  .btn-primary:hover {
-    transform: translateY(-1px);
-  }
-
-  .btn-primary:active {
-    transform: translateY(0);
-  }
-
-  .btn-ghost {
-    color: var(--fg);
-    border: 1.5px solid var(--border-strong);
-    background: transparent;
-  }
-
-  .btn-ghost:hover {
-    border-color: var(--fg);
-  }
-
-  .btn-lg {
-    padding: 14px 24px;
-    font-size: 15px;
-  }
-
-  .tile {
-    position: relative;
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    background: var(--bg-card);
-    overflow: hidden;
-  }
-
-  :focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: 2px;
-    border-radius: 4px;
-  }
-
-  /* Page-load sequence: [data-rise] plays once with delay --d. */
-  @keyframes rise {
-    from { opacity: 0; transform: translateY(16px); }
-    to { opacity: 1; transform: none; }
-  }
-  [data-rise] {
-    animation: rise 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) both;
-    animation-delay: var(--d, 0ms);
-  }
-  @media (prefers-reduced-motion: reduce) {
-    [data-rise] { animation: none; }
-  }
-</style>
-
-<style>
-  .page {
-    min-height: 100vh;
-    display: flex;
-    flex-direction: column;
-    overflow-x: clip;
-    background: var(--bg);
-    color: var(--fg);
-  }
-
-  .nav {
-    position: sticky;
-    top: 0;
-    z-index: 50;
-    backdrop-filter: blur(18px);
-    -webkit-backdrop-filter: blur(18px);
-    background: color-mix(in srgb, var(--bg) 80%, transparent);
-    border-bottom: 1px solid transparent;
-    transition: border-color 0.3s ease;
-  }
-
-  .nav.is-scrolled {
-    border-bottom-color: var(--border);
-  }
-
-  .nav-inner {
-    max-width: 1180px;
-    margin: 0 auto;
-    padding: 14px 32px;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 24px;
-  }
-
-  .nav-brand {
-    display: inline-flex;
-    align-items: center;
-    gap: 10px;
-    color: var(--fg);
-  }
-
-  .nav-lockup {
-    display: block;
-    flex: none;
-    color: var(--fg);
-  }
-
-  .nav-right {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-  }
-
-  .nav-link {
-    padding: 8px 12px;
-    color: var(--fg-muted);
-    font-size: 14px;
-    font-weight: 500;
-    white-space: nowrap;
-    transition: color 0.18s ease;
-  }
-
-  .nav-link:hover {
-    color: var(--fg);
-  }
-
-  .nav-link--cta {
-    margin-left: 6px;
-    padding: 8px 16px;
-    border-radius: 999px;
-    background: var(--ink);
-    color: var(--paper);
-    font-weight: 600;
-  }
-
-  .nav-link--cta:hover {
-    color: var(--paper);
-  }
-
-  .is-night .nav-link--cta {
-    background: var(--phosphor);
-    color: var(--ink);
-  }
-
-  .main {
-    flex: 1;
-    display: flex;
-    flex-direction: column;
-  }
-
-  .footer {
-    margin-top: auto;
-    border-top: 1px solid var(--border);
-    padding: 40px 0 32px;
-  }
-
-  .footer-inner {
-    max-width: 1180px;
-    margin: 0 auto;
-    padding: 0 32px;
-    display: flex;
-    flex-wrap: wrap;
-    gap: 24px;
-    align-items: center;
-    justify-content: space-between;
-  }
-
-  .footer-brand {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    font-size: 13px;
-    color: var(--fg-dim);
-  }
-
-  .footer-brand img {
-    width: 20px;
-    height: 20px;
-    border-radius: 4px;
-  }
-
-  .footer-links {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: flex-end;
-    gap: 20px;
-  }
-
-  .footer-links a {
-    font-size: 13px;
-    color: var(--fg-muted);
-    transition: color 0.2s ease;
-  }
-
-  .footer-links a:hover {
-    color: var(--fg);
-  }
-
-  @media (max-width: 820px) {
-    .nav-inner,
-    .footer-inner {
-      padding-left: 20px;
-      padding-right: 20px;
-    }
-
-    .footer {
-      padding-bottom: max(32px, env(safe-area-inset-bottom));
-    }
-
-    .footer-inner {
-      align-items: flex-start;
-      flex-direction: column;
-      gap: 20px;
-    }
-  }
-
-  @media (max-width: 520px) {
-    .nav-link:not(.nav-link--cta) {
-      display: none;
-    }
-  }
-</style>

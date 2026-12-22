@@ -1,53 +1,25 @@
 const REPO = "szokeptr/boops";
 
 export const RELEASES_URL = `https://github.com/${REPO}/releases`;
-export const NIGHTLY_RELEASES_URL = `${RELEASES_URL}?q=nightly&expanded=true`;
-
-const LATEST_API_URL = `https://api.github.com/repos/${REPO}/releases/latest`;
-// GitHub's latest endpoint excludes prereleases; the newest nightly comes from the ordered release list.
-const LIST_API_URL = `https://api.github.com/repos/${REPO}/releases?per_page=10`;
+const LIST_API_URL = `https://api.github.com/repos/${REPO}/releases?per_page=30`;
 
 export type ReleaseChannel = "stable" | "nightly";
 
-export interface ReleaseAsset {
-  name: string;
-  browser_download_url: string;
-}
-
-export interface Release {
+interface Release {
   tag_name: string;
   html_url: string;
   published_at: string;
-  assets: ReleaseAsset[];
+  prerelease: boolean;
+  assets: { name: string; browser_download_url: string }[];
 }
 
-function cacheKey(channel: ReleaseChannel) {
-  return `boops-${channel}-release`;
-}
-
-async function fetchStable(): Promise<Release> {
-  return fetch(LATEST_API_URL).then((r) => r.json());
-}
-
-async function fetchNightly(): Promise<Release> {
-  const list: Release[] = await fetch(LIST_API_URL).then((r) => r.json());
-  const nightly = Array.isArray(list)
-    ? list.find((release) => release.tag_name?.includes("-nightly."))
-    : undefined;
-  if (!nightly) throw new Error("No nightly release in the latest page");
-  return nightly;
-}
-
-export async function fetchLatestRelease(channel: ReleaseChannel = "stable"): Promise<Release> {
-  const key = cacheKey(channel);
-  const cached = sessionStorage.getItem(key);
-  if (cached) return JSON.parse(cached);
-
-  const data = channel === "nightly" ? await fetchNightly() : await fetchStable();
-
-  if (data?.assets) {
-    sessionStorage.setItem(key, JSON.stringify(data));
-  }
-
-  return data;
+/** The newest build per channel. A channel with no release yet is missing. */
+export async function fetchReleases(): Promise<Partial<Record<ReleaseChannel, Release>>> {
+  const res = await fetch(LIST_API_URL);
+  if (!res.ok) throw new Error(`GitHub releases: ${res.status}`);
+  const list = (await res.json()) as Release[];
+  return {
+    stable: list.find((release) => !release.prerelease),
+    nightly: list.find((release) => release.tag_name.includes("-nightly.")),
+  };
 }
