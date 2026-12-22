@@ -42,16 +42,19 @@ export function mobileAssistantCitation(input: {
 const REPLY_QUOTE_MAX_LENGTH = 280;
 
 /**
- * Quotes a whole assistant message for a reply. The agent already has the message, so the quote
- * only has to say which one: its opening lines as plain text.
+ * Quotes a whole message for a reply. The agent already has the message, so the quote only has to
+ * say which one: its opening lines as plain text.
  */
 export function mobileReplyCitation(input: {
   readonly environmentId: EnvironmentId;
   readonly threadId: ThreadId;
   readonly messageId: MessageId;
   readonly markdown: string;
+  readonly role?: "user";
 }): AssistantCitation | null {
-  const plain = input.markdown
+  const plain = splitMessageCitations(input.markdown)
+    .flatMap((segment) => (segment.type === "text" ? [segment.text] : []))
+    .join("")
     .replace(/^\s*(`{3,}|~{3,}).*$/gm, "")
     .replace(/!?\[([^\]]*)\]\([^)\s]*\)/g, "$1")
     .replace(/^\s{0,3}(#{1,6}|>)\s+/gm, "")
@@ -63,8 +66,39 @@ export function mobileReplyCitation(input: {
     plain.length > REPLY_QUOTE_MAX_LENGTH
       ? `${plain.slice(0, REPLY_QUOTE_MAX_LENGTH).replace(/\s+\S*$/, "")}…`
       : plain;
-  const { markdown: _markdown, ...source } = input;
-  return mobileAssistantCitation({ ...source, text, start: 0 });
+  const { markdown: _markdown, role, ...source } = input;
+  const citation = mobileAssistantCitation({ ...source, text, start: 0 });
+  return citation && role ? { ...citation, role } : citation;
+}
+
+/** A reply rides at the head of the sent text, where the bubble shows it as its quote. */
+export function withReplyCitation(text: string, reply: AssistantCitation | null): string {
+  return reply ? `${serializeAssistantCitation(reply)}\n${text}` : text;
+}
+
+export type MessageCitationSegment =
+  | { readonly type: "text"; readonly text: string }
+  | { readonly type: "citation"; readonly citation: AssistantCitation };
+
+/** Splits sent text into its quotes and the text around them, dropping the blank lines between. */
+export function splitMessageCitations(text: string): ReadonlyArray<MessageCitationSegment> {
+  const segments: MessageCitationSegment[] = [];
+  let cursor = 0;
+  const pushText = (value: string) => {
+    if (value.trim().length > 0) segments.push({ type: "text", text: value.trim() });
+  };
+  for (const match of collectAssistantCitations(text)) {
+    pushText(text.slice(cursor, match.start));
+    segments.push({ type: "citation", citation: match.citation });
+    cursor = match.end;
+  }
+  pushText(text.slice(cursor));
+  return segments;
+}
+
+/** One line of the quote, for the composer's reply preview and the bubble's quote block. */
+export function citationExcerpt(citation: AssistantCitation): string {
+  return citation.text.replace(/\s+/g, " ").trim();
 }
 
 export interface DraftCitationRange {
@@ -84,12 +118,6 @@ export function appendAssistantCitationToDraft(
     text: `${draft}${separator}${source} `,
     range: { source, start, end: start + source.length },
   };
-}
-
-/** A reply the draft already quotes is not quoted again. */
-export function appendReplyCitationToDraft(draft: string, citation: AssistantCitation): string {
-  const appended = appendAssistantCitationToDraft(draft, citation);
-  return draft.includes(appended.range.source) ? draft : appended.text;
 }
 
 /** Null when the draft no longer holds that citation where it was. */

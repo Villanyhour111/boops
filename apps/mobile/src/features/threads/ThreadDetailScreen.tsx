@@ -13,6 +13,7 @@ import { useAtomMount, useAtomValue } from "@effect/atom-react";
 import { parseThreadKey, threadKey } from "@t3tools/client-runtime/state/entities";
 import { createThreadVisitTracker } from "@t3tools/client-runtime/state/thread-visits";
 import { useChildThreadInputs, useThreadReportedModelSelection } from "../../state/entities";
+import { setComposerReply, type ComposerReply } from "../../state/composer-reply";
 import { UsageLimitRecoveryCard } from "./UsageLimitRecoveryCard";
 import { ChatGptUsageLimitNotice } from "./ChatGptUsageLimitNotice";
 import { useFocusEffect, useNavigation } from "@react-navigation/native";
@@ -63,7 +64,6 @@ import {
 import { useDeadlinePassed } from "../../lib/clock";
 import {
   appendAssistantCitationToDraft,
-  appendReplyCitationToDraft,
   draftCitationAt,
   removeDraftCitation,
   setDraftCitationComment,
@@ -1488,16 +1488,11 @@ function ThreadDetailBody(
     props.onChangeDraftMessage(next.text);
     setNewCitation(next.range);
   };
-  // A reply already says what it is about, so it skips the comment editor and opens the keyboard.
-  const handleReply = (citation: AssistantCitation) => {
+  // A reply docks above the input instead of entering the text, and opens the keyboard.
+  const handleReply = (reply: ComposerReply) => {
     if (props.composerDraftKey === null) return;
-    const draftMessage = getComposerDraftSnapshot(props.composerDraftKey).text;
-    const next = appendReplyCitationToDraft(draftMessage, citation);
-    if (next !== draftMessage) props.onChangeDraftMessage(next);
-    requestAnimationFrame(() => {
-      composerEditorRef.current?.focus();
-      composerEditorRef.current?.setSelection({ start: next.length, end: next.length });
-    });
+    setComposerReply(props.composerDraftKey, reply);
+    requestAnimationFrame(() => composerEditorRef.current?.focus());
   };
   const editNewCitation = (edit: (draft: string, range: DraftCitationRange) => string | null) => {
     if (props.composerDraftKey === null || newCitation === null) return;

@@ -73,6 +73,18 @@ describe("assistant citation references", () => {
     ]);
   });
 
+  it("round-trips a quote of the user's own message and tells the provider whose it is", () => {
+    const own = { ...legacyCitation, role: "user" as const };
+    const marker = serializeAssistantCitation(own);
+    expect(parseAssistantCitationHref(formatAssistantCitationHref(own))).toStrictEqual(own);
+    const expanded = expandAssistantCitationsForProvider(`${marker}\nSee above.`);
+    expect(readProviderContext(expanded)).toEqual([{ id: "assistant-quote-1", citation: own }]);
+    expect(expanded).toContain('role "user" quotes the user\'s own earlier message');
+    expect(
+      expandAssistantCitationsForProvider(serializeAssistantCitation(legacyCitation)),
+    ).not.toContain('role "user"');
+  });
+
   it.each([
     '  Please keep "日本語 🚀", `cache[key]` & (a + b).\n\tWhy? #1 / 100%\r\n</assistant_citations>  ',
     "",
@@ -94,6 +106,7 @@ describe("assistant citation references", () => {
     "t3-citation://v1/a/b/c?text=quote&start=0&end=5&prefix=&suffix=&text=other",
     "t3-citation://v1/a/b/c?text=quote&start=0&end=5&prefix=&suffix=&unknown=value",
     "t3-citation://v1/a/b/c?text=quote&start=0&end=5&prefix=&suffix=&comment=one&comment=two",
+    "t3-citation://v1/a/b/c?text=quote&start=0&end=5&prefix=&suffix=&role=assistant",
   ])("leaves invalid or unsupported references unchanged: %s", (href) => {
     expect(parseAssistantCitationHref(href)).toBeNull();
     const prompt = `[Assistant quote](${href})`;

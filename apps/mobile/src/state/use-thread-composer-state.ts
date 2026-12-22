@@ -69,6 +69,8 @@ import {
   selectPendingAcknowledgedMessages,
 } from "../features/threads/pending-thread-feed";
 import { threadAllowsProviderSwitch } from "./thread-provider-switching";
+import { getComposerReply, setComposerReply } from "./composer-reply";
+import { withReplyCitation } from "../lib/composerCitation";
 import { appAtomRegistry } from "../state/atom-registry";
 import { pendingThreadCreationMessage } from "./pending-thread-creation";
 import {
@@ -570,6 +572,7 @@ export function useThreadComposerState() {
     if (appAtomRegistry.get(composerContextImportsAtom)[threadKey]) return null;
     const thread = selectedThreadShell;
     const text = draft.text.trim();
+    const reply = getComposerReply(threadKey);
     const attachments = draft.attachments;
     if (
       composerAttachmentUploadBlockReason({
@@ -681,6 +684,7 @@ export function useThreadComposerState() {
         return null;
       if (response === "responded") {
         clearComposerDraftContent(threadKey);
+        setComposerReply(threadKey, null);
         return null;
       }
     }
@@ -714,7 +718,7 @@ export function useThreadComposerState() {
       threadId: selectedThreadShell.id,
       messageId,
       commandId: CommandId.make(metadata.commandId),
-      text,
+      text: withReplyCitation(text, reply?.citation ?? null),
       attachments,
       context: draft.context,
       modelSelection,
@@ -727,6 +731,7 @@ export function useThreadComposerState() {
       createdAt: metadata.createdAt,
     });
     clearComposerDraftContent(threadKey, { deferAttachmentCleanup: true });
+    setComposerReply(threadKey, null);
     enqueuePromise.then(
       () => scheduleUnusedComposerAttachmentCleanup(attachments),
       (error: unknown) => {
@@ -737,6 +742,7 @@ export function useThreadComposerState() {
           attachments: [],
         });
         appendComposerDraftAttachments(threadKey, attachments, { restore: true });
+        if (reply && getComposerReply(threadKey) === null) setComposerReply(threadKey, reply);
         setThreadComposerError(
           threadKey,
           error instanceof Error ? error.message : "Failed to save the queued message.",
