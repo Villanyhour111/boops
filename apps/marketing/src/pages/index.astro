@@ -4,13 +4,13 @@ import Lineup from '../components/Lineup.astro';
 import Cmd from '../components/Cmd.astro';
 import { BOTS } from '../scripts/bots';
 const CMD = 'npx boops-cli@nightly';
-const order = ['fig', 'moth', 'cinder', 'mochi', 'static', 'sprig'].map((id) => BOTS.find((b) => b.id === id)!);
+const order = ['jarvis', 'domino', 'laci', 'hearth', 'picasso', 'ledger'].map((id) => BOTS.find((b) => b.id === id)!);
 const chats = [
-  { id: 'fig', name: 'Fig', status: 'Needs you', state: 'needs', tag: 'Routine, 21:40 inbox sweep', a: 'Your landlord replied about the radiator. They can send someone Thursday 9–11.', me: 'Thursday works. Tell them yes.', draft: 'Thursday 9–11 is perfect, thanks! I\'ll be home.' },
-  { id: 'moth', name: 'Moth', status: 'Working', state: 'work', tag: 'Routine, nightly to-dos', a: 'Three done, two to go. I renewed the library books and found the warranty.', me: 'You\'re the best. What\'s left?', b: 'The dentist and the bike. Both open at 9, so I\'ll write to them then.' },
-  { id: 'sprig', name: 'Sprig', status: 'Working', state: 'work', tag: 'Routine, month end', a: 'October is reconciled except for one payment I don\'t recognise: 12.90 on the 14th.', me: 'That\'s the parking app.', b: 'Noted. I\'ll remember that for next month.' },
-  { id: 'static', name: 'Static', status: 'Dozing', state: 'doze', tag: 'Routine, Sunday plan', a: 'Two things landed on Tuesday at six. I moved leg day to Wednesday.', me: 'Of course you did.', b: 'You\'re welcome. Back on Sunday.' },
-  { id: 'mochi', name: 'Mochi', status: 'Dozing', state: 'doze', tag: 'Routine, weekly shop', a: 'Dinner is planned until Friday. The list has 14 items.', me: 'No mushrooms, right?', b: 'No mushrooms. It\'s in my notes, underlined.' },
+  { id: 'jarvis', name: 'Jarvis', status: 'Needs you', state: 'needs', tag: 'Routine, 21:40 inbox sweep', a: 'Your landlord replied about the radiator. They can send someone Thursday 9–11.', me: 'Thursday works. Tell them yes.', draft: 'Thursday 9–11 is perfect, thanks! I\'ll be home.' },
+  { id: 'domino', name: 'Domino', status: 'Working', state: 'work', tag: 'Routine, nightly to-dos', a: 'Three done, two to go. I renewed the library books and found the warranty.', me: 'You\'re the best. What\'s left?', b: 'The dentist and the bike. Both open at 9, so I\'ll write to them then.' },
+  { id: 'ledger', name: 'Ledger', status: 'Working', state: 'work', tag: 'Routine, month end', a: 'October is reconciled except for one payment I don\'t recognise: 12.90 on the 14th.', me: 'That\'s the parking app.', b: 'Noted. I\'ll remember that for next month.' },
+  { id: 'picasso', name: 'Picasso', status: 'Dozing', state: 'doze', tag: 'Routine, Sunday plan', a: 'Two things landed on Tuesday at six. I moved leg day to Wednesday.', me: 'Of course you did.', b: 'You\'re welcome. Back on Sunday.' },
+  { id: 'hearth', name: 'Hearth', status: 'Dozing', state: 'doze', tag: 'Routine, weekly shop', a: 'Dinner is planned until Friday. The list has 14 items.', me: 'No mushrooms, right?', b: 'No mushrooms. It\'s in my notes, underlined.' },
 ];
 ---
 <Layout>
@@ -26,7 +26,7 @@ const chats = [
     <p class="hint" data-hint aria-live="polite">Go on, boop one.</p>
   </section>
 
-  <section class="story" data-story aria-label="Fig sorts an overflowing inbox">
+  <section class="story" data-story aria-label="Jarvis sorts an overflowing inbox">
     <div class="story-pin">
       <canvas data-pile aria-hidden="true"></canvas>
       <video data-sorted muted playsinline preload="none" aria-hidden="true"></video>
@@ -34,7 +34,7 @@ const chats = [
         <p class="count" data-count aria-hidden="true">3</p>
         <h2><span data-before>unread emails</span><span data-after>that need you. The rest is sorted.</span></h2>
       </div>
-      <button class="btn story-btn" type="button" data-boop-fig>Boop Fig</button>
+      <button class="btn story-btn" type="button" data-boop-lead>Boop Jarvis</button>
     </div>
   </section>
 
@@ -95,7 +95,7 @@ const chats = [
           <h3>A bot is a folder.</h3>
           <p>Its persona and its notes are plain Markdown on your disk. Back it up, search it, move it to another machine.</p>
         </div>
-        <pre class="tree" aria-label="Folder of a bot called Fig"><b>~/boops/fig/</b>
+        <pre class="tree" aria-label="Folder of a bot called Jarvis"><b>~/boops/jarvis/</b>
 ├─ persona.md
 ├─ <b>memory/</b>
 │  └─ landlord.md
@@ -125,7 +125,7 @@ const chats = [
     </div>
   </section>
 
-  <section class="hatch stage" data-stage-root style="--stage:#ff9cc4">
+  <section class="hatch stage" data-stage-root style="--stage:#ffc4de">
     <div class="flood" aria-hidden="true"></div>
     <div class="hero-copy">
       <h2>Hatch your first bot.</h2>

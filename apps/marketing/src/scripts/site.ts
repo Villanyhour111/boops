@@ -85,7 +85,7 @@ const img = (s: string) => {
   if (!cache.has(s)) cache.set(s, load(s));
   return cache.get(s)!;
 };
-const N = 640;
+const N = 960;
 let pointer: { x: number; y: number; t: number } | null = null;
 addEventListener(
   "pointermove",
@@ -109,6 +109,7 @@ class Sprite {
   body?: HTMLImageElement;
   eyes?: HTMLImageElement;
   strip?: HTMLImageElement;
+  shade?: HTMLImageElement;
   gx = 0;
   gy = 0;
   tx = 0;
@@ -125,7 +126,10 @@ class Sprite {
   async load() {
     const p = `/media/bots/${this.id}`;
     [this.body, this.eyes] = await Promise.all([img(p + ".webp"), img(p + "-eyes.webp")]);
-    this.strip = await img(p + "-boop.webp");
+    [this.shade, this.strip] = await Promise.all([
+      img(p + "-boop-shadow.webp"),
+      img(p + "-boop.webp"),
+    ]);
   }
   boop() {
     this.start = performance.now();
@@ -134,7 +138,8 @@ class Sprite {
   tick(now: number, target: { x: number; y: number } | null) {
     if (!this.body || !this.eyes) return;
     if (this.start >= 0) {
-      const f = Math.floor((now - this.start) / (1000 / 24));
+      // A frame's timestamp can predate the click that started the boop.
+      const f = Math.max(0, Math.floor((now - this.start) / (1000 / 24)));
       if (this.strip && !still && f < 44) return this.draw("p" + Math.min(19, f));
       if (now - this.start > 2200) {
         this.start = -1;
@@ -161,9 +166,11 @@ class Sprite {
     c.clearRect(0, 0, N, N);
     this.el.querySelector("canvas")!.style.backgroundImage = "none";
     if (k[0] === "p") {
-      const f = +k.slice(1),
-        T = 480;
-      c.drawImage(this.strip!, (f % 5) * T, Math.floor(f / 5) * T, T, T, 0, 0, N, N);
+      const f = +k.slice(1);
+      for (const s of [this.shade!, this.strip!]) {
+        const T = s.width / 5;
+        c.drawImage(s, (f % 5) * T, Math.floor(f / 5) * T, T, T, 0, 0, N, N);
+      }
       return;
     }
     c.drawImage(this.body!, 0, 0, N, N);
@@ -267,7 +274,7 @@ const story = document.querySelector<HTMLElement>("[data-story]")!;
     c = cv.getContext("2d")!;
   const vid = story.querySelector<HTMLVideoElement>("[data-sorted]")!,
     count = story.querySelector<HTMLElement>("[data-count]")!;
-  const btn = story.querySelector<HTMLButtonElement>("[data-boop-fig]")!;
+  const btn = story.querySelector<HTMLButtonElement>("[data-boop-lead]")!;
   const tall = matchMedia("(max-aspect-ratio: 4/5)").matches,
     dir = tall ? "tall" : "wide",
     LAST = 66;
@@ -342,7 +349,7 @@ const story = document.querySelector<HTMLElement>("[data-story]")!;
       clearTimeout(timer);
       timer = window.setTimeout(sound, 90);
     }
-    // the number drops while Fig sorts
+    // the number drops while Jarvis sorts
     const t0 = performance.now(),
       n0 = +count.textContent!;
     const drop = (now: number) => {

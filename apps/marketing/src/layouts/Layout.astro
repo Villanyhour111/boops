@@ -11,7 +11,7 @@ interface Props {
 const {
   title = "Boops: little bots that live on your machine",
   description = "Boops runs one or many personal bots on your own computer or VPS. Each has a name, a memory and routines, powered by the Claude or Codex plan you already pay for.",
-  stage = "#ffd45e",
+  stage = "#b3e1ff",
 } = Astro.props;
 const url = new URL(Astro.url.pathname, Astro.site);
 const og = new URL("/og.jpg", Astro.site);
@@ -26,7 +26,7 @@ const og = new URL("/og.jpg", Astro.site);
   <link rel="canonical" href={url}>
   <meta property="og:type" content="website"><meta property="og:site_name" content="Boops"><meta property="og:url" content={url}>
   <meta property="og:title" content={title}><meta property="og:description" content={description}>
-  <meta property="og:image" content={og}><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="Six fluffy Boops bots in a row">
+  <meta property="og:image" content={og}><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="Little bots that live on your machine: six fluffy Boops bots in a row">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="theme-color" content={stage}>
   <link rel="icon" href="/favicon.ico" sizes="48x48"><link rel="icon" type="image/png" href="/favicon-32x32.png" sizes="32x32"><link rel="apple-touch-icon" href="/apple-touch-icon.png">
