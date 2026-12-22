@@ -220,6 +220,8 @@ describe("deriveBotList", () => {
     const byId = Object.fromEntries(rows.map((row) => [row.projectId, row]));
     expect(byId.wren).toMatchObject({ madeBy: null, status: "hatching" });
     expect(byId.pace).toMatchObject({ madeBy: "Wren", status: "needs-you" });
+    expect(byId.pace?.waiting).toMatchObject({ threadId: "pace-main", preview: null });
+    expect(byId.wren?.waiting).toBeNull();
     expect(byId.orphan?.madeBy).toBeNull();
     expect(byId.stride?.madeBy).toBeNull();
     // Archiving Wren with its children takes Pace and Pace's own child, not the VPS's bots.

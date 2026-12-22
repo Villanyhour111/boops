@@ -190,10 +190,15 @@ function WorkspaceRootContent() {
               unstable_headerLeftItems: () => [],
               // Beside a detail column the tab bar names the tab and the detail header the page,
               // so the sidebar keeps the brand.
-              headerTitle:
-                sidebarNavigation || (!settingsOpen && state.selectedTab === "threads")
-                  ? renderHeaderTitle
-                  : undefined,
+              // The phone's Home draws its own title once its headline scrolls away.
+              ...(menuNavigation && !settingsOpen && state.selectedTab === "feed"
+                ? {}
+                : {
+                    headerTitle:
+                      sidebarNavigation || (!settingsOpen && state.selectedTab === "threads")
+                        ? renderHeaderTitle
+                        : undefined,
+                  }),
             }}
           />
         ) : (

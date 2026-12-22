@@ -1,79 +1,145 @@
-import { AnimatedLegendList } from "@legendapp/list/reanimated";
-import type { BotRow } from "@t3tools/client-runtime/state/bot-list";
 import { StackActions, useNavigation } from "@react-navigation/native";
-import { useEffect, useState } from "react";
-import { Platform, Pressable, RefreshControl, View } from "react-native";
-import { Easing, LinearTransition, ReduceMotion } from "react-native-reanimated";
+import type { BotRow } from "@t3tools/client-runtime/state/bot-list";
+import type { HomeFeedChange } from "@t3tools/contracts";
+import { useEffect, useState, type ReactNode } from "react";
+import { Platform, Pressable, RefreshControl, useWindowDimensions, View } from "react-native";
+import Animated, {
+  FadeOut,
+  LinearTransition,
+  ReduceMotion,
+  useAnimatedRef,
+  useAnimatedScrollHandler,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+  type SharedValue,
+} from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
-import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
-import { EmptyState } from "../../components/ui/EmptyState";
-import { Menu } from "../../components/ui/Menu";
+import { Button } from "../../components/ui/Button";
+import { createNativeHeaderMenu } from "../../components/ui/nativeHeaderMenu.ios";
 import { Toast } from "../../components/ui/Toast";
+import { Toolbar } from "../../components/ui/Toolbar";
 import { useNowMinuteMs } from "../../lib/clock";
 import { scopedProjectKey } from "../../lib/scopedEntities";
-import { relativeTime } from "../../lib/time";
 import { uuidv4 } from "../../lib/uuid";
-import { NativeScrollView } from "../../native/NativeScrollViewMarker";
+import { NativeScrollViewMarker } from "../../native/NativeScrollViewMarker";
 import {
-  useAllHomeFeeds,
   useHomeFeedCheckIns,
+  useHomeFeedUpdates,
   useRefreshHomeFeeds,
   type EnvironmentHomeFeedCard,
 } from "../../state/homeFeed";
+import { useWorkspaceState } from "../../state/workspace";
+import { BotAvatarSlot } from "../bots/BotAvatarSlot";
 import { botRowDetail } from "../bots/bot-destinations";
 import { ConnectSignedOutState, useConnectSignIn } from "../cloud/ConnectSignedOutState";
-import { useBotRows } from "../bots/useBotRows";
+import { useAdaptiveWorkspaceLayout } from "../layout/adaptive-workspace-context";
 import { SettingsScreen } from "../settings/components/SettingsScreen";
-import { useWorkspaceMenuNavigation } from "../workspace/useSystemWorkspaceTabBar";
+import { openSettings } from "../settings/settings-navigation";
 import { useSelectWorkspaceDetail } from "../workspace/useSelectWorkspaceDetail";
+import { useWorkspaceMenuNavigation } from "../workspace/useSystemWorkspaceTabBar";
 import { useWorkspaceTabs } from "../workspace/WorkspaceTabsContext";
-import { HomeFeedCard } from "./HomeFeedCard";
-import { CHECK_IN_SCHEDULES, checkInSchedule } from "./homeFeedPresentation";
+import { AskCard, askTitle } from "./AskCard";
+import { CrewLine, WaitingLine } from "./BotLine";
+import { snoozeTime, type CardActions } from "./CardMenu";
+import {
+  CHECK_IN_SCHEDULES,
+  checkInSchedule,
+  feedAge,
+  homeHeadline,
+  nextCheckInLabel,
+  workingLabel,
+} from "./homeFeedPresentation";
+import { NewsTile, NoteRow } from "./NewsCards";
+import { TaskRow } from "./TaskRow";
+import { useHomeBriefing, type Ask, type LineBot } from "./useHomeBriefing";
 
 const MAX_WIDTH = 640;
-const UNDO_MS = 5_000;
-// Closes the gap a hidden card leaves; the list skips it while scrolling.
-const CARD_LAYOUT = LinearTransition.duration(180)
-  .easing(Easing.out(Easing.quad))
-  .reduceMotion(ReduceMotion.System);
+const NOTICE_MS = 5_000;
+const FOLDED_TASKS = 4;
+// The headline's bottom edge; past it, the header takes over saying who waits.
+const HEADLINE_HEIGHT = 56;
+const SETTLE = LinearTransition.duration(240).reduceMotion(ReduceMotion.System);
+const LEAVE = FadeOut.duration(160).reduceMotion(ReduceMotion.System);
 
 interface Notice {
   readonly message: string;
-  readonly undo?: () => void;
+  readonly action?: { readonly label: string; readonly onPress: () => void };
 }
 
-/** Home: what every bot posted for the user, across the connected environments. */
+const itemKey = (item: EnvironmentHomeFeedCard) => `${item.environmentId}:${item.card.id}`;
+
+/** Home: what every bot needs from the user, then what to do, then what to read. */
 export function HomeFeedScreen() {
   const insets = useSafeAreaInsets();
   const workspace = useWorkspaceTabs();
   const navigation = useNavigation();
   const selectDetail = useSelectWorkspaceDetail();
-  const menuNavigation = useWorkspaceMenuNavigation();
-  const feed = useAllHomeFeeds();
+  const menuRoot = useWorkspaceMenuNavigation();
+  const { addBot } = useAdaptiveWorkspaceLayout();
+  const { state: connection, environments } = useWorkspaceState();
   const refresh = useRefreshHomeFeeds();
-  const { rows } = useBotRows();
   const signIn = useConnectSignIn();
+  const { canUpdate, update } = useHomeFeedUpdates();
+  const now = useNowMinuteMs();
+  const width = Math.min(useWindowDimensions().width, MAX_WIDTH);
   const [refreshing, setRefreshing] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- expires the undo notice on a wall-clock timer
+  const [allTasks, setAllTasks] = useState(false);
+  const scrollRef = useAnimatedRef<Animated.ScrollView>();
+  const scrolled = useSharedValue(false);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- expires the notice on a wall-clock timer
   useEffect(() => {
     if (notice === null) return;
     const timer = setTimeout(
       () => setNotice((current) => (current === notice ? null : current)),
-      UNDO_MS,
+      NOTICE_MS,
     );
     return () => clearTimeout(timer);
   }, [notice]);
 
-  const bots = new Map(
-    rows.map((row) => [scopedProjectKey(row.environmentId, row.projectId), row]),
-  );
-  const bottomInset = workspace?.bottomClearance ?? Math.max(insets.bottom, 16) + 16;
-  const openBot = (row: BotRow) =>
-    selectDetail(botRowDetail(row, uuidv4(), { menuRoot: menuNavigation }));
+  const openBot = (row: BotRow) => selectDetail(botRowDetail(row, uuidv4(), { menuRoot }));
+  const home = useHomeBriefing((bot) => {
+    const row = bot.bot;
+    setNotice({
+      message: `Sent to ${row?.name ?? "the bot"}`,
+      ...(row ? { action: { label: "Open", onPress: () => openBot(row) } } : {}),
+    });
+  });
+  const { feed, rows, briefing, order } = home;
+  const [front] = order;
+
+  const change = async (
+    item: EnvironmentHomeFeedCard,
+    applied: HomeFeedChange,
+    message: string,
+  ) => {
+    const ok = await update(item, applied);
+    if (ok)
+      setNotice({
+        message,
+        action: { label: "Undo", onPress: () => void update(item, { type: "restore" }) },
+      });
+    return ok;
+  };
+  const updatable = feed.environmentIds.some(canUpdate);
+  const actions: CardActions = {
+    dismiss: updatable ? (item) => void change(item, { type: "dismiss" }, "Dismissed") : null,
+    snooze: updatable
+      ? (item, choice) => {
+          const until = snoozeTime(choice);
+          void change(
+            item,
+            { type: "snooze", until },
+            `Back ${nextCheckInLabel(until, Date.now())}`,
+          );
+        }
+      : null,
+    openBot,
+  };
   const openArtifact = (item: EnvironmentHomeFeedCard, artifactId: string) =>
     navigation.dispatch(
       StackActions.push("Artifact", {
@@ -82,11 +148,15 @@ export function HomeFeedScreen() {
         artifactId,
       }),
     );
-  const pullToRefresh = refresh
+  const openAsk = (bot: LineBot, ask: Ask) => {
+    if (bot.bot === null) return;
+    openBot(
+      ask.type === "conversation" ? { ...bot.bot, mainThreadId: ask.waiting.threadId } : bot.bot,
+    );
+  };
+  const askNow = refresh
     ? async () => {
-        setRefreshing(true);
         const pinged = await refresh();
-        setRefreshing(false);
         // Cards arrive a minute later as bots reply, so say that something happened.
         if (pinged !== null)
           setNotice({
@@ -98,71 +168,277 @@ export function HomeFeedScreen() {
       }
     : null;
 
+  const bots = new Map(
+    rows.map((row) => [scopedProjectKey(row.environmentId, row.projectId), row]),
+  );
+  const botOf = (item: EnvironmentHomeFeedCard) =>
+    bots.get(scopedProjectKey(item.environmentId, item.card.projectId)) ?? null;
+  const names = order.map((bot) => bot.bot?.name ?? "A bot");
+  const next = feed.nextRefreshAt === null ? null : nextCheckInLabel(feed.nextRefreshAt, now);
+  const unreachable = environments.find(
+    (environment) => environment.isEnabled && environment.connectionState !== "connected",
+  );
+  const trying = `${unreachable?.environmentLabel ?? "Your computer"} isn’t answering. Trying again.`;
+  const failed =
+    connection.connectionState === "offline" ||
+    connection.connectionState === "error" ||
+    connection.connectionState === "unsupported" ||
+    connection.connectionError !== null;
+  const hasFeed = feed.environmentIds.length > 0;
+  const tasks =
+    allTasks || briefing.tasks.length <= FOLDED_TASKS + 1
+      ? briefing.tasks
+      : briefing.tasks.slice(0, FOLDED_TASKS);
+  const bottomInset = workspace?.bottomClearance ?? Math.max(insets.bottom, 16) + 16;
+
+  const onScroll = useAnimatedScrollHandler((event) => {
+    const past = event.contentOffset.y + insets.top > HEADLINE_HEIGHT;
+    if (past !== scrolled.get()) scrolled.set(past);
+  });
+
+  const opening = (() => {
+    if (signIn !== null && !hasFeed)
+      return (
+        <>
+          <Headline
+            title="Signed out"
+            detail="Sign in to Boops Connect to reach your bots again."
+          />
+          <View className="px-4 pt-5">
+            <Button tone="contrast" fullWidth label="Sign in" onPress={signIn} />
+          </View>
+        </>
+      );
+    if (!connection.isLoadingConnections && !connection.hasConnections)
+      return (
+        <>
+          <Headline title="No computer yet" detail="Your bots run on a computer you connect." />
+          <View className="px-4 pt-5">
+            <Button
+              tone="contrast"
+              fullWidth
+              label="Add environment"
+              onPress={() => openSettings(navigation, "SettingsEnvironmentNew")}
+            />
+          </View>
+        </>
+      );
+    if (!hasFeed && failed)
+      return (
+        <>
+          <Headline title="Can’t reach your bots" detail={trying} />
+          <CrewLine bots={rows} width={width} unreachable onPressBot={openBot} />
+          <RestCard
+            title="Home comes back when it does"
+            detail="Your answers and ticks need that computer. Conversations you have opened are still readable."
+          />
+        </>
+      );
+    if (!hasFeed && feed.error !== null)
+      return <Headline title="Home is unavailable" detail={feed.error} />;
+    if (!hasFeed)
+      return (
+        <View className="items-center py-24">
+          <AppActivityIndicator colorClassName="accent-icon" />
+        </View>
+      );
+    const reachable = connection.hasReadyEnvironment || !failed;
+    const working = reachable ? workingLabel(briefing.working.map((bot) => bot.name)) : null;
+    const status = reachable ? (working ?? (next && `Next check-in ${next}`)) : trying;
+    if (front)
+      return (
+        <>
+          <Headline
+            date={now}
+            title={homeHeadline(names)}
+            detail={status}
+            working={working !== null}
+          />
+          <View className="mt-1.5">
+            <WaitingLine
+              order={order}
+              width={width}
+              answered={home.answering?.phase === "sent"}
+              questionOf={(bot) => askTitle(bot.asks[0])}
+              onPressBot={(bot, isFront) => {
+                if (home.answering !== null) return;
+                if (isFront) openAsk(bot, bot.asks[0]);
+                else home.ask(bot.key);
+              }}
+            />
+            <AskCard
+              order={[front, ...order.slice(1)]}
+              answering={home.answering}
+              actions={actions}
+              canAnswer={(item) => canUpdate(item.environmentId)}
+              onAnswer={(item, response, text) => void home.answer(item, response, text)}
+              onOpen={openAsk}
+              onPass={home.pass}
+            />
+          </View>
+        </>
+      );
+    const [only] = rows;
+    if (only === undefined)
+      return (
+        <>
+          <Headline
+            title="No bots yet"
+            detail="Add one, and what it needs from you shows up here."
+          />
+          <View className="px-4 pt-5">
+            <Button tone="contrast" fullWidth label="Add bot" onPress={addBot} />
+          </View>
+        </>
+      );
+    // A lone bot that has never said a word is somebody's first.
+    if (rows.length === 1 && only.lastMessagePreview === null)
+      return (
+        <>
+          <Headline date={now} title={`Meet ${only.name}`} detail="Your first bot is ready" />
+          <CrewLine bots={rows} width={width} onPressBot={openBot} />
+          <RestCard
+            title="Nothing to show yet"
+            detail={`When ${only.name} has a question or a task for you, this is where it waits.`}
+          >
+            <Button
+              tone="contrast"
+              size="compact"
+              label={`Talk to ${only.name}`}
+              onPress={() => openBot(only)}
+            />
+          </RestCard>
+        </>
+      );
+    return (
+      <>
+        <Headline date={now} title={homeHeadline([])} detail={status} working={working !== null} />
+        <CrewLine bots={rows} width={width} onPressBot={openBot} />
+        <RestCard
+          title="Nothing needs you"
+          detail={next === null ? "Check-ins are off." : `Your bots check in again ${next}.`}
+        >
+          {askNow ? (
+            <Button size="compact" label="Ask them now" onPress={() => void askNow()} />
+          ) : null}
+        </RestCard>
+      </>
+    );
+  })();
+
+  const renderTitle = () => (
+    <ScrolledTitle
+      scrolled={scrolled}
+      order={order}
+      title={hasFeed && rows.length > 0 ? homeHeadline(names) : "Home"}
+      onPress={() => scrollRef.current?.scrollTo({ y: -insets.top, animated: true })}
+    />
+  );
+
   return (
-    <SettingsScreen title="Home" workspaceRoot>
+    <SettingsScreen
+      title="Home"
+      workspaceRoot
+      options={{
+        headerTitle: renderTitle,
+      }}
+    >
+      <CheckInMenu lastRefreshAt={feed.lastRefreshAt} next={next} now={now} onAskNow={askNow} />
       <View className="flex-1">
-        <AnimatedLegendList
-          itemLayoutAnimation={CARD_LAYOUT}
-          renderScrollComponent={Platform.OS === "ios" ? NativeScrollView : undefined}
-          data={feed.cards}
-          keyExtractor={(item) => `${item.environmentId}:${item.card.id}`}
-          renderItem={({ item }) => (
-            <View className="w-full self-center pb-3" style={{ maxWidth: MAX_WIDTH }}>
-              <HomeFeedCard
-                item={item}
-                bot={bots.get(scopedProjectKey(item.environmentId, item.card.projectId))}
-                onOpenBot={openBot}
-                onOpenArtifact={openArtifact}
-                offerUndo={(message, undo) => setNotice({ message, undo })}
-              />
-            </View>
-          )}
-          estimatedItemSize={200}
-          contentInsetAdjustmentBehavior="automatic"
-          keyboardShouldPersistTaps="handled"
-          keyboardDismissMode="on-drag"
-          contentContainerStyle={{
-            paddingHorizontal: 16,
-            paddingTop: 4,
-            paddingBottom: bottomInset,
-          }}
-          style={{ flex: 1 }}
-          ListHeaderComponent={
-            signIn === null ? (
-              <FeedHeader lastRefreshAt={feed.lastRefreshAt} nextRefreshAt={feed.nextRefreshAt} />
-            ) : feed.cards.length > 0 ? (
-              <View className="w-full self-center pb-3" style={{ maxWidth: MAX_WIDTH }}>
+        <HomeScrollMarker>
+          <Animated.ScrollView
+            ref={scrollRef}
+            onScroll={onScroll}
+            scrollEventThrottle={16}
+            className="flex-1 bg-screen"
+            contentInsetAdjustmentBehavior="automatic"
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="on-drag"
+            contentContainerStyle={{
+              width: "100%",
+              maxWidth: MAX_WIDTH,
+              alignSelf: "center",
+              paddingTop: 4,
+              paddingBottom: bottomInset,
+            }}
+            refreshControl={
+              askNow ? (
+                <RefreshControl
+                  refreshing={refreshing}
+                  onRefresh={() => {
+                    setRefreshing(true);
+                    void askNow().then(() => setRefreshing(false));
+                  }}
+                  tintColorClassName={String("accent-icon")}
+                />
+              ) : undefined
+            }
+          >
+            {signIn !== null && hasFeed ? (
+              <View className="px-4 pb-3">
                 <ConnectSignedOutState variant="card" onSignIn={signIn} />
               </View>
-            ) : null
-          }
-          ListEmptyComponent={
-            signIn !== null ? (
-              <ConnectSignedOutState variant="plain" onSignIn={signIn} />
-            ) : feed.error !== null ? (
-              <EmptyState title="Home is unavailable" detail={feed.error} variant="plain" />
-            ) : feed.loaded ? (
-              <EmptyState
-                title="Nothing new"
-                detail="Your bots post here when something needs you."
-                variant="plain"
-              />
-            ) : (
-              <View className="items-center py-16">
-                <AppActivityIndicator colorClassName="accent-icon" />
-              </View>
-            )
-          }
-          refreshControl={
-            pullToRefresh ? (
-              <RefreshControl
-                refreshing={refreshing}
-                onRefresh={() => void pullToRefresh()}
-                tintColorClassName={String("accent-icon")}
-              />
-            ) : undefined
-          }
-        />
+            ) : null}
+            {opening}
+            {tasks.length > 0 ? (
+              <Section title="To do">
+                {tasks.map((task, index) => (
+                  <Animated.View key={itemKey(task.entry)} layout={SETTLE} exiting={LEAVE}>
+                    <TaskRow
+                      task={task}
+                      bot={botOf(task.entry)}
+                      actions={actions}
+                      last={index === tasks.length - 1}
+                      onChange={canUpdate(task.entry.environmentId) ? update : null}
+                      onDone={(item) =>
+                        change(item, { type: "respond", response: { type: "done" } }, "Marked done")
+                      }
+                    />
+                  </Animated.View>
+                ))}
+                {tasks.length < briefing.tasks.length ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    className="min-h-11 justify-center pl-[57px] active:opacity-60"
+                    onPress={() => setAllTasks(true)}
+                  >
+                    <Text className="font-t3-medium text-foreground-muted">
+                      Show {briefing.tasks.length - tasks.length} more
+                    </Text>
+                  </Pressable>
+                ) : null}
+              </Section>
+            ) : null}
+            {briefing.notes.length + briefing.tiles.length > 0 ? (
+              <Section title="Good to know">
+                {briefing.notes.map((item) => (
+                  <Animated.View key={itemKey(item)} layout={SETTLE} exiting={LEAVE}>
+                    <NoteRow item={item} bot={botOf(item)} actions={actions} />
+                  </Animated.View>
+                ))}
+                {briefing.tiles.length > 0 ? (
+                  <View className="flex-row flex-wrap gap-2.5 px-4 pt-1.5">
+                    {briefing.tiles.map((item) => (
+                      <Animated.View
+                        key={itemKey(item)}
+                        layout={SETTLE}
+                        exiting={LEAVE}
+                        className="min-w-[45%] flex-1"
+                      >
+                        <NewsTile
+                          item={item}
+                          bot={botOf(item)}
+                          actions={actions}
+                          onOpenArtifact={openArtifact}
+                        />
+                      </Animated.View>
+                    ))}
+                  </View>
+                ) : null}
+              </Section>
+            ) : null}
+          </Animated.ScrollView>
+        </HomeScrollMarker>
         {notice ? (
           <View
             pointerEvents="box-none"
@@ -174,17 +450,17 @@ export function HomeFeedScreen() {
               message={notice.message}
               dismissMode="swipe"
               onDismiss={() => setNotice(null)}
-              action={
-                notice.undo
-                  ? {
-                      label: "Undo",
+              {...(notice.action
+                ? {
+                    action: {
+                      label: notice.action.label,
                       onPress: () => {
                         setNotice(null);
-                        notice.undo?.();
+                        notice.action?.onPress();
                       },
-                    }
-                  : undefined
-              }
+                    },
+                  }
+                : {})}
             />
           </View>
         ) : null}
@@ -193,90 +469,194 @@ export function HomeFeedScreen() {
   );
 }
 
-function FeedHeader(props: {
-  readonly lastRefreshAt: string | null;
-  readonly nextRefreshAt: string | null;
+function HomeScrollMarker(props: { readonly children: ReactNode }) {
+  return Platform.OS === "ios" ? (
+    <NativeScrollViewMarker style={{ flex: 1 }}>
+      <>{props.children}</>
+    </NativeScrollViewMarker>
+  ) : (
+    props.children
+  );
+}
+
+function Headline(props: {
+  readonly date?: number;
+  readonly title: string;
+  readonly detail: string | null;
+  readonly working?: boolean;
 }) {
-  const now = useNowMinuteMs();
-  const checkIns = useHomeFeedCheckIns();
-  const schedule = checkInSchedule(checkIns.times);
-  const next = props.nextRefreshAt === null ? null : new Date(props.nextRefreshAt);
-  const nextLabel =
-    next === null
-      ? null
-      : `Next ${next.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}${next.toDateString() === new Date(now).toDateString() ? "" : " tomorrow"}`;
-  const ago = props.lastRefreshAt === null ? null : relativeTime(props.lastRefreshAt, now);
-  const agoLabel = ago === null ? null : ago === "<1m" ? "just now" : `${ago} ago`;
-  const off = schedule === null && next === null ? "Check-ins off" : null;
-  const status = sentence([off, nextLabel, agoLabel]);
-  const spoken = sentence([off, nextLabel, agoLabel === null ? null : `checked ${agoLabel}`]);
   return (
-    <View
-      className="w-full flex-row flex-wrap items-center justify-between gap-x-3 gap-y-1.5 self-center pb-3"
-      style={{ maxWidth: MAX_WIDTH }}
-    >
-      {schedule !== null ? (
-        <Menu
-          title="Check-ins"
-          actions={[
-            ...CHECK_IN_SCHEDULES.map((preset) => ({
-              id: preset.schedule,
-              title: preset.label,
-              state: schedule === preset.schedule ? ("on" as const) : ("off" as const),
-            })),
-            ...(schedule === "custom"
-              ? [
-                  {
-                    id: "custom",
-                    title: "Custom",
-                    state: "on" as const,
-                    attributes: { disabled: true },
-                  },
-                ]
-              : []),
-          ]}
-          onPressAction={({ nativeEvent }) => {
-            const preset = CHECK_IN_SCHEDULES.find(
-              (option) => option.schedule === nativeEvent.event,
-            );
-            if (preset) checkIns.setTimes(preset.times);
-          }}
-        >
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Check-in schedule"
-            hitSlop={{ top: 8, bottom: 8 }}
-            className="min-h-8 flex-row items-center gap-1.5 rounded-full bg-foreground/8 px-3 active:opacity-70"
-          >
-            <SymbolView name="clock" size={13} tintColorClassName="accent-foreground" />
-            <Text textRole="label" className="font-t3-medium">
-              {schedule === "custom"
-                ? "Custom check-ins"
-                : schedule === "off"
-                  ? "Check-ins off"
-                  : schedule === "morning"
-                    ? "Every morning"
-                    : "Morning and evening"}
-            </Text>
-            <SymbolView name="chevron.down" size={10} tintColorClassName="accent-icon-muted" />
-          </Pressable>
-        </Menu>
-      ) : null}
-      {status !== "" ? (
-        <Text
-          textRole="caption"
-          numberOfLines={1}
-          accessibilityLabel={spoken}
-          className="shrink text-foreground-muted"
-        >
-          {status}
+    <View className="px-5">
+      {props.date === undefined ? null : (
+        <Text textRole="label" className="font-t3-semibold text-foreground-muted">
+          {new Date(props.date).toLocaleDateString([], {
+            weekday: "long",
+            month: "long",
+            day: "numeric",
+          })}
         </Text>
-      ) : null}
+      )}
+      <Text
+        textRole="display"
+        accessibilityRole="header"
+        className="font-t3-bold tracking-[-0.5px]"
+        numberOfLines={2}
+      >
+        {props.title}
+      </Text>
+      {props.detail === null ? null : (
+        <View className="mt-0.5 flex-row items-center gap-2">
+          {props.working ? (
+            <View className="size-1.5 rounded-full bg-adaptive-sky-600-400" />
+          ) : null}
+          <Text textRole="footnote" className="shrink text-foreground-muted">
+            {props.detail}
+          </Text>
+        </View>
+      )}
     </View>
   );
 }
 
-function sentence(parts: ReadonlyArray<string | null>) {
-  const text = parts.filter((part) => part !== null).join(" · ");
-  return text.charAt(0).toUpperCase() + text.slice(1);
+function RestCard(props: {
+  readonly title: string;
+  readonly detail: string;
+  readonly children?: ReactNode;
+}) {
+  return (
+    <View className="mx-4 items-center rounded-[26px] bg-grouped-card px-6 py-6">
+      <Text textRole="headline" className="text-center font-t3-bold">
+        {props.title}
+      </Text>
+      <Text textRole="footnote" className="mt-1 text-center text-foreground-muted">
+        {props.detail}
+      </Text>
+      {props.children ? <View className="mt-4 items-center">{props.children}</View> : null}
+    </View>
+  );
+}
+
+function Section(props: { readonly title: string; readonly children: ReactNode }) {
+  return (
+    <Animated.View layout={SETTLE} className="pt-7">
+      <Text textRole="title" accessibilityRole="header" className="px-5 pb-1 font-t3-bold">
+        {props.title}
+      </Text>
+      {props.children}
+    </Animated.View>
+  );
+}
+
+/** Who waits, in the header once the headline has scrolled under it. Tapping it goes back up. */
+function ScrolledTitle(props: {
+  readonly scrolled: SharedValue<boolean>;
+  readonly order: ReadonlyArray<LineBot>;
+  readonly title: string;
+  readonly onPress: () => void;
+}) {
+  const { scrolled } = props;
+  const style = useAnimatedStyle(() => {
+    const shown = scrolled.get();
+    const timing = { duration: 160, reduceMotion: ReduceMotion.System };
+    return {
+      opacity: withTiming(shown ? 1 : 0, timing),
+      transform: [{ translateY: withTiming(shown ? 0 : 6, timing) }],
+      pointerEvents: shown ? ("auto" as const) : ("none" as const),
+    };
+  });
+  return (
+    <Animated.View style={style}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={props.title}
+        accessibilityHint="Scrolls to the top"
+        className="min-h-11 flex-row items-center gap-2 active:opacity-70"
+        onPress={props.onPress}
+      >
+        <View className="flex-row">
+          {props.order.slice(0, 3).map((bot, index) => (
+            <View key={bot.key} style={{ marginLeft: index === 0 ? 0 : -8 }}>
+              <BotAvatarSlot
+                avatar={bot.bot?.avatar ?? null}
+                name={bot.bot?.name ?? "A bot"}
+                status="idle"
+                size={28}
+                animate={false}
+              />
+            </View>
+          ))}
+        </View>
+        <Text className="font-t3-semibold" numberOfLines={1}>
+          {props.title}
+        </Text>
+      </Pressable>
+    </Animated.View>
+  );
+}
+
+/** When the bots check in, and asking them now, behind the header's clock. */
+function CheckInMenu(props: {
+  readonly lastRefreshAt: string | null;
+  readonly next: string | null;
+  readonly now: number;
+  readonly onAskNow: (() => Promise<void>) | null;
+}) {
+  const checkIns = useHomeFeedCheckIns();
+  const schedule = checkInSchedule(checkIns.times);
+  if (Platform.OS !== "ios" || (schedule === null && props.onAskNow === null)) return null;
+  const age = props.lastRefreshAt === null ? null : feedAge(props.lastRefreshAt, props.now);
+  const status = [
+    age === null ? null : `Checked in ${age === "now" ? "just now" : `${age} ago`}`,
+    props.next === null ? null : `next ${props.next}`,
+  ]
+    .filter((part) => part !== null)
+    .join(", ");
+  return (
+    <Toolbar placement="right">
+      {createNativeHeaderMenu({
+        title: "Check-ins",
+        icon: "clock",
+        ...(status === "" ? {} : { status: status.charAt(0).toUpperCase() + status.slice(1) }),
+        items: [
+          ...(props.onAskNow
+            ? [
+                {
+                  id: "ask-now",
+                  title: "Ask bots now",
+                  icon: "arrow.clockwise",
+                  onPress: () => void props.onAskNow?.(),
+                },
+              ]
+            : []),
+          ...(schedule === null
+            ? []
+            : [
+                {
+                  id: "schedule",
+                  inline: true,
+                  items: [
+                    ...CHECK_IN_SCHEDULES.map((preset) => ({
+                      id: preset.schedule,
+                      title: preset.label,
+                      selected: preset.schedule === schedule,
+                      onPress: () => checkIns.setTimes(preset.times),
+                    })),
+                    ...(schedule === "custom"
+                      ? [
+                          {
+                            id: "custom",
+                            title: "Custom",
+                            selected: true,
+                            disabled: true,
+                            onPress: () => {},
+                          },
+                        ]
+                      : []),
+                  ],
+                },
+              ]),
+        ],
+      })}
+    </Toolbar>
+  );
 }

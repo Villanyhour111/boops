@@ -218,6 +218,8 @@ interface ThreadSwipeableProps {
   readonly children: (close: () => void) => ReactNode;
   readonly compactActions?: boolean;
   readonly containerStyle?: StyleProp<ViewStyle>;
+  /** How far right a drag goes before the row takes it; raise it to leave right swipes to the page. */
+  readonly dragOffsetFromLeft?: number;
   readonly enabled?: boolean;
   readonly enableTrackpadSwipe?: boolean;
   /** Omitted uses Delete only with the built-in Delete secondary action; otherwise it uses primary. */
@@ -495,6 +497,7 @@ export function ThreadSwipeable(props: ThreadSwipeableProps) {
           animationOptions={THREAD_SWIPE_SPRING}
           childrenContainerStyle={childrenContainerStyle}
           containerStyle={swipeableContainerStyle}
+          dragOffsetFromLeft={props.dragOffsetFromLeft}
           dragOffsetFromRight={-8}
           enabled={!props.dormant && !isDismissing && props.enabled !== false && gateEnabled}
           enableTrackpadTwoFingerGesture={props.enableTrackpadSwipe ?? true}

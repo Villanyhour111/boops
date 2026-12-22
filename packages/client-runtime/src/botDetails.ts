@@ -45,7 +45,8 @@ export interface BotOpenItem<Entry> {
   readonly dueAt: string | null;
 }
 
-function openItem<Entry extends { readonly card: HomeFeedCard }>(
+/** What a card still asks of the user, or null when there is nothing left to do on it. */
+export function openItem<Entry extends { readonly card: HomeFeedCard }>(
   entry: Entry,
 ): BotOpenItem<Entry> | null {
   const { content, response } = entry.card;

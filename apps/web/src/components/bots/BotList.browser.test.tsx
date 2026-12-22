@@ -20,6 +20,7 @@ function botRow(overrides: Partial<BotRow> = {}): BotRow {
     lastMessagePreview: "Found three flights",
     lastMessageFromUser: false,
     status: "idle",
+    waiting: null,
     unread: false,
     lastActivityAt: "2026-06-01T00:00:00.000Z",
     activityThreadCount: 2,
