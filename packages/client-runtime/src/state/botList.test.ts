@@ -214,13 +214,24 @@ describe("deriveBotList", () => {
         childOf("stride", "Stride", "wren-on-vps"),
         project(vps, "wren-on-vps", "VPS Wren"),
       ],
-      threads: [thread(laptop, "pace", "pace-main", pendingRequest("command"))],
+      threads: [
+        thread(laptop, "pace", "pace-main", {
+          ...pendingRequest("command"),
+          ...message("Merge **it**?", "2026-06-02T01:00:00.000Z"),
+        }),
+        thread(laptop, "orphan", "orphan-main", {
+          ...pendingRequest("user_input"),
+          ...message("go", "2026-06-02T01:00:00.000Z", "user"),
+        }),
+      ],
       machineLabels,
     });
     const byId = Object.fromEntries(rows.map((row) => [row.projectId, row]));
     expect(byId.wren).toMatchObject({ madeBy: null, status: "hatching" });
     expect(byId.pace).toMatchObject({ madeBy: "Wren", status: "needs-you" });
-    expect(byId.pace?.waiting).toMatchObject({ threadId: "pace-main", preview: null });
+    expect(byId.pace?.waiting).toMatchObject({ threadId: "pace-main", preview: "Merge it?" });
+    // The user's own words are not what the bot is asking.
+    expect(byId.orphan?.waiting).toMatchObject({ threadId: "orphan-main", preview: null });
     expect(byId.wren?.waiting).toBeNull();
     expect(byId.orphan?.madeBy).toBeNull();
     expect(byId.stride?.madeBy).toBeNull();
