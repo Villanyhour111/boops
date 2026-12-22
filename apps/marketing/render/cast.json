@@ -1,0 +1,48 @@
+{
+  "jarvis": {
+    "shape": "round",
+    "face": "mono",
+    "extra": "antennae",
+    "coat": "#ff6742",
+    "accent": "#56dcff"
+  },
+  "domino": {
+    "shape": "flame",
+    "face": "specs",
+    "extra": "star",
+    "coat": "#99df2c",
+    "accent": "#ffcf33",
+    "dye": "#9ccf29"
+  },
+  "hearth": {
+    "shape": "pillow",
+    "face": "button",
+    "extra": "antennae",
+    "coat": "#ffcf33",
+    "accent": "#fff0d6",
+    "dye": "#ffd433"
+  },
+  "picasso": {
+    "shape": "round",
+    "face": "specs",
+    "extra": "ears",
+    "coat": "#ff66ad",
+    "accent": "#ffcf33",
+    "dye": "#ff66b5"
+  },
+  "ledger": {
+    "shape": "round",
+    "face": "mono",
+    "extra": "star",
+    "coat": "#7b8cff",
+    "accent": "#ffcf33"
+  },
+  "laci": {
+    "shape": "flame",
+    "face": "classic",
+    "extra": "wings",
+    "coat": "#ff8a3d",
+    "accent": "#fff0d6",
+    "dye": "#ff8f3d"
+  }
+}

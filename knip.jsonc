@@ -102,6 +102,8 @@
       "ignoreIssues": { "src/components/ui/*.tsx": ["exports", "nsExports", "duplicates"] },
     },
     "apps/marketing": {
+      // Blender starts capture.mjs, and people run encode.mjs by hand; see render/README.md.
+      "entry": ["render/*.mjs"],
       // `astro check` runs from the typecheck task in vite.config.ts, which knip does not read.
       "ignoreDependencies": ["@astrojs/check"],
     },
