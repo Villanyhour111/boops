@@ -53,7 +53,8 @@ export function useHomeBriefing(onAnswered: (bot: LineBot, applied: boolean) => 
   const liveOrder = orderHomeLine(briefing.line, turn);
   const front = liveOrder[0]?.key ?? null;
   // Whoever is asking keeps the spot, so a question arriving never swaps the one being read.
-  if (answering === null && turn.front !== front)
+  // Bots load before their cards, so nobody has the spot until the feed is in.
+  if (feed.environmentIds.length > 0 && answering === null && turn.front !== front)
     setTurn({ front, skipped: turn.skipped.filter((key) => key !== front) });
   const order = answering?.order ?? liveOrder;
 

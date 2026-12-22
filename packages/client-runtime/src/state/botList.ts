@@ -62,6 +62,7 @@ export interface BotRow {
   /** The thread that needs the user, when one does: the main one if it is among them. */
   readonly waiting: {
     readonly threadId: ThreadId;
+    /** The bot's last message there; null while the user's own is the latest. */
     readonly preview: string | null;
     readonly since: string;
   } | null;
@@ -265,6 +266,7 @@ export function deriveBotList(input: BotListInput): ReadonlyArray<BotRow> {
     const message = main?.source.latestVisibleMessage ?? null;
     const blocked = threads.filter((thread) => botStatusOfThread(thread) === "needs-you");
     const waiting = blocked.find((thread) => thread.id === mainThreadId) ?? blocked[0] ?? null;
+    const lastWaitingMessage = waiting?.source.latestVisibleMessage ?? null;
     const conversations = threads.filter((thread) => isBotConversationThread(thread, mainThreadId));
     rows.push({
       key,
@@ -282,7 +284,10 @@ export function deriveBotList(input: BotListInput): ReadonlyArray<BotRow> {
           ? null
           : {
               threadId: waiting.id,
-              preview: botMessagePreview(waiting.source.latestVisibleMessage?.text ?? ""),
+              preview:
+                lastWaitingMessage?.role === "assistant"
+                  ? botMessagePreview(lastWaitingMessage.text)
+                  : null,
               since: threadActivityAt(waiting),
             },
       unread: conversations.some((thread) => isThreadUnread(thread, input.localLastVisitedAt)),
