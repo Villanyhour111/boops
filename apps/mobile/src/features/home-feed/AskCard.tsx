@@ -3,7 +3,7 @@ import type { HomeFeedResponse } from "@t3tools/contracts";
 import { furLookFor } from "@t3tools/shared/furAvatar";
 import * as Haptics from "expo-haptics";
 import { useState, type ReactNode } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { Pressable, View } from "react-native";
 import Animated, { FadeIn, LinearTransition, ReduceMotion } from "react-native-reanimated";
 
 import { SymbolView } from "../../components/ui/AppSymbol";
@@ -72,17 +72,23 @@ export function AskCard(props: {
   const [ask] = front.asks;
   return (
     <View className="px-4">
-      <Animated.View layout={RESIZE} className="rounded-[26px] p-4" style={{ zIndex: 1 }}>
+      <Animated.View
+        layout={RESIZE}
+        className="overflow-hidden rounded-[26px] p-4"
+        style={{ zIndex: 1 }}
+      >
         <Animated.View
-          className="rounded-[26px]"
-          style={[
-            StyleSheet.absoluteFill,
-            {
-              backgroundColor: tint.card(front.bot),
-              transitionProperty: "backgroundColor",
-              transitionDuration: reduceMotion ? 0 : 300,
-            },
-          ]}
+          // Taller than any card, so the colour is there while the card is still resizing.
+          style={{
+            position: "absolute",
+            top: 0,
+            left: 0,
+            right: 0,
+            height: 2_000,
+            backgroundColor: tint.card(front.bot),
+            transitionProperty: "backgroundColor",
+            transitionDuration: reduceMotion ? 0 : 300,
+          }}
         />
         <Animated.View key={ask.key} entering={SWAP} className="gap-3">
           <AskHeader bot={front} ask={ask} actions={props.actions} />
@@ -275,6 +281,7 @@ function AskBody(props: {
       {content.allowText ? (
         <Pressable
           accessibilityRole="button"
+          accessibilityLabel="Something else"
           disabled={answering !== null}
           className={cn(
             "-mb-2 min-h-11 flex-row items-center gap-2.5 px-3.5 active:opacity-60",

@@ -1,4 +1,5 @@
 import type { BotRow, BotStatus } from "@t3tools/client-runtime/state/bot-list";
+import { furLookFor } from "@t3tools/shared/furAvatar";
 import type { ReactNode } from "react";
 import { Pressable, View } from "react-native";
 import Animated, {
@@ -16,8 +17,11 @@ import type { LineBot } from "./useHomeBriefing";
 const FACE = 96;
 const WAITING_SCALE = 0.58;
 const CROWDED_SCALE = 0.5;
-// Every avatar's feet sit this far above the bottom of its square canvas.
-const FEET = 0.1;
+/** How far above the bottom of its square canvas a bot's feet are drawn, as a share of it. */
+function feetOf(bot: Pick<BotRow, "avatar" | "name"> | null): number {
+  const look = furLookFor(bot?.avatar, bot?.name ?? "");
+  return 0.1 + (look.shape === "flame" ? 0.03 : 0) + (look.extra === "wings" ? 0.035 : 0);
+}
 // How far the feet overlap the card, so a bot stands on it rather than above it.
 const STANCE = 3;
 const EDGE = 14;
@@ -36,9 +40,9 @@ const LEAVE = (values: ExitAnimationsValues) => {
 };
 
 /** Moves a face scaled about its centre so its left edge and its feet land where asked. */
-const standAt = (left: number, scale: number) => [
+const standAt = (left: number, scale: number, feet: number) => [
   { translateX: left - (FACE * (1 - scale)) / 2 },
-  { translateY: (FACE * (1 - scale)) / 2 + FACE * FEET * scale + STANCE },
+  { translateY: (FACE * (1 - scale)) / 2 + FACE * feet * scale + STANCE },
   { scale },
 ];
 
@@ -68,6 +72,7 @@ export function WaitingLine(props: {
       {props.order.map((bot, index) => {
         const front = index === 0;
         const name = bot.bot?.name ?? "A bot";
+        const feet = feetOf(bot.bot);
         return (
           <Animated.View
             key={bot.key}
@@ -79,8 +84,8 @@ export function WaitingLine(props: {
               width: FACE,
               height: FACE,
               transform: front
-                ? standAt(EDGE, 1)
-                : standAt(EDGE + FACE + (index - 1) * step, small),
+                ? standAt(EDGE, 1, feet)
+                : standAt(EDGE + FACE + (index - 1) * step, small, feet),
               transitionProperty: "transform",
               transitionDuration: reduceMotion ? 0 : 420,
               transitionTimingFunction: STEP_UP,
@@ -145,7 +150,7 @@ export function CrewLine(props: {
             }
             accessibilityHint="Opens the conversation"
             className="absolute active:opacity-80"
-            style={{ left: start + index * step, bottom: -(CREW_FACE * FEET + STANCE) }}
+            style={{ left: start + index * step, bottom: -(CREW_FACE * feetOf(bot) + STANCE) }}
             onPress={() => props.onPressBot(bot)}
           >
             <BotAvatarSlot
