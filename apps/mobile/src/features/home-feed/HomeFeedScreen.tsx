@@ -630,7 +630,6 @@ function CheckInMenu(props: {
       {createNativeHeaderMenu({
         title: "Check-ins",
         icon: "clock",
-        ...(status === "" ? {} : { status: status.charAt(0).toUpperCase() + status.slice(1) }),
         items: [
           ...(props.onAskNow
             ? [
@@ -647,6 +646,9 @@ function CheckInMenu(props: {
             : [
                 {
                   id: "schedule",
+                  // An untitled group is headed by its options' names run together.
+                  title:
+                    status === "" ? "Schedule" : status.charAt(0).toUpperCase() + status.slice(1),
                   inline: true,
                   items: [
                     ...CHECK_IN_SCHEDULES.map((preset) => ({
