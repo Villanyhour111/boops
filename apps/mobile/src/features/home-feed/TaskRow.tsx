@@ -151,6 +151,7 @@ export function TaskRow(props: {
                 // oxlint-disable-next-line react/no-array-index-key -- the response addresses items by index
                 key={index}
                 accessibilityRole="checkbox"
+                accessibilityLabel={label}
                 accessibilityState={{ checked, disabled: onChange === null }}
                 disabled={onChange === null}
                 className="min-h-11 flex-row items-center gap-2.5 active:opacity-60"

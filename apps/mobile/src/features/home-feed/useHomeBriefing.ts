@@ -36,7 +36,7 @@ const askedVersion = (item: EnvironmentHomeFeedCard) =>
   `${item.environmentId}:${item.card.id}:${item.card.updatedAt}`;
 
 /** Home's cards in the order they ask for the user, and whose turn it is to ask. */
-export function useHomeBriefing(onAnswered: (bot: LineBot) => void) {
+export function useHomeBriefing(onAnswered: (bot: LineBot, applied: boolean) => void) {
   const feed = useAllHomeFeeds();
   const { rows } = useBotRows();
   const { update } = useHomeFeedUpdates();
@@ -72,8 +72,8 @@ export function useHomeBriefing(onAnswered: (bot: LineBot) => void) {
       setAnswering({ order, text, phase: "sent" });
       await wait(SENT_MS);
       setAnswered((current) => [...current, askedVersion(item)]);
-      onAnswered(bot);
     }
+    onAnswered(bot, applied);
     setAnswering(null);
   };
 

@@ -67,6 +67,7 @@ const LEAVE = FadeOut.duration(160).reduceMotion(ReduceMotion.System);
 
 interface Notice {
   readonly message: string;
+  readonly failed?: boolean;
   readonly action?: { readonly label: string; readonly onPress: () => void };
 }
 
@@ -102,10 +103,11 @@ export function HomeFeedScreen() {
   }, [notice]);
 
   const openBot = (row: BotRow) => selectDetail(botRowDetail(row, uuidv4(), { menuRoot }));
-  const home = useHomeBriefing((bot) => {
+  const home = useHomeBriefing((bot, applied) => {
     const row = bot.bot;
     setNotice({
-      message: `Sent to ${row?.name ?? "the bot"}`,
+      message: `${applied ? "Sent" : "Couldn’t send that"} to ${row?.name ?? "the bot"}`,
+      failed: !applied,
       ...(row ? { action: { label: "Open", onPress: () => openBot(row) } } : {}),
     });
   });
@@ -118,11 +120,14 @@ export function HomeFeedScreen() {
     message: string,
   ) => {
     const ok = await update(item, applied);
-    if (ok)
-      setNotice({
-        message,
-        action: { label: "Undo", onPress: () => void update(item, { type: "restore" }) },
-      });
+    setNotice(
+      ok
+        ? {
+            message,
+            action: { label: "Undo", onPress: () => void update(item, { type: "restore" }) },
+          }
+        : { message: "Couldn’t update the card", failed: true },
+    );
     return ok;
   };
   const updatable = feed.environmentIds.some(canUpdate);
@@ -254,7 +259,7 @@ export function HomeFeedScreen() {
             detail={status}
             working={working !== null}
           />
-          <View className="mt-1.5">
+          <View className="-mt-1">
             <WaitingLine
               order={order}
               width={width}
@@ -448,6 +453,7 @@ export function HomeFeedScreen() {
             <Toast
               singleLine
               message={notice.message}
+              tone={notice.failed ? "danger" : "default"}
               dismissMode="swipe"
               onDismiss={() => setNotice(null)}
               {...(notice.action
