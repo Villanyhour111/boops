@@ -105,6 +105,7 @@ function DigestEntries(props: {
         <Pressable
           key={`${title}:${url ?? ""}`}
           accessibilityRole={url ? "link" : undefined}
+          accessibilityLabel={[title, body].filter(Boolean).join(", ")}
           disabled={!url}
           className="min-h-11 flex-row items-center gap-2 border-t border-foreground/8 py-2 active:opacity-60"
           onPress={() => {

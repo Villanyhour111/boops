@@ -1,7 +1,8 @@
+import { HeaderHeightContext } from "@react-navigation/elements";
 import { StackActions, useNavigation } from "@react-navigation/native";
 import type { BotRow } from "@t3tools/client-runtime/state/bot-list";
 import type { HomeFeedChange } from "@t3tools/contracts";
-import { useEffect, useState, type ReactNode } from "react";
+import { use, useEffect, useState, type ReactNode } from "react";
 import { Platform, Pressable, RefreshControl, useWindowDimensions, View } from "react-native";
 import Animated, {
   FadeOut,
@@ -76,6 +77,8 @@ const itemKey = (item: EnvironmentHomeFeedCard) => `${item.environmentId}:${item
 /** Home: what every bot needs from the user, then what to do, then what to read. */
 export function HomeFeedScreen() {
   const insets = useSafeAreaInsets();
+  // UIKit rests the scroll view this far above zero, under the bar.
+  const headerHeight = use(HeaderHeightContext) ?? insets.top;
   const workspace = useWorkspaceTabs();
   const navigation = useNavigation();
   const selectDetail = useSelectWorkspaceDetail();
@@ -197,7 +200,7 @@ export function HomeFeedScreen() {
   const bottomInset = workspace?.bottomClearance ?? Math.max(insets.bottom, 16) + 16;
 
   const onScroll = useAnimatedScrollHandler((event) => {
-    const past = event.contentOffset.y + insets.top > HEADLINE_HEIGHT;
+    const past = event.contentOffset.y + headerHeight > HEADLINE_HEIGHT;
     if (past !== scrolled.get()) scrolled.set(past);
   });
 
@@ -336,7 +339,7 @@ export function HomeFeedScreen() {
       scrolled={scrolled}
       order={order}
       title={hasFeed && rows.length > 0 ? homeHeadline(names) : "Home"}
-      onPress={() => scrollRef.current?.scrollTo({ y: -insets.top, animated: true })}
+      onPress={() => scrollRef.current?.scrollTo({ y: -headerHeight, animated: true })}
     />
   );
 
