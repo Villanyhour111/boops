@@ -17,17 +17,18 @@ import Animated, {
 
 import { SymbolView } from "../../components/ui/AppSymbol";
 
-// Below UIKit's ~10pt pan hysteresis, so the bubble claims the touch before iOS 26's
-// swipe-back-from-content does. Back swipe still owns every touch that starts off a bubble.
-const ACTIVATE_AT = 8;
+// Leftward only: a rightward drag fails at once and stays with the system back swipe and the
+// phone menu's open swipe, which both start rightward anywhere on the page.
+const ACTIVATE_AT = 10;
 const FAIL_OFFSET_Y: [number, number] = [-10, 10];
-// The screen edge stays with the system back swipe, or the phone menu's swipe on pages it opened.
-const HIT_SLOP = { left: -32 };
+// The right edge stays with system edge swipes.
+const HIT_SLOP = { right: -24 };
 /** The bubble never travels further than this, however far the finger goes. */
 const MAX_TRAVEL = 112;
 /** Bubble travel at which letting go replies. */
 const REPLY_AT = 44;
-const ICON_SIZE = 20;
+const ICON_SIZE = 16;
+const BADGE_SIZE = 30;
 const SETTLE_SPRING = {
   stiffness: 520,
   damping: 44,
@@ -41,8 +42,9 @@ function armedHaptic() {
 }
 
 /**
- * Drag a message to the right to reply to it. The row follows the finger with growing
- * resistance, the arrow arms with a tick once letting go would reply, and it settles back.
+ * Drag a message to the left to reply to it, as in Telegram and Messages. The row follows the
+ * finger with growing resistance, the arrow arms with a tick once letting go would reply, and the
+ * row settles back.
  */
 export function MessageSwipeReply(props: {
   readonly onReply: () => void;
@@ -63,12 +65,12 @@ export function MessageSwipeReply(props: {
   );
 
   const gesture = usePanGesture({
-    activeOffsetX: ACTIVATE_AT,
-    failOffsetX: -ACTIVATE_AT,
+    activeOffsetX: -ACTIVATE_AT,
+    failOffsetX: ACTIVATE_AT,
     failOffsetY: FAIL_OFFSET_Y,
     hitSlop: HIT_SLOP,
     onUpdate: (event) => {
-      const drag = Math.max(0, event.translationX - ACTIVATE_AT);
+      const drag = Math.max(0, -event.translationX - ACTIVATE_AT);
       // Starts 1:1 with the finger and eases toward MAX_TRAVEL without ever hitting a wall.
       const next = MAX_TRAVEL * (1 - Math.exp(-drag / MAX_TRAVEL));
       travel.set(next);
@@ -91,15 +93,15 @@ export function MessageSwipeReply(props: {
   });
 
   const rowStyle = useAnimatedStyle(() => ({
-    transform: [{ translateX: travel.value }],
+    transform: [{ translateX: -travel.value }],
   }));
   const iconStyle = useAnimatedStyle(() => {
     const progress = interpolate(travel.value, [0, REPLY_AT], [0, 1], Extrapolation.CLAMP);
     return {
       opacity: progress,
       transform: [
-        // Rides in the middle of the gap the bubble opens.
-        { translateX: (travel.value - ICON_SIZE) / 2 },
+        // Rides in from the edge, then stays centered in the gap the bubble opens.
+        { translateX: -Math.max(0, (travel.value - BADGE_SIZE) / 2) },
         { scale: (0.5 + 0.5 * progress) * pop.value },
       ],
     };
@@ -111,10 +113,20 @@ export function MessageSwipeReply(props: {
         accessible={false}
         importantForAccessibility="no-hide-descendants"
         pointerEvents="none"
-        className="absolute inset-y-0 left-0 justify-center"
+        className="absolute inset-y-0 right-0 justify-center"
         style={iconStyle}
       >
-        <SymbolView name="arrow.uturn.backward" size={ICON_SIZE} tintColor={props.iconColor} />
+        <View
+          className="items-center justify-center rounded-full bg-foreground/10"
+          style={{ width: BADGE_SIZE, height: BADGE_SIZE }}
+        >
+          <SymbolView
+            name="arrow.uturn.backward"
+            size={ICON_SIZE}
+            weight="semibold"
+            tintColor={props.iconColor}
+          />
+        </View>
       </Animated.View>
       <GestureDetector gesture={gesture}>
         <Animated.View

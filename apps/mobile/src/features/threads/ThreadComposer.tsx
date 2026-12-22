@@ -71,6 +71,8 @@ import { useEnvironmentScopeDenied } from "../../state/session";
 
 import { AppText as Text } from "../../components/ui/AppText";
 import { ComposerAttachmentButton } from "./ComposerAttachmentButton";
+import { ComposerReplyPreview } from "./ComposerReplyPreview";
+import { setComposerReply, useComposerReply } from "../../state/composer-reply";
 import {
   ComposerAttachmentStrip,
   ComposerAttachmentThumbnail,
@@ -493,6 +495,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
   const composerOwnerKey = scopedThreadKey(props.environmentId, props.selectedThread.id);
   const composerDraftKey = props.draftKey ?? composerOwnerKey;
   const { text: draftMessage, attachments: draftAttachments } = useComposerDraft(composerDraftKey);
+  const reply = useComposerReply(composerDraftKey);
   const queuedEdit = props.queuedEdit ?? null;
   const hasContent =
     draftMessage.trim().length > 0 ||
@@ -939,6 +942,13 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
             paddingVertical: surfacePaddingVertical,
           }}
         >
+          {reply ? (
+            <ComposerReplyPreview
+              reply={reply}
+              accentColor={props.accent?.background ?? null}
+              onCancel={() => setComposerReply(composerDraftKey, null)}
+            />
+          ) : null}
           <ComposerDictationError
             error={voiceInput.state.phase === "error" ? voiceInput.state.error : null}
             onDismiss={voiceInput.cancel}

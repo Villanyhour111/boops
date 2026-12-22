@@ -133,6 +133,7 @@ import { isDuoDevice } from "../../lib/device-type";
 import {
   memo,
   useCallback,
+  Fragment,
   useContext,
   createContext,
   useEffect,
@@ -209,7 +210,13 @@ import { SYSTEM_FONT_FAMILY } from "../../lib/fontFamilies";
 import { scopedThreadKey } from "../../lib/scopedEntities";
 import { copyTextWithHaptic, tryCopyTextWithHaptic } from "../../lib/copyTextWithHaptic";
 import { downloadAndShareAttachment } from "../../lib/attachmentDownload";
-import { mobileAssistantCitation, mobileReplyCitation } from "../../lib/composerCitation";
+import {
+  mobileAssistantCitation,
+  mobileReplyCitation,
+  splitMessageCitations,
+} from "../../lib/composerCitation";
+import type { ComposerReply } from "../../state/composer-reply";
+import { MessageQuoteBlock } from "./MessageQuoteBlock";
 import { splitMarkdownDetails } from "../../lib/markdownDetails";
 import { markdownReferenceDefinitions, withReferenceDefinitions } from "../../lib/markdownDocument";
 import { hasWideMarkdownBlock } from "../../lib/wideMarkdownBlocks";
@@ -485,7 +492,7 @@ export interface ThreadFeedProps {
   /** Null hides Cite, e.g. with no composer draft to cite into. */
   readonly onCite?: ((citation: AssistantCitation) => void) | null;
   /** Swiping a bot's bubble replies to it. Absent or null leaves bubbles still. */
-  readonly onReply?: ((citation: AssistantCitation) => void) | null;
+  readonly onReply?: ((reply: ComposerReply) => void) | null;
   /** Reacting to a bubble in a bot conversation; resolves false when it failed. Null shows reactions read-only. */
   readonly onSetMessageReaction?:
     | ((messageId: MessageId, emoji: string | null) => Promise<boolean>)
@@ -1935,22 +1942,39 @@ function RunFoldButton({
   );
 }
 
+function replyTo(
+  onReply: (reply: ComposerReply) => void,
+  input: Parameters<typeof mobileReplyCitation>[0] & { readonly author: string },
+) {
+  const { author, ...source } = input;
+  const citation = mobileReplyCitation(source);
+  if (citation) onReply({ citation, author });
+}
+
 /** Primitive props keep the reply callback, and so the row's native gesture, stable across feed renders. */
-function BotBubbleSwipeReply(props: {
+function BubbleSwipeReply(props: {
   readonly environmentId: EnvironmentId;
   readonly threadId: ThreadId;
   readonly messageId: MessageId;
   readonly markdown: string;
+  /** "You" on the user's own bubbles, which quote with the user role. */
+  readonly author: string;
+  readonly ownMessage: boolean;
   readonly iconColor: string | import("react-native").ColorValue;
-  readonly onReply: (citation: AssistantCitation) => void;
+  readonly onReply: (reply: ComposerReply) => void;
   readonly children: ReactNode;
 }) {
-  const { environmentId, threadId, messageId, markdown, onReply } = props;
+  const { environmentId, threadId, messageId, markdown, author, ownMessage, onReply } = props;
   const staticRow = useContext(ThreadFeedStaticRowContext);
-  const reply = () => {
-    const citation = mobileReplyCitation({ environmentId, threadId, messageId, markdown });
-    if (citation) onReply(citation);
-  };
+  const reply = () =>
+    replyTo(onReply, {
+      environmentId,
+      threadId,
+      messageId,
+      markdown,
+      author,
+      ...(ownMessage ? { role: "user" as const } : {}),
+    });
   if (staticRow) return props.children;
   return (
     <MessageSwipeReply iconColor={props.iconColor} onReply={reply}>
@@ -2126,8 +2150,10 @@ function renderFeedEntry(
     readonly userBubbleColor: string | import("react-native").ColorValue;
     readonly ownBubble: {
       readonly background: string;
+      readonly foreground: string;
       readonly markdownStyles: MarkdownStyleSet;
     } | null;
+    readonly userBubbleForeground: string;
     readonly markdownStyles: MarkdownStyleSets;
     readonly reviewCommentColors: ReviewCommentColors;
     readonly reviewCommentBubbleWidth: number;
@@ -2608,6 +2634,16 @@ function renderFeedEntry(
         (foldRowId !== null ||
           presentation.text.trim().length > 0 ||
           visibleAttachments.length + pendingBubbleAttachments.length > 0);
+      // Only the user's own sent words; guests, bots and automations speak for someone else.
+      const onReplyToOwn =
+        props.directMessage &&
+        presentation.attribution === null &&
+        !entry.pendingMessage &&
+        foldRowId === null &&
+        presentation.text.trim().length > 0 &&
+        !hasWideMarkdownBlock(renderedText, SIDEWAYS_BLOCK_OPTIONS)
+          ? (props.onReply ?? null)
+          : null;
       const userBubbleClassName = cn(
         "min-w-0 rounded-[20px]",
         props.directMessage && props.messageGrouping.groupedWithPrevious && "rounded-tr-md",
@@ -2717,23 +2753,51 @@ function renderFeedEntry(
                 <MarkdownImageAvailableWidthContext
                   value={props.userBubbleMaxWidth - USER_BUBBLE_HORIZONTAL_PADDING * 2}
                 >
-                  <UserMessageContent
-                    text={renderedText}
-                    environmentId={props.environmentId}
-                    context={message.context}
-                    markdownStyles={styles}
-                    reviewCommentColors={props.reviewCommentColors}
-                    skills={props.skills}
-                    linkHandlers={props.markdownLinkHandlers}
-                    renderImage={props.renderMarkdownImage}
-                  />
+                  {splitMessageCitations(presentation.text).map((segment, index) =>
+                    segment.type === "citation" ? (
+                      // Segments are positional and never reorder within a sent message.
+                      // oxlint-disable-next-line react/no-array-index-key
+                      <Fragment key={index}>
+                        <MessageQuoteBlock
+                          citation={segment.citation}
+                          botName={props.conversationBot.name}
+                          inkColor={ownBubble?.foreground ?? props.userBubbleForeground}
+                        />
+                        {segment.citation.comment ? (
+                          <UserMessageContent
+                            text={segment.citation.comment}
+                            environmentId={props.environmentId}
+                            context={message.context}
+                            markdownStyles={styles}
+                            reviewCommentColors={props.reviewCommentColors}
+                            skills={props.skills}
+                            linkHandlers={props.markdownLinkHandlers}
+                            renderImage={props.renderMarkdownImage}
+                          />
+                        ) : null}
+                      </Fragment>
+                    ) : (
+                      <UserMessageContent
+                        // oxlint-disable-next-line react/no-array-index-key -- positional, as above
+                        key={index}
+                        text={segment.text}
+                        environmentId={props.environmentId}
+                        context={message.context}
+                        markdownStyles={styles}
+                        reviewCommentColors={props.reviewCommentColors}
+                        skills={props.skills}
+                        linkHandlers={props.markdownLinkHandlers}
+                        renderImage={props.renderMarkdownImage}
+                      />
+                    ),
+                  )}
                 </MarkdownImageAvailableWidthContext>
               ) : null}
             </View>
           ) : null}
         </>
       );
-      return (
+      const userRow = (
         <Animated.View
           className={cn("items-end", props.messageGrouping.groupedWithNext ? "mb-1" : "mb-5")}
           {...(enterAnimated ? { entering: FadeInDown.duration(220) } : {})}
@@ -2828,11 +2892,36 @@ function renderFeedEntry(
                     );
                   } else void tryCopyTextWithHaptic(presentation.text);
                 }}
-                actions={
-                  sentMessageEdit
-                    ? [{ id: "edit", title: "Edit", icon: "pencil", onPress: sentMessageEdit }]
-                    : []
-                }
+                actions={[
+                  ...(onReplyToOwn
+                    ? [
+                        {
+                          id: "reply",
+                          title: "Reply",
+                          icon: "arrow.uturn.backward" as const,
+                          onPress: () =>
+                            replyTo(onReplyToOwn, {
+                              environmentId: props.environmentId,
+                              threadId: props.threadId,
+                              messageId: message.id,
+                              markdown: presentation.text,
+                              author: "You",
+                              role: "user",
+                            }),
+                        },
+                      ]
+                    : []),
+                  ...(sentMessageEdit
+                    ? [
+                        {
+                          id: "edit",
+                          title: "Edit",
+                          icon: "pencil" as const,
+                          onPress: sentMessageEdit,
+                        },
+                      ]
+                    : []),
+                ]}
                 className={userBubbleClassName}
                 style={userBubbleStyle}
               >
@@ -2919,6 +3008,22 @@ function renderFeedEntry(
           ) : null}
         </Animated.View>
       );
+      return onReplyToOwn ? (
+        <BubbleSwipeReply
+          environmentId={props.environmentId}
+          threadId={props.threadId}
+          messageId={message.id}
+          markdown={presentation.text}
+          author="You"
+          ownMessage
+          iconColor={iconSubtleColor}
+          onReply={onReplyToOwn}
+        >
+          {userRow}
+        </BubbleSwipeReply>
+      ) : (
+        userRow
+      );
     }
 
     if (renderedText.trim().length === 0 && attachments.length === 0) {
@@ -2953,15 +3058,14 @@ function renderFeedEntry(
                       id: "reply",
                       title: "Reply",
                       icon: "arrow.uturn.backward",
-                      onPress: () => {
-                        const citation = mobileReplyCitation({
+                      onPress: () =>
+                        replyTo(onReply, {
                           environmentId: props.environmentId,
                           threadId: props.threadId,
                           messageId: message.id,
                           markdown: renderedText,
-                        });
-                        if (citation) onReply(citation);
-                      },
+                          author: props.conversationBot.name,
+                        }),
                     },
                   ]
                 : []
@@ -3005,16 +3109,18 @@ function renderFeedEntry(
         </Animated.View>
       );
       return onReply ? (
-        <BotBubbleSwipeReply
+        <BubbleSwipeReply
           environmentId={props.environmentId}
           threadId={props.threadId}
           messageId={message.id}
           markdown={renderedText}
+          author={props.conversationBot.name}
+          ownMessage={false}
           iconColor={iconSubtleColor}
           onReply={onReply}
         >
           {bubble}
-        </BotBubbleSwipeReply>
+        </BubbleSwipeReply>
       ) : (
         bubble
       );
@@ -3959,6 +4065,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
   const ownBubble = ownBubbleColors
     ? {
         background: ownBubbleColors.background,
+        foreground: ownBubbleColors.foreground,
         markdownStyles: inkedMarkdownStyleSet(markdownStyles.user, ownBubbleColors.foreground),
       }
     : null;
@@ -4569,6 +4676,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
             replyActionSize,
             screenColor,
             userBubbleColor,
+            userBubbleForeground: theme["--color-user-bubble-foreground"],
             ownBubble,
             markdownStyles,
             reviewCommentColors,
